@@ -37,6 +37,7 @@ import {
 } from '@/server/plans';
 import { authenticate, type AuthContext } from '@/server/proxyAuth';
 import * as billing from '@/server/billing';
+import * as staff from '@/server/staffRequests';
 import { getServiceClient } from '@/server/serviceClient';
 import { jsonResponse, optionsResponse } from '@/server/http';
 import {
@@ -128,6 +129,9 @@ export const SCHEDULING_WRITE_ACTIONS = new Set([
   // done (DS 004-2006-TR art. 4: the exit must be recorded), which a plan
   // that ended must not block.
   'clockIn',
+  // Staff requests (CHG-111): approving writes days off (and may remove shifts) or moves a roster shift.
+  'decideTimeOffRequest',
+  'decideSwap',
 ]);
 
 /**
@@ -147,10 +151,27 @@ const MANAGER_ACTIONS = new Set([
   'createCheckoutSession',
   'changeSubscription',
   'createBillingPortalSession',
+  // Who is who on the team (CHG-111). Not plan-gated: a link changes no schedule.
+  'decideWorkerClaim',
+  'unlinkWorker',
 ]);
 
-/** Writes open to members (their own data); they share the write rate limit. */
-const MEMBER_WRITE_ACTIONS = new Set(['upsertOnboarding', 'forecast']);
+/**
+ * Writes open to members (their own data); they share the write rate limit.
+ * The staff-request ones (CHG-111) act only as the session's user: the SQL
+ * function takes the user id from the session and checks it is linked.
+ */
+const MEMBER_WRITE_ACTIONS = new Set([
+  'upsertOnboarding',
+  'forecast',
+  'claimWorker',
+  'cancelWorkerClaim',
+  'requestTimeOff',
+  'cancelTimeOffRequest',
+  'offerShift',
+  'respondToSwap',
+  'cancelSwap',
+]);
 
 // The sentences of our own triggers, read back into params for a coded refusal (CHG-110).
 const SHIFT_CLASH = /^This person already has a shift on (\S+) from (\S+) to (\S+)$/;
@@ -192,6 +213,9 @@ const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
   '23505': (message) => failCoded(409, message === 'This person is already clocked in' ? 'ALREADY_CLOCKED_IN' : 'CONFLICT'),
   '23503': () => failCoded(409, 'STILL_REFERENCED'),
   '23P01': exclusionFailure,
+  // The staff-request functions' refusals, 'staff_request:<CODE>' (CHG-111).
+  P0001: (message) => staff.staffRequestRefusal({ message }),
+  P0002: (message) => staff.staffRequestRefusal({ message }),
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
   '23514': (message) => {
     if (message.includes('roster_notified_needs_published')) return failCoded(409, 'NOTIFY_NEEDS_PUBLISHED');
@@ -2256,7 +2280,41 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
   }
 }
 
-/** The roster's and later actions (split from dispatch to keep it under the complexity ceiling, CHG-110); null for any other action. */
+/** Staff requests (CHG-111, server/staffRequests.ts); null for any other action. */
+function dispatchStaff(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'whoAmI':
+      return staff.whoAmI(client, ctx, dbFailure);
+    case 'listStaffRequests':
+      return staff.listStaffRequests(client, ctx, dbFailure);
+    case 'claimWorker':
+      return staff.claimWorker(client, ctx, p, dbFailure);
+    case 'cancelWorkerClaim':
+      return staff.cancelWorkerClaim(client, ctx, p, dbFailure);
+    case 'decideWorkerClaim':
+      return staff.decideWorkerClaim(client, ctx, p, dbFailure);
+    case 'unlinkWorker':
+      return staff.unlinkWorker(client, ctx, p, dbFailure);
+    case 'requestTimeOff':
+      return staff.requestTimeOff(client, ctx, p, dbFailure);
+    case 'cancelTimeOffRequest':
+      return staff.cancelTimeOffRequest(client, ctx, p, dbFailure);
+    case 'decideTimeOffRequest':
+      return staff.decideTimeOffRequest(client, ctx, p, dbFailure);
+    case 'offerShift':
+      return staff.offerShift(client, ctx, p, dbFailure);
+    case 'respondToSwap':
+      return staff.respondToSwap(client, ctx, p, dbFailure);
+    case 'cancelSwap':
+      return staff.cancelSwap(client, ctx, p, dbFailure);
+    case 'decideSwap':
+      return staff.decideSwap(client, ctx, p, dbFailure);
+    default:
+      return null;
+  }
+}
+
+/** The roster's and later actions (split from dispatch to keep it under the complexity ceiling, CHG-110), then the staff requests' (CHG-111); null for any other action. */
 function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
   switch (p.action) {
     case 'listRoster':
@@ -2290,7 +2348,7 @@ function dispatchAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<
     case 'correctAttendance':
       return correctAttendance(client, ctx, p.correction, p.ifUpdatedAt);
     default:
-      return null;
+      return dispatchStaff(client, ctx, p);
   }
 }
 

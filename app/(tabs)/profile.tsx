@@ -19,6 +19,7 @@ import { CapabilityMatrix } from '@/components/CapabilityMatrix';
 import { PricingModal } from '@/components/PricingModal';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { LocationsManager } from '@/components/locations/LocationsManager';
+import { MyRequestsCard } from '@/components/requests/MyRequestsCard';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
@@ -354,6 +355,18 @@ export default function ProfileScreen() {
           />
         </ErrorBoundary>
         {pricingVisible ? <PricingModal visible onClose={() => setPricingVisible(false)} /> : null}
+      </ThemedView>
+
+      {/* ── My requests: "This is me", time off, shift swaps (CHG-111) ── */}
+      <ThemedView style={styles.card}>
+        <SectionHeader
+          title={t('requests.me.title')}
+          subtitle={t('requests.me.subtitle')}
+          styles={styles}
+        />
+        <ErrorBoundary>
+          <MyRequestsCard key={focusReloads} />
+        </ErrorBoundary>
       </ThemedView>
 
       {/* ── Business locations ────────────────────────────────────────── */}
