@@ -31,6 +31,7 @@ import { fetchDaysOffOn } from '@/hooks/useTimeOff';
 import { validateDisplayString } from '@/utils/sanitize';
 import type { AssignedShift, CoverageShortfall, LaborConstraints } from '@/services/shiftAssigner';
 import { resolveShiftLocation } from '@/utils/scheduleLocation';
+import type { BusinessLocation } from '@/utils/locationValidation';
 import { getBusinessTimeZone } from '@/utils/businessTimeZone';
 import { useLocations } from '@/hooks/useLocations';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
@@ -69,6 +70,26 @@ const readinessMessage = (
   errors: ValidationErrorItem[],
   t: (key: string, params?: Record<string, string>) => string,
 ): string => localizeValidationErrors(errors, t).map((m, i) => m || errors[i].message).join(' ');
+
+/**
+ * "Ana, 2099-03-02: <reason>" for each shift of `shifts` that the single Publish
+ * would refuse (the same readiness check, in the zone of the shift's location).
+ */
+const weekNotReady = (
+  shifts: Shift[],
+  roster: Shift[],
+  templates: ShiftTemplate[],
+  workers: Worker[],
+  locations: BusinessLocation[],
+  t: (key: string, params?: Record<string, string>) => string,
+): string[] =>
+  shifts.flatMap((shift) => {
+    const zone = getBusinessTimeZone(resolveShiftLocation(locations, shift.location));
+    const { errors } = validateShiftReadiness(shift, roster, templates, workers, zone);
+    if (!errors.length) return [];
+    const name = workers.find((w) => w.id === shift.workerId)?.name ?? shift.workerId;
+    return [`${name}, ${shift.date}: ${readinessMessage(errors, t)}`];
+  });
 
 export type WorkerFormState = {
   name: string;
@@ -247,6 +268,7 @@ export function useSchedulerHandlers() {
     addShift,
     addShifts,
     setShiftStatus,
+    setShiftsStatus,
     notifyShift,
     removeShift,
     loading: rosterLoading,
@@ -1275,6 +1297,40 @@ export function useSchedulerHandlers() {
     ]
   );
 
+  /**
+   * Publishes (or unpublishes) the listed shifts of one week in one request, all
+   * or none (CHG-110). Before a publish every shift gets the single Publish's
+   * readiness check; one that fails stops the whole week, named with its reason,
+   * so the manager never posts half a week. The labor-rule question is asked by
+   * the button before this runs (WeekActions).
+   */
+  const handleSetWeekStatus = useCallback(
+    async (ids: string[], status: 'Draft' | 'Published', weekStart: string): Promise<{ success: boolean; error?: string }> => {
+      const listed = roster.filter((s) => ids.includes(s.id));
+      const notReady = status === 'Published' ? weekNotReady(listed, roster, shiftTemplates, workers, locations, t) : [];
+      if (notReady.length) {
+        const error = t('weekActions.notReady', { n: String(notReady.length), details: notReady.slice(0, 3).join(' ') });
+        showActionBanner(error, 'error');
+        return { success: false, error };
+      }
+      const result = await setShiftsStatus(listed.map((s) => s.id), status);
+      if (!result.success) {
+        const error = t('weekActions.failed', { error: result.error });
+        showActionBanner(error, 'error');
+        return { success: false, error };
+      }
+      if (status === 'Draft') {
+        showActionBanner(t('weekActions.unpublished', { n: String(listed.length) }), 'info');
+        return { success: true };
+      }
+      showActionBanner(t('weekActions.published', { n: String(listed.length), date: weekStart }), 'success');
+      void trackEvent('schedule_published');
+      celebrateRosterPublish();
+      return { success: true };
+    },
+    [celebrateRosterPublish, locations, roster, setShiftsStatus, shiftTemplates, showActionBanner, t, workers]
+  );
+
   const handleUnpublishShift = useCallback(
     async (shiftId: string) => {
       const shift = roster.find((s) => s.id === shiftId);
@@ -1789,6 +1845,7 @@ export function useSchedulerHandlers() {
     handleFallbackSubmit,
     handlePublishShift,
     handleUnpublishShift,
+    handleSetWeekStatus,
     handleNotifyShift,
     handleRemoveWorker,
     workerRemoval,

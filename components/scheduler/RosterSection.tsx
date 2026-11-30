@@ -16,6 +16,9 @@ import { WeekCalendar } from './WeekCalendar';
 import { TextActionButton } from './TextActionButton';
 import { CompliancePanel } from './CompliancePanel';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
+import { PublishConfirm } from './PublishConfirm';
+import { WeekActions } from './WeekActions';
+import { needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek } from '@/utils/weekPublish';
 import { useCompliance } from '@/hooks/useCompliance';
 import type { BusinessLocation } from '@/utils/locationValidation';
 import { addDaysToKey, todayKey, weekdayOfKey } from '@/utils/dateKeys';
@@ -44,6 +47,8 @@ type Props = {
   staffingGaps: StaffingGap[];
   /** Stored business locations, for labor-rule checks of the visible week. */
   scheduleLocations?: { locations: BusinessLocation[]; loaded: boolean };
+  /** Publishes or unpublishes shifts of one week in one request (CHG-110). */
+  onSetWeekStatus?: (ids: string[], status: 'Draft' | 'Published', weekStart: string) => Promise<{ success: boolean; error?: string }>;
 };
 
 /** Shifts the list view shows before "Show all". */
@@ -75,6 +80,40 @@ const ShiftRowNoticeText = ({
       {notice.message}
     </ThemedText>
   ) : null;
+
+/**
+ * "Labor rule check: 1 violation(s). Publish anyway?" under the shift whose
+ * Publish is waiting for an answer (CHG-110). Renders nothing for other rows.
+ */
+const ShiftPublishQuestion = ({
+  pending,
+  shiftId,
+  onConfirm,
+  onCancel,
+}: {
+  pending: { shiftId: string; message: string } | null;
+  shiftId: string;
+  onConfirm: (shiftId: string) => void;
+  onCancel: () => void;
+}) => {
+  const { t } = useT();
+  if (!pending || pending.shiftId !== shiftId) return null;
+  return (
+    <PublishConfirm
+      message={pending.message}
+      confirmLabel={t('weekActions.confirm.publishAnyway')}
+      confirmHint={t('weekActions.confirm.publishAnywayHint')}
+      cancelLabel={t('weekActions.confirm.review')}
+      cancelHint={t('weekActions.confirm.reviewHint')}
+      onConfirm={() => onConfirm(shiftId)}
+      onCancel={onCancel}
+      testID={`publish-confirm-${shiftId}`}
+    />
+  );
+};
+
+/** While the share text is open it is what Print prints, not the calendar (one print region at a time). */
+const calendarPrintId = (shareOpen: boolean): string | undefined => (shareOpen ? undefined : 'print-region');
 
 const rowNoticeStyles = StyleSheet.create({ text: { fontSize: 13, lineHeight: 19, marginTop: 6 } });
 
@@ -347,6 +386,7 @@ export const RosterSection = ({
   upcomingShifts,
   staffingGaps,
   scheduleLocations = NO_LOCATIONS,
+  onSetWeekStatus,
 }: Props) => {
   const { t } = useT();
   const colorScheme = useColorScheme();
@@ -370,6 +410,20 @@ export const RosterSection = ({
     locationsLoaded: scheduleLocations.loaded,
     weekStart: weekStartKey,
   });
+  const weekShifts = useMemo(() => shiftsInWeek(allShifts, weekStartKey), [allShifts, weekStartKey]);
+  // While the share text is open it is the page's print region, not the calendar.
+  const [shareOpen, setShareOpen] = useState(false);
+  // A single Publish the labor-rule check has doubts about waits for "Publish anyway" (CHG-110).
+  const [pendingPublish, setPendingPublish] = useState<{ shiftId: string; message: string } | null>(null);
+  const requestPublish = (shift: RosterShift) => {
+    const check = shiftPublishCheck(shift, allShifts, scheduleLocations.locations, scheduleLocations.loaded);
+    if (needsConfirm(check)) setPendingPublish({ shiftId: shift.id, message: publishCheckMessage(check, t) });
+    else handlePublishShift(shift.id);
+  };
+  const confirmPublish = (shiftId: string) => {
+    setPendingPublish(null);
+    handlePublishShift(shiftId);
+  };
 
   // Aggregate staffing gaps into a per-date coverage map for the calendar
   const coverageByDate = useMemo(() => {
@@ -395,7 +449,7 @@ export const RosterSection = ({
   const handleCloseMaximize = () => setIsMaximized(false);
 
   const calendarContent = (
-    <View style={local.printRegion} nativeID="print-region">
+    <View style={local.printRegion} nativeID={calendarPrintId(shareOpen)}>
       <WeekCalendar
         rosterByDate={rosterByDate}
         coverageByDate={coverageByDate}
@@ -466,6 +520,15 @@ export const RosterSection = ({
       </View>
 
       <CompliancePanel result={compliance} weekStart={weekStartKey} />
+
+      <WeekActions
+        weekStart={weekStartKey}
+        shifts={weekShifts}
+        compliance={compliance}
+        locations={scheduleLocations.locations}
+        onSetWeekStatus={onSetWeekStatus}
+        onShareOpenChange={setShareOpen}
+      />
 
       {viewMode === 'calendar' ? (
         <>
@@ -545,7 +608,7 @@ export const RosterSection = ({
               <View style={local.actionRow}>
                 {shift.status === 'Draft' ? (
                   <Pressable
-                    onPress={() => handlePublishShift(shift.id)}
+                    onPress={() => requestPublish(shift)}
                     accessibilityRole="button"
                     accessibilityLabel={`${t('scheduler.roster.publishA11y')}: ${shift.worker?.name ?? shift.workerId}, ${shift.date}`}
                     accessibilityHint={t('scheduler.roster.publishHint')}
@@ -589,6 +652,7 @@ export const RosterSection = ({
                   />
                 ) : null}
               </View>
+              <ShiftPublishQuestion pending={pendingPublish} shiftId={shift.id} onConfirm={confirmPublish} onCancel={() => setPendingPublish(null)} />
               <ShiftRowNoticeText notice={rowNotice} shiftId={shift.id} color={colors.error} />
             </View>
           ))}

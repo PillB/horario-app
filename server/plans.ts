@@ -301,7 +301,24 @@ async function extraLocations(client: SupabaseClient, accountId: string, max: nu
 }
 
 /** Roster writes, which belong to one location each: refused at a location beyond the plan. */
-const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'markShiftNotified']);
+const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'setShiftsStatus', 'markShiftNotified']);
+
+/** Ids per read of stored locations: keeps each request's URL short (a uuid is 36 characters). */
+const STORED_LOCATIONS_CHUNK = 150;
+
+/**
+ * The stored locations of the caller's roster rows `ids` (a week published at once, CHG-110),
+ * read in chunks; ids of no row of the account add nothing (the write refuses them). Null on a
+ * database error.
+ */
+async function storedShiftLocations(client: SupabaseClient, accountId: string, ids: unknown): Promise<string[] | null> {
+  const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id !== '') : [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < wanted.length; i += STORED_LOCATIONS_CHUNK) chunks.push(wanted.slice(i, i + STORED_LOCATIONS_CHUNK));
+  const reads = await Promise.all(chunks.map((chunk) => client.from('roster').select('location').eq('account_id', accountId).in('id', chunk)));
+  if (reads.some((r) => r.error)) return null;
+  return reads.flatMap((r) => ((r.data ?? []) as unknown[]).map(locationOf));
+}
 
 const idOf = (value: unknown): string | null => {
   const id = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value;
@@ -328,6 +345,7 @@ async function storedShiftLocation(client: SupabaseClient, accountId: string, id
  */
 async function rosterWriteLocations(client: SupabaseClient, accountId: string, payload: Record<string, unknown>): Promise<string[] | null> {
   if (payload.action === 'addRosterShifts') return Array.isArray(payload.shifts) ? payload.shifts.map(locationOf) : [];
+  if (payload.action === 'setShiftsStatus') return storedShiftLocations(client, accountId, payload.ids);
   const shift = payload.action === 'upsertRosterShift' ? payload.shift : undefined;
   const stored = await storedShiftLocation(client, accountId, idOf(shift ?? payload.id));
   if (stored === null) return null;

@@ -99,6 +99,7 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
   'upsertRosterShift',
   'addRosterShifts',
   'updateShiftStatus',
+  'setShiftsStatus', // publish / unpublish a week in one request (CHG-110)
   'markShiftNotified',
   'deleteRosterShift',
   'sendShiftMessage',
@@ -1413,6 +1414,34 @@ async function updateShiftStatus(client: SupabaseClient, ctx: AuthContext, id: u
   return existing ? ok({ success: true, shift: rowToRosterShift(existing) }) : notFound();
 }
 
+/** Shifts one setShiftsStatus request may change (a month of a large team; matches set_roster_status). */
+export const SET_SHIFTS_STATUS_MAX = 1000;
+
+/**
+ * Publishes or unpublishes a list of the caller's shifts in one database
+ * transaction (set_roster_status, migration 20261130000114): all or none. An id
+ * that is not one of the account's shifts (another tenant's, or removed
+ * meanwhile) refuses the whole request with 404 and nothing changes. Shifts that
+ * already have the status are left as they are; the others get it with "told"
+ * cleared, as updateShiftStatus does. Returns every listed shift as stored.
+ */
+async function setShiftsStatus(client: SupabaseClient, ctx: AuthContext, ids: unknown, status: unknown): Promise<Result> {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > SET_SHIFTS_STATUS_MAX) {
+    return badRequest(`ids must be a list of 1 to ${SET_SHIFTS_STATUS_MAX} shift ids`);
+  }
+  if (!ids.every(isUuid)) return badRequest('Every id must be a UUID');
+  if (new Set(ids).size !== ids.length) return badRequest('Each shift may be listed once');
+  if (!isShiftStatus(status)) return badRequest('status must be Draft or Published');
+  const { data, error } = await client.rpc('set_roster_status', { p_account_id: ctx.accountId, p_ids: ids, p_status: status });
+  if (error?.code === 'P0002') return fail(404, 'One of these shifts is no longer on the roster. Nothing was changed. Reload and try again');
+  if (error?.code === 'PGRST202' || error?.code === '42883') {
+    console.error('[secure-proxy] set_roster_status is missing; apply migration 20261130000114.');
+    return fail(503, 'Publishing a whole week is not available yet. Publish the shifts one at a time');
+  }
+  if (error) return dbFailure('set roster status', error);
+  return ok({ success: true, shifts: ((data ?? []) as RosterRow[]).map(rowToRosterShift) });
+}
+
 /** Only a published shift can be marked notified: 409 for a draft, 404 for another tenant's id. */
 async function markShiftNotified(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
   if (!isUuid(id)) return badRequest('id must be a UUID');
@@ -1939,18 +1968,6 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return upsertTemplate(client, ctx, p.template, p.ifUpdatedAt);
     case 'deleteShiftTemplate':
       return deleteOwned(client, 'shift_templates', ctx, p.id);
-    case 'listRoster':
-      return listRoster(client, ctx, p);
-    case 'upsertRosterShift':
-      return upsertRosterShift(client, ctx, p.shift);
-    case 'addRosterShifts':
-      return addRosterShifts(client, ctx, p.shifts, p.countAutoAssign);
-    case 'updateShiftStatus':
-      return updateShiftStatus(client, ctx, p.id, p.status);
-    case 'markShiftNotified':
-      return markShiftNotified(client, ctx, p.id);
-    case 'deleteRosterShift':
-      return deleteOwned(client, 'roster', ctx, p.id);
     case 'sendShiftMessage':
       return sendShiftMessage(client, ctx, p.id, p.body);
     case 'listShiftMessages':
@@ -1988,7 +2005,29 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
     default:
-      return badRequest('Unsupported action');
+      return dispatchRoster(client, ctx, p) ?? badRequest('Unsupported action');
+  }
+}
+
+/** The roster's actions (split from dispatch to keep it under the complexity ceiling, CHG-110); null for any other action. */
+function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'listRoster':
+      return listRoster(client, ctx, p);
+    case 'upsertRosterShift':
+      return upsertRosterShift(client, ctx, p.shift);
+    case 'addRosterShifts':
+      return addRosterShifts(client, ctx, p.shifts, p.countAutoAssign);
+    case 'updateShiftStatus':
+      return updateShiftStatus(client, ctx, p.id, p.status);
+    case 'setShiftsStatus':
+      return setShiftsStatus(client, ctx, p.ids, p.status);
+    case 'markShiftNotified':
+      return markShiftNotified(client, ctx, p.id);
+    case 'deleteRosterShift':
+      return deleteOwned(client, 'roster', ctx, p.id);
+    default:
+      return null;
   }
 }
 

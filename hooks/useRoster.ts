@@ -12,6 +12,7 @@ import {
   deleteRosterShift,
   fetchRoster,
   markShiftNotified,
+  setShiftsStatus as setShiftsStatusRequest,
   updateShiftStatus,
   upsertRosterShift,
   type DbRosterShift,
@@ -181,6 +182,40 @@ export const useRoster = (accountId: string, filters?: RosterFilters) => {
     [items, write],
   );
 
+  /**
+   * Publishes or unpublishes several shifts in one request, all or none (a week,
+   * CHG-110). Shown at once; when the server refuses, every listed shift that
+   * still shows the status this call applied gets its previous state back, and
+   * the list reloads. Shifts not on the list are not sent.
+   */
+  const setShiftsStatus = useCallback(
+    async (ids: string[], status: 'Draft' | 'Published'): Promise<AddShiftsResult> => {
+      const wanted = new Set(ids);
+      const previous = new Map(items.filter((s) => wanted.has(s.id)).map((s) => [s.id, s]));
+      if (previous.size === 0) return { success: false, error: 'Shift not found' };
+      const sent = Array.from(previous.keys());
+      const result = await write({
+        id: sent[0],
+        apply: (prev) => prev.map((s) => (previous.has(s.id) && s.status !== status ? { ...s, status, notified: false } : s)),
+        commit: () => setShiftsStatusRequest(sent, status),
+        // Only rows this call changed and nothing changed since (a reload or a later write wins).
+        rollback: (prev) =>
+          prev.map((s) => {
+            const before = previous.get(s.id);
+            return before && before.status !== status && s.status === status ? before : s;
+          }),
+        reconcile: (prev, r) => (r.success ? r.shifts.reduce((list, s) => upsertById(list, dbToShift(s)), prev) : prev),
+      });
+      if (result.success) {
+        log.info('ROSTER', 'Shifts status changed', { count: sent.length, status });
+        return { success: true };
+      }
+      log.warn('ROSTER', 'Shifts status change rolled back', { count: sent.length, reason: result.error });
+      return { success: false, error: result.error, ...(result.status !== undefined ? { status: result.status } : {}) };
+    },
+    [items, write],
+  );
+
   /** Records that the worker was sent the shift. The server refuses (409) a draft. */
   const notifyShift = useCallback(
     async (id: string): Promise<ShiftUpdateResult> => {
@@ -227,6 +262,7 @@ export const useRoster = (accountId: string, filters?: RosterFilters) => {
     addShifts,
     updateShift,
     setShiftStatus,
+    setShiftsStatus,
     notifyShift,
     removeShift,
     refresh: list.refresh,
