@@ -251,7 +251,7 @@ function GuideModePicker({ colors }: { colors: ThemeColors }) {
 }
 
 
-const PUBLIC_ROUTES = ['/welcome', '/sign-in', '/sign-up'];
+const PUBLIC_ROUTES = ['/welcome', '/sign-in', '/sign-up', '/terms', '/privacy'];
 
 /** Routes a signed-out visitor sees; the guide stays closed there. */
 export function isPublicRoute(pathname: string | null | undefined): boolean {

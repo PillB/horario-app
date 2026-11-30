@@ -17,6 +17,7 @@ import { InfoTooltip } from '@/components/InfoTooltip';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CapabilityMatrix } from '@/components/CapabilityMatrix';
 import { PricingModal } from '@/components/PricingModal';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { LocationsManager } from '@/components/locations/LocationsManager';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { ThemedText } from '@/components/ThemedText';
@@ -458,6 +459,8 @@ export default function ProfileScreen() {
           </ThemedText>
           <ThemedText style={styles.mutedText}>{APP_VERSION}</ThemedText>
         </View>
+
+        <LegalLinks color={colors.tintText} />
 
         {isDiagnosticsEnabled() && (
           <Pressable

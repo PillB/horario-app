@@ -31,6 +31,8 @@ const PAGES = [
   '/profile',
   '/diagnostics',
   '/welcome',
+  '/terms',
+  '/privacy',
   '/admin',
   '/pay',
   '/sign-in',

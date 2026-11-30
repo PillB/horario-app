@@ -18,6 +18,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { brand, Colors, type ThemeColors } from '@/constants/Colors';
@@ -272,6 +273,8 @@ export function PricingModal({ visible, highlightTier = 'esencial', onClose, cou
           {!checkoutEnabled() ? <ThemedText style={styles.notice}>{t('pricing.checkoutSoon')}</ThemedText> : null}
           <ThemedText style={styles.muted}>{t('pricing.trialTerms', { n: String(TRIAL_DAYS) })}</ThemedText>
           <ThemedText style={styles.muted}>{t('pricing.planned')}</ThemedText>
+          {/* Paddle requires the terms, privacy and refund wording to be reachable from checkout. */}
+          <LegalLinks color={colors.tintText} onNavigate={onClose} />
         </ScrollView>
       </ThemedView>
     </Modal>
