@@ -17,11 +17,12 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { dateIn, open } from './helpers';
 
 test.skip(process.env.HORARIO_SWEEP !== '1', 'Set HORARIO_SWEEP=1 with a fresh HORARIO_DEV_ACCOUNT_ID to run the click sweep');
-test.setTimeout(60 * 60_000);
+// 16 pages and about 400 controls, each pressed from a fresh load: well over an hour.
+test.setTimeout(150 * 60_000);
 
 const OUT = process.env.SWEEP_OUT ?? path.join('test-results', 'sweep.json');
 
-const PAGES = [
+const ALL_PAGES = [
   '/',
   '/scheduler?section=workers',
   '/scheduler?section=templates',
@@ -39,6 +40,8 @@ const PAGES = [
   '/sign-up',
   '/no-such-page',
 ];
+/** SWEEP_PAGES=/terms,/privacy sweeps only those pages (e.g. to re-check after a fix). */
+const PAGES = process.env.SWEEP_PAGES ? process.env.SWEEP_PAGES.split(',') : ALL_PAGES;
 
 /** Presses that would end the session or leave the app; listed, never pressed. */
 const SKIP = /sign out|log out|cerrar sesi/i;
@@ -151,6 +154,11 @@ const pressOne = async (page: Page, route: string, name: string, note: Note): Pr
   return after.state !== before.state ? 'state' : 'none';
 };
 
+const writeReport = (problems: Problem[], presses: Press[]) => {
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  fs.writeFileSync(OUT, JSON.stringify({ problems, silent: presses.filter((p) => p.effect === 'none'), presses }, null, 2));
+};
+
 test('every control on every page responds without an error', async ({ page, request }) => {
   await seed(request);
   const problems: Problem[] = [];
@@ -179,14 +187,15 @@ test('every control on every page responds without an error', async ({ page, req
       current = { page: route, control: name };
       presses.push({ page: route, control: name, effect: await pressOne(page, route, name, note) });
     }
+    // Written after every page, so a run that stops early still leaves what it found.
+    writeReport(problems, presses);
   }
 
   // A tab or filter that is already selected rightly does nothing; everything else that did nothing is listed.
   const silent = presses.filter((p) => p.effect === 'none');
   // A switch that changes nothing a screen reader can read is a problem (CLAUDE.md: pass aria-checked).
   for (const p of silent) if (/switch\]$/.test(p.control)) problems.push({ page: p.page, control: p.control, kind: 'no state', detail: 'pressed, but aria-checked did not change' });
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify({ problems, silent, presses }, null, 2));
+  writeReport(problems, presses);
   console.log(`sweep: ${presses.length} controls, ${problems.length} problems, ${silent.length} with no visible effect → ${OUT}`);
   expect(problems, JSON.stringify(problems.slice(0, 20), null, 2)).toEqual([]);
 });

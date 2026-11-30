@@ -1669,7 +1669,7 @@ export const en = {
     },
     notYet: {
       title: 'What it does not do yet',
-      body: 'Horario does not send the schedule to your staff yet: you share it yourself, for example in your WhatsApp group. Your staff can ask for time off and offer shifts in the app, and you approve them there, but nobody gets a message: each person sees the answer when they open the app. A manager records attendance in the app; a clock where staff clock in themselves is not built yet.',
+      body: 'Horario does not send messages by itself yet: it writes each person\'s message and you send it from your WhatsApp with one tap. Your staff can ask for time off and offer shifts in the app, and you approve them there; they see the answer when they open the app. A manager records attendance in the app; a clock where staff clock in themselves is not built yet.',
     },
     faq: {
       title: 'Questions',
@@ -2112,13 +2112,13 @@ export const en = {
         title: '2. What Horario does, and what it does not do',
         p1: 'Horario stores your team, their availability and days off, shift templates, the staff you need and the roster; it proposes shifts, spreads the hours and checks shifts against the labor rules of the location you confirm.',
         p2: 'The labor-rule checks are an aid, not legal advice. Rules change, and a check covers only the rules Horario knows for that place and date. The schedule is your decision as the employer: you review it before you publish it. A planned roster is not, by itself, a record of the hours actually worked.',
-        p3: 'Some features are not built yet. Horario does not send messages, notifications or schedules to your staff; "Mark as told" only records that you told them. The app says which features are planned.',
+        p3: 'Some features are not built yet. Horario does not send messages, notifications or schedules by itself: it prepares a WhatsApp message for each person, you send it, and "Yes, sent" records that you did. The app says which features are planned.',
       },
       accounts: {
         title: '3. Accounts and access',
         p1: 'Sign-in is provided by Clerk. Keep your password private and tell us at {contactEmail} if you think someone else used your account.',
         p2: 'In a team account, admins manage the schedule and members can read it. You are responsible for who you invite and for what they do in your account.',
-        p3: 'Your staff do not need an account to be on the schedule.',
+        p3: 'Your staff do not need an account to be on the schedule. A staff member who is a member of your team account can link it to their name to ask for time off and offer shifts; an admin confirms the link.',
       },
       plans: {
         title: '4. Plans, trial and payments',

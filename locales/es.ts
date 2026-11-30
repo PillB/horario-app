@@ -656,7 +656,7 @@ export const es = {
     },
     notYet: {
       title: 'Lo que todavía no hace',
-      body: 'Horario todavía no le envía el horario a tu equipo: lo compartes tú, por ejemplo en tu grupo de WhatsApp. Tu equipo puede pedir días libres y ofrecer turnos en la app, y tú los apruebas ahí, pero nadie recibe un mensaje: cada persona ve la respuesta cuando abre la app. La asistencia la registra un gerente en la app; un marcador donde el personal registre su propia asistencia aún no existe.',
+      body: 'Horario todavía no envía mensajes por sí solo: escribe el mensaje de cada persona y tú lo envías desde tu WhatsApp con un toque. Tu equipo puede pedir días libres y ofrecer turnos en la app, y tú los apruebas ahí; cada persona ve la respuesta cuando abre la app. La asistencia la registra un encargado en la app; un marcador donde el personal registre su propia asistencia aún no existe.',
     },
     faq: {
       title: 'Preguntas',
@@ -859,13 +859,13 @@ export const es = {
         title: '2. Qué hace Horario y qué no hace',
         p1: 'Horario guarda tu equipo, su disponibilidad y sus días libres, las plantillas de turno, el personal que necesitas y el horario; propone turnos, reparte las horas y revisa los turnos con las reglas laborales del local que confirmas.',
         p2: 'La revisión de reglas laborales es una ayuda, no asesoría legal. Las normas cambian, y la revisión solo cubre las reglas que Horario conoce para ese lugar y esa fecha. El horario es tu decisión como empleador: lo revisas antes de publicarlo. Un horario planificado no es, por sí solo, un registro de las horas realmente trabajadas.',
-        p3: 'Algunas funciones todavía no existen. Horario no envía mensajes, notificaciones ni horarios a tu personal; "Marcar avisado" solo registra que tú les avisaste. La app indica qué funciones están planificadas.',
+        p3: 'Algunas funciones todavía no existen. Horario no envía mensajes, notificaciones ni horarios por sí solo: prepara un mensaje de WhatsApp para cada persona, tú lo envías, y "Sí, enviado" registra que lo hiciste. La app indica qué funciones están planificadas.',
       },
       accounts: {
         title: '3. Cuentas y acceso',
         p1: 'El inicio de sesión lo brinda Clerk. Mantén tu contraseña en privado y avísanos a {contactEmail} si crees que otra persona usó tu cuenta.',
         p2: 'En una cuenta de equipo, los administradores gestionan el horario y los miembros pueden verlo. Tú respondes por las personas que invitas y por lo que hacen en tu cuenta.',
-        p3: 'Tu personal no necesita una cuenta para estar en el horario.',
+        p3: 'Tu personal no necesita una cuenta para estar en el horario. Alguien del equipo que sea miembro de tu cuenta puede vincularla con su nombre para pedir días libres y ofrecer turnos; un administrador confirma el vínculo.',
       },
       plans: {
         title: '4. Planes, prueba y pagos',
