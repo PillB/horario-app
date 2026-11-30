@@ -270,6 +270,12 @@ async function countRows(client: SupabaseClient, table: string, accountId: strin
   return error || typeof count !== 'number' ? null : count;
 }
 
+/** The people on the team: former staff (archived_at set, CHG-110) are not in the people limit. */
+async function countTeam(client: SupabaseClient, accountId: string): Promise<number | null> {
+  const { count, error } = await client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', accountId).is('archived_at', null);
+  return error || typeof count !== 'number' ? null : count;
+}
+
 async function isNewRow(client: SupabaseClient, table: string, accountId: string, input: unknown): Promise<boolean> {
   const id = typeof input === 'object' && input !== null ? (input as { id?: unknown }).id : undefined;
   if (typeof id !== 'string' || !id) return true;
@@ -371,7 +377,7 @@ async function locationRefusal(args: GateArgs): Promise<GateRefusal | null> {
 async function workerRefusal({ client, accountId, payload, plan, limits }: GateArgs): Promise<GateRefusal | null> {
   const max = limits.maxWorkers;
   if (max === null) return null;
-  const count = await countRows(client, 'workers', accountId);
+  const count = await countTeam(client, accountId);
   if (count === null) return DB_FAILED;
   if (count > max) {
     return {
@@ -549,4 +555,24 @@ export async function insertWithinLimit(
   }
   const stored = answer?.rows ?? [];
   return { data: Array.isArray(rows) ? stored : (stored[0] ?? null), error: null };
+}
+
+/**
+ * Brings a former person back to the team (CHG-110) when the plan has room.
+ * restore_worker counts the team and un-archives in one transaction, behind
+ * the lock insert_within_limit takes for people, so a restore and an add at
+ * the same moment cannot both take the last place. No room: PlanRefusal (402).
+ * A plan that cannot be read refuses with 503; a client that is not gated (no
+ * plan read) restores without a limit, as insertWithinLimit inserts.
+ */
+export async function restoreWithinLimit(client: SupabaseClient, accountId: string, workerId: string): Promise<InsertAnswer> {
+  const readPlan = planReaders.get(client);
+  const resolved = readPlan ? await readPlan() : null;
+  if (resolved && !resolved.ok) throw new PlanRefusal(PLAN_UNREADABLE);
+  const max = resolved?.ok ? resolved.plan.limits.maxWorkers : null;
+  const { data, error } = await client.rpc('restore_worker', { p_account_id: accountId, p_worker_id: workerId, p_limit: max });
+  if (error) return { data: null, error };
+  const answer = data as { worker?: unknown; limited?: boolean } | null;
+  if (answer?.limited && resolved?.ok && max !== null) throw new PlanRefusal(workerLimitRefusal(resolved.plan.plan, max));
+  return { data: answer?.worker ?? null, error: null };
 }

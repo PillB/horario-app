@@ -21,7 +21,7 @@ import {
 } from '@/constants/pricing';
 import { en } from '@/locales/en';
 import { es } from '@/locales/es';
-import { effectivePlanFrom, gatedClient, insertWithinLimit, PAST_DUE_GRACE_DAYS, PLAN_UNREADABLE, PlanRefusal, planGate, resolvePlan, type EntitlementRow } from '@/server/plans';
+import { effectivePlanFrom, gatedClient, insertWithinLimit, restoreWithinLimit, PAST_DUE_GRACE_DAYS, PLAN_UNREADABLE, PlanRefusal, planGate, resolvePlan, type EntitlementRow } from '@/server/plans';
 
 const NOW = new Date('2026-11-11T12:00:00Z');
 const day = (offset: number) => new Date(NOW.getTime() + offset * 86_400_000).toISOString();
@@ -221,7 +221,12 @@ describe('gatedClient', () => {
     const builder = (table: string): Record<string, unknown> => {
       const b: Record<string, unknown> = {};
       let key = table;
-      for (const m of ['select', 'eq', 'is', 'order', 'limit', 'update', 'delete', 'maybeSingle', 'single']) b[m] = () => b;
+      for (const m of ['select', 'eq', 'order', 'limit', 'update', 'delete', 'maybeSingle', 'single']) b[m] = () => b;
+      // A read of the team only (former staff left out, CHG-110) answers from `${table}:team` when the test gives one.
+      b.is = (column: string, value: unknown) => {
+        if (column === 'archived_at' && value === null && answers[`${table}:team`]) key = `${table}:team`;
+        return b;
+      };
       b.insert = () => {
         log.push(`insert:${table}`);
         return b;
@@ -289,6 +294,18 @@ describe('gatedClient', () => {
     await expect(write.from('workers').insert({})).rejects.toMatchObject({ refusal: { status: 402, error: expect.stringMatching(/12 people.*covers 10/) } });
     const del = gatedClient(fakeClient(answers, []), 'acct', { action: 'deleteWorker', id: 'w' }, WRITES);
     await expect(del.from('workers').delete().eq('id', 'w')).resolves.toBeDefined();
+  });
+
+  // CHG-110: former staff keep their past shifts but are not in the people limit.
+  it('counts the team only: 12 stored people of whom 3 are former staff is within a limit of 10', async () => {
+    const answers = {
+      account_entitlements: { data: [expiredTrial], error: null },
+      workers: { data: null, error: null, count: 12 },
+      'workers:team': { data: null, error: null, count: 9 },
+      locations: { data: null, error: null, count: 1 },
+    };
+    const write = gatedClient(fakeClient(answers, []), 'acct', { action: 'upsertShiftTemplate', template: {} }, WRITES);
+    await expect(write.from('shift_templates').insert({})).resolves.toBeDefined();
   });
 
   // CHG-109: before, a plan read that failed let the action run with no limit at all (fail open).
@@ -463,6 +480,50 @@ describe('gatedClient', () => {
     it('passes a database error on', async () => {
       const client = gated({ ...gratis, 'rpc:insert_within_limit': { data: null, error: { code: '23505', message: 'dup' } } });
       await expect(insertWithinLimit(client, 'workers', 'acct', {})).resolves.toEqual({ data: null, error: { code: '23505', message: 'dup' } });
+    });
+  });
+
+  describe('restoreWithinLimit (CHG-110)', () => {
+    const gratis = {
+      account_entitlements: { data: [expiredTrial], error: null },
+      workers: { data: null, error: null, count: 9 },
+      locations: { data: null, error: null, count: 1 },
+    };
+    /** A gated client whose rpc arguments are kept. */
+    const gated = (answers: Record<string, unknown>, calls: unknown[][] = []) => {
+      const base = fakeClient(answers as Record<string, Reply>, []) as unknown as { from: unknown; rpc: (n: string) => unknown };
+      const client = { from: base.from, rpc: (name: string, args: unknown) => { calls.push([name, args]); return base.rpc(name); } };
+      return gatedClient(client as never, 'acct', { action: 'restoreWorker', id: 'w1' }, new Set([...WRITES, 'restoreWorker']));
+    };
+
+    it('passes the plan\'s people limit to restore_worker and answers with the restored row', async () => {
+      const calls: unknown[][] = [];
+      const client = gated({ ...gratis, 'rpc:restore_worker': { data: { worker: { id: 'w1', archived_at: null } }, error: null } }, calls);
+      await expect(restoreWithinLimit(client, 'acct', 'w1')).resolves.toEqual({ data: { id: 'w1', archived_at: null }, error: null });
+      expect(calls).toEqual([['restore_worker', { p_account_id: 'acct', p_worker_id: 'w1', p_limit: 10 }]]);
+    });
+
+    it('refuses with the plan sentence (402) when the team is full', async () => {
+      const client = gated({ ...gratis, 'rpc:restore_worker': { data: { limited: true, count: 10 }, error: null } });
+      await expect(restoreWithinLimit(client, 'acct', 'w1')).rejects.toMatchObject({
+        refusal: { status: 402, error: expect.stringMatching(/covers up to 10 people/) },
+      });
+    });
+
+    it('sends no limit on a plan without one (Pro)', async () => {
+      const calls: unknown[][] = [];
+      const client = gated({ account_entitlements: { data: [row({})], error: null }, 'rpc:restore_worker': { data: { worker: { id: 'w1' } }, error: null } }, calls);
+      await restoreWithinLimit(client, 'acct', 'w1');
+      expect(calls).toEqual([['restore_worker', { p_account_id: 'acct', p_worker_id: 'w1', p_limit: null }]]);
+    });
+
+    it('refuses with 503, restoring nothing, when the plan cannot be read', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const calls: unknown[][] = [];
+      const client = gated({ account_entitlements: { data: null, error: { message: 'down', code: '08006' } } }, calls);
+      await expect(restoreWithinLimit(client, 'acct', 'w1')).rejects.toMatchObject({ refusal: { status: 503 } });
+      expect(calls).toEqual([]);
+      errorSpy.mockRestore();
     });
   });
 });

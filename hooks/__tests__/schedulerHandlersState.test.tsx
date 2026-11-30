@@ -49,7 +49,8 @@ const mockData: {
   targets: { date: string; role: string; required: number; source?: 'model' | 'override' }[];
   locations: { id: string; time_zone?: string }[];
   forecastRan: boolean;
-} = { workers: [], templates: [], roster: [], targets: [], locations: [], forecastRan: false };
+  formerWorkers: { id: string; name: string; role: string; archivedAt: string }[];
+} = { workers: [], templates: [], roster: [], targets: [], locations: [], forecastRan: false, formerWorkers: [] };
 
 const mockUpdateWorker = jest.fn();
 const mockUpdateTemplate = jest.fn();
@@ -57,6 +58,7 @@ const mockAddShifts = jest.fn();
 const mockAddShift = jest.fn();
 const mockAddAvailabilityDays = jest.fn();
 const mockRemoveWorker = jest.fn();
+const mockRestoreWorker = jest.fn();
 const mockSetShiftStatus = jest.fn();
 const mockRefreshRoster = jest.fn();
 const mockRefreshLocations = jest.fn();
@@ -64,9 +66,9 @@ const mockRefreshUsage = jest.fn();
 
 jest.mock('@/hooks/useWorkers', () => ({
   useWorkers: () => ({
-    workers: mockData.workers, loading: false, loaded: true, error: null, truncated: false,
+    workers: mockData.workers, formerWorkers: mockData.formerWorkers, loading: false, loaded: true, error: null, truncated: false,
     addWorker: jest.fn(), updateWorker: mockUpdateWorker, addAvailability: jest.fn(), addAvailabilityDays: mockAddAvailabilityDays,
-    removeWorker: mockRemoveWorker, removeAvailability: jest.fn(), refresh: jest.fn(),
+    removeWorker: mockRemoveWorker, restoreWorker: mockRestoreWorker, removeAvailability: jest.fn(), refresh: jest.fn(),
   }),
 }));
 jest.mock('@/hooks/useShiftTemplates', () => ({
@@ -170,6 +172,7 @@ beforeEach(() => {
   mockFocus = null;
   mockAccountId = 'org_a';
   mockData.workers = [];
+  mockData.formerWorkers = [];
   mockData.templates = [];
   mockData.roster = [];
   mockData.targets = [];
@@ -375,6 +378,24 @@ describe('removing a person with shifts (F-11)', () => {
     screen.unmount();
   });
 
+  // CHG-110: a person who has worked becomes former staff; the banner gives the server's counts.
+  it('says the person moved to former staff when the server archived them', async () => {
+    mockData.workers = [W1];
+    mockData.roster = [shift('s1', '2020-01-06'), shift('s2', '2099-01-05')];
+    mockRemoveWorker.mockResolvedValue({ success: true, outcome: 'archived', removedShifts: 1, keptShifts: 1 });
+    const screen = await render();
+    await act(async () => {
+      await screen.h.handleRemoveWorker('w1');
+    });
+    await act(async () => {
+      await screen.h.confirmWorkerRemoval();
+    });
+    expect(mockRemoveWorker).toHaveBeenCalledWith('w1', { withShifts: true });
+    expect(mockRefreshRoster).toHaveBeenCalled();
+    expect(screen.h.actionBanner).toEqual({ type: 'success', message: 'scheduler.former.archived' });
+    screen.unmount();
+  });
+
   it('a shift added elsewhere meanwhile (409) reloads the roster and asks', async () => {
     mockData.workers = [W1];
     mockRemoveWorker.mockResolvedValueOnce({ success: false, status: 409, error: 'This person still has shifts on the roster.' });
@@ -387,6 +408,53 @@ describe('removing a person with shifts (F-11)', () => {
       await screen.h.handleRemoveWorker('w1');
     });
     expect(screen.h.workerRemoval).toEqual({ workerId: 'w1', name: 'Ana', upcoming: 1, past: 0 });
+    screen.unmount();
+  });
+});
+
+// ─── CHG-110 ──────────────────────────────────────────────────────────────────
+
+describe('former staff (CHG-110)', () => {
+  const ZOE = { id: 'w9', name: 'Zoe', role: 'Barista', archivedAt: '2026-11-01T10:00:00Z' };
+
+  it('names a former person on their past shifts, and keeps them out of the team and the pickers', async () => {
+    mockData.workers = [W1];
+    mockData.formerWorkers = [ZOE];
+    mockData.templates = [T1];
+    mockData.roster = [{ id: 's9', date: '2020-01-06', workerId: 'w9', templateId: 't1', location: '', status: 'Published', notified: false }];
+    const screen = await render();
+    expect(screen.h.rosterByDate['2020-01-06'][0].worker).toMatchObject({ id: 'w9', name: 'scheduler.former.nameMark' });
+    expect(screen.h.workers.map((w) => w.id)).toEqual(['w1']);
+    expect(screen.h.formerWorkers).toEqual([ZOE]);
+    screen.unmount();
+  });
+
+  it('restores a former person and says so; a refusal (402) is shown as an error', async () => {
+    mockData.formerWorkers = [ZOE];
+    mockRestoreWorker.mockResolvedValueOnce({ success: true });
+    const screen = await render();
+    await act(async () => {
+      await screen.h.handleRestoreWorker('w9');
+    });
+    expect(mockRestoreWorker).toHaveBeenCalledWith('w9');
+    expect(screen.h.actionBanner).toEqual({ type: 'success', message: 'scheduler.former.restored' });
+
+    mockRestoreWorker.mockResolvedValueOnce({ success: false, status: 402, error: 'The Gratis plan covers up to 10 people. Upgrade to add more' });
+    await act(async () => {
+      await screen.h.handleRestoreWorker('w9');
+    });
+    expect(screen.h.actionBanner).toEqual({ type: 'error', message: 'scheduler.sync.saveFailed' });
+    screen.unmount();
+  });
+
+  it('adds no sample people to an account whose only people are former staff', async () => {
+    mockData.formerWorkers = [ZOE];
+    const screen = await render();
+    await act(async () => {
+      await screen.h.seedTourData();
+    });
+    expect(screen.h.workers).toEqual([]);
+    expect(screen.h.actionBanner).toBeNull();
     screen.unmount();
   });
 });

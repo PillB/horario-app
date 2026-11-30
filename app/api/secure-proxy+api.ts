@@ -28,6 +28,7 @@ import {
   PlanRefusal,
   gatedClient,
   insertWithinLimit,
+  restoreWithinLimit,
   resolvePlan,
   type EntitlementRow,
   type EntitlementSource,
@@ -88,6 +89,8 @@ const notFound = () => fail(404, 'Not found');
 const SCHEDULING_WRITE_ACTIONS = new Set([
   'upsertWorker', // includes the labor attributes (birth date, night worker, weekly-limit opt-out, no fixed hours)
   'deleteWorker',
+  // Un-archives a former person: counted against the people limit like an add (CHG-110).
+  'restoreWorker',
   'importWorkers',
   'upsertAvailability',
   'addAvailabilitySlots',
@@ -145,8 +148,12 @@ const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
   '23503': () => fail(409, 'Record is still referenced'),
   '23P01': exclusionFailure,
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
-  '23514': (message) =>
-    message.includes('roster_notified_needs_published') ? fail(409, 'Only a published shift can be marked as told. Publish it first') : null,
+  '23514': (message) => {
+    if (message.includes('roster_notified_needs_published')) return fail(409, 'Only a published shift can be marked as told. Publish it first');
+    // Trigger roster_worker_active (CHG-110): its sentence is written for the manager.
+    if (message.startsWith('This person is former staff')) return fail(409, message);
+    return null;
+  },
 };
 
 /** Logs the database error and returns a generic message. */
@@ -228,7 +235,7 @@ async function updateOrInsert<Row>(
  * manager to do, per table (F-11, CHG-109; before, "Record is still referenced").
  */
 export const IN_USE_MESSAGES: Record<string, string> = {
-  workers: 'This person still has shifts on the roster. Remove them together with their shifts, or remove those shifts first',
+  workers: 'This person has shifts on the roster. Remove them again from the team list: their past shifts stay in the history and their upcoming shifts are removed',
   shift_templates: 'Shifts on the roster use this template. Remove or change those shifts first, or keep the template',
 };
 
@@ -248,19 +255,41 @@ async function deleteOwned(client: SupabaseClient, table: string, ctx: AuthConte
   return (data ?? []).length ? ok({ success: true }) : notFound();
 }
 
+const countOf = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
 /**
- * Removes a person. With `withShifts: true` (the manager confirmed it in the app)
- * their roster shifts are removed in the same transaction (delete_worker_with_shifts,
- * F-11); without it a person with shifts is refused (409) and nothing changes.
+ * Removes a person. Without `withShifts` a person with any roster shift is
+ * refused (409) and nothing changes. With `withShifts: true` (the manager
+ * confirmed it in the app) remove_worker (CHG-110) removes their shifts from
+ * today on and keeps the earlier ones: a person left with past shifts becomes
+ * former staff (`outcome: 'archived'`), one without is deleted (`'deleted'`).
  */
 async function deleteWorker(client: SupabaseClient, ctx: AuthContext, id: unknown, withShifts: unknown): Promise<Result> {
   if (withShifts !== true) return deleteOwned(client, 'workers', ctx, id);
   if (!isUuid(id)) return badRequest('id must be a UUID');
-  const { data, error } = await client.rpc('delete_worker_with_shifts', { p_account_id: ctx.accountId, p_worker_id: id });
+  const { data, error } = await client.rpc('remove_worker', { p_account_id: ctx.accountId, p_worker_id: id });
   if (error?.code === 'P0002') return notFound();
-  if (error) return dbFailure('delete_worker_with_shifts', error);
-  const removed = (data as { removedShifts?: unknown } | null)?.removedShifts;
-  return ok({ success: true, removedShifts: typeof removed === 'number' ? removed : 0 });
+  if (error) return dbFailure('remove_worker', error);
+  const answer = (data ?? {}) as { outcome?: unknown; removedShifts?: unknown; keptShifts?: unknown };
+  return ok({
+    success: true,
+    outcome: answer.outcome === 'archived' ? 'archived' : 'deleted',
+    removedShifts: countOf(answer.removedShifts),
+    keptShifts: countOf(answer.keptShifts),
+  });
+}
+
+/**
+ * Brings a former person back to the team (CHG-110). The plan's people limit is
+ * counted in the same transaction (restore_worker, the lock insert_within_limit
+ * takes): with no room the answer is 402 and nothing changes.
+ */
+async function restoreWorker(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
+  if (!isUuid(id)) return badRequest('id must be a UUID');
+  const { data, error } = await restoreWithinLimit(client, ctx.accountId, id);
+  if (error?.code === 'P0002') return notFound();
+  if (error) return dbFailure('restore_worker', error);
+  return ok({ success: true, worker: rowToWorker(data as WorkerRow) });
 }
 
 /** True when every id exists in `table` for the caller's tenant. */
@@ -769,11 +798,11 @@ async function upsertOnboarding(client: SupabaseClient, ctx: AuthContext, flags:
 
 // ─── Workers ──────────────────────────────────────────────────────────────────
 
-const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, created_at, updated_at';
+const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, archived_at, created_at, updated_at';
 type WorkerRow = {
   id: string; account_id: string; name: string; role: string; skills: string[] | null;
   birth_date: string | null; night_worker: boolean | null; weekly_limit_opt_out: boolean | null; no_fixed_hours: boolean | null;
-  created_at?: string; updated_at?: string;
+  archived_at?: string | null; created_at?: string; updated_at?: string;
 };
 
 const rowToWorker = (row: WorkerRow) => ({
@@ -786,17 +815,23 @@ const rowToWorker = (row: WorkerRow) => ({
   nightWorker: Boolean(row.night_worker),
   weeklyLimitOptOut: Boolean(row.weekly_limit_opt_out),
   noFixedHours: Boolean(row.no_fixed_hours),
+  // Set: former staff since then (CHG-110), kept for their past shifts.
+  archivedAt: row.archived_at ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
 
-async function listWorkers(client: SupabaseClient, ctx: AuthContext, pageInput: unknown): Promise<Result> {
+/**
+ * The team. Former staff (CHG-110) only with `includeFormer: true`, for the
+ * screens that name people in past shifts (Analytics, the roster history, the
+ * former-staff list); every other reader gets the people who can be scheduled.
+ */
+async function listWorkers(client: SupabaseClient, ctx: AuthContext, pageInput: unknown, includeFormer: unknown): Promise<Result> {
   const page = readPage(pageInput);
   if (typeof page === 'string') return badRequest(page);
-  const { data, error } = await client
-    .from('workers')
-    .select(WORKER_COLUMNS)
-    .eq('account_id', ctx.accountId)
+  if (includeFormer !== undefined && typeof includeFormer !== 'boolean') return badRequest('includeFormer must be true or false');
+  const query = client.from('workers').select(WORKER_COLUMNS).eq('account_id', ctx.accountId);
+  const { data, error } = await (includeFormer ? query : query.is('archived_at', null))
     .order('name', { ascending: true })
     .order('id', { ascending: true })
     .range(...pageRange(page));
@@ -1752,7 +1787,8 @@ async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promis
   const resolved = await resolvePlan(client, ctx.accountId);
   if (!resolved.ok) return dbFailure('resolve plan', resolved.error);
   const [workers, locations, autoAssign] = await Promise.all([
-    client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId),
+    // The plan's people limit counts the team, not former staff (CHG-110).
+    client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId).is('archived_at', null),
     client.from('locations').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId),
     client.rpc('auto_assign_month_count', { p_account_id: ctx.accountId }),
   ]);
@@ -1912,7 +1948,7 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
     case 'upsertOnboarding':
       return upsertOnboarding(client, ctx, p.flags);
     case 'listWorkers':
-      return listWorkers(client, ctx, p.page);
+      return listWorkers(client, ctx, p.page, p.includeFormer);
     case 'upsertWorker':
       return upsertWorker(client, ctx, p.worker, p.ifUpdatedAt);
     case 'deleteWorker':
@@ -1987,6 +2023,16 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return adminGrantEntitlement(client, ctx, p);
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
+    default:
+      return moreActions(client, ctx, p);
+  }
+}
+
+/** Actions added after `dispatch` reached its complexity baseline (AGENTS.md §4). */
+async function moreActions(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> {
+  switch (p.action) {
+    case 'restoreWorker':
+      return restoreWorker(client, ctx, p.id);
     default:
       return badRequest('Unsupported action');
   }

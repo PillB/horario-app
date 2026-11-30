@@ -121,6 +121,36 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     expect((await asOwner({ action: 'upsertWorker', worker: { id: workers[1].id, name: 'Renamed', role: 'Cook' } })).status).toBe(200);
   });
 
+  // CHG-110: a removed person who has worked is former staff: kept, not in the people limit.
+  it('leaves former staff out of the people limit, and refuses a restore over it (402)', async () => {
+    const team = (await asOwner({ action: 'listWorkers' })).body.workers as { id: string }[];
+    expect(team).toHaveLength(10);
+    const templates = (await asOwner({ action: 'listShiftTemplates' })).body.templates as { id: string }[];
+    const leaver = team[2].id;
+    const { error } = await db().from('roster').insert({ account_id: OWNER, date: '2020-01-06', worker_id: leaver, template_id: templates[0].id, status: 'Published' });
+    expect(error).toBeNull();
+
+    expect(await asOwner({ action: 'deleteWorker', id: leaver, withShifts: true })).toEqual({
+      status: 200,
+      body: { success: true, outcome: 'archived', removedShifts: 0, keptShifts: 1 },
+    });
+    expect(((await asOwner({ action: 'getSubscription' })).body.usage as { workers: number }).workers).toBe(9);
+    // 11 rows stored, 10 on the team: a 10th person fits on a 10-person plan.
+    expect((await addWorker(13)).status).toBe(200);
+    const full = await asOwner({ action: 'restoreWorker', id: leaver });
+    expect(full.status).toBe(402);
+    expect(String(full.body.error)).toMatch(/up to 10 people/);
+    const stored = await db().from('workers').select('archived_at').eq('id', leaver).single();
+    expect(stored.data?.archived_at).not.toBeNull();
+
+    // Room again: the restore works and the person is on the team.
+    const added = (await asOwner({ action: 'listWorkers' })).body.workers as { id: string; name: string }[];
+    expect((await asOwner({ action: 'deleteWorker', id: added.find((w) => w.name === 'Worker 13')?.id })).status).toBe(200);
+    const back = await asOwner({ action: 'restoreWorker', id: leaver });
+    expect(back.status).toBe(200);
+    expect(back.body.worker).toMatchObject({ id: leaver, archivedAt: null });
+  });
+
   it('keeps the forecast and the sales upload for Pro', async () => {
     for (const body of [
       { action: 'forecastHistory', from: '2026-01-01', to: '2026-02-01' },

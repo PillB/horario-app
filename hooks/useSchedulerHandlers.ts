@@ -61,6 +61,14 @@ type ActionBanner = { type: 'success' | 'error' | 'info'; message: string } | nu
 /** A person to remove with their shifts, counted before and from today (F-11). */
 export type WorkerRemoval = { workerId: string; name: string; upcoming: number; past: number };
 
+/**
+ * True only when the stored people loaded, completely, and there are none: with a
+ * failed, unfinished or cut-short load "no workers" is unknown (CHG-088). Former
+ * staff count as people: the account is in use (CHG-110).
+ */
+const isKnownEmptyTeam = (team: { loaded: boolean; error: string | null; truncated: boolean; people: number }): boolean =>
+  team.loaded && !team.error && !team.truncated && team.people === 0;
+
 /** A refusal tied to one roster row. */
 export type ShiftRowNotice = { shiftId: string; message: string } | null;
 
@@ -224,6 +232,8 @@ export function useSchedulerHandlers() {
     updateWorker,
     addAvailabilityDays,
     removeWorker,
+    restoreWorker,
+    formerWorkers,
     removeAvailability,
     loading: workersLoading,
     loaded: workersLoaded,
@@ -435,19 +445,31 @@ export function useSchedulerHandlers() {
     return map;
   }, [roster]);
 
+  /**
+   * Who a stored shift belongs to: the team, and former staff (CHG-110) whose
+   * past shifts stay on the roster, named "(former)".
+   */
+  const rosterWorkers = useMemo(() => {
+    const map = new Map<string, Worker>(workers.map((w) => [w.id, w]));
+    formerWorkers.forEach((w) =>
+      map.set(w.id, { id: w.id, displayId: '', name: t('scheduler.former.nameMark', { name: w.name }), role: w.role, skills: [], availability: [] })
+    );
+    return map;
+  }, [formerWorkers, t, workers]);
+
   const rosterByDate = useMemo(
     () =>
       roster.reduce<Record<string, (Shift & { template?: ShiftTemplate; worker?: Worker })[]>>(
         (acc, shift) => {
           if (!acc[shift.date]) acc[shift.date] = [];
           const template = shiftTemplates.find((t) => t.id === shift.templateId);
-          const worker = workers.find((w) => w.id === shift.workerId);
+          const worker = rosterWorkers.get(shift.workerId);
           acc[shift.date].push({ ...shift, template, worker });
           return acc;
         },
         {}
       ),
-    [roster, shiftTemplates, workers]
+    [roster, rosterWorkers, shiftTemplates]
   );
 
   // Upcoming = from today on (business-local date); before CHG-088 the list
@@ -459,14 +481,14 @@ export function useSchedulerHandlers() {
         .map((shift) => ({
           ...shift,
           template: shiftTemplates.find((t) => t.id === shift.templateId),
-          worker: workers.find((w) => w.id === shift.workerId),
+          worker: rosterWorkers.get(shift.workerId),
         }))
         .sort((a, b) => {
           const aDate = new Date(`${a.date}T${a.template?.start ?? '00:00'}:00`).getTime();
           const bDate = new Date(`${b.date}T${b.template?.start ?? '00:00'}:00`).getTime();
           return aDate - bDate;
         }),
-    [forecastTimeZone, roster, shiftTemplates, workers]
+    [forecastTimeZone, roster, rosterWorkers, shiftTemplates]
   );
 
   /** Load state of the stored lists, for SyncNotice. */
@@ -1407,16 +1429,44 @@ export function useSchedulerHandlers() {
     [cancelWorkerEdit, editingWorkerId, refreshRoster, removalOf, removeWorker, reportRemoval, workers]
   );
 
-  /** The manager confirmed: the person and all their shifts go, in one transaction. */
+  /**
+   * The manager confirmed. In one transaction the person's shifts from today on
+   * go and earlier ones stay; a person with past shifts becomes former staff
+   * (CHG-110). The banner gives the server's counts.
+   */
   const confirmWorkerRemoval = useCallback(async () => {
     const pending = workerRemoval;
     if (!pending) return;
     setWorkerRemoval(null);
     const result = await removeWorker(pending.workerId, { withShifts: true });
-    // Their shifts left the roster on the server: show that here too.
-    if (result.success) void refreshRoster();
-    reportRemoval(result, pending.name);
-  }, [refreshRoster, removeWorker, reportRemoval, workerRemoval]);
+    if (!result.success) {
+      reportRemoval(result, pending.name);
+      return;
+    }
+    // Their upcoming shifts left the roster on the server: show that here too.
+    void refreshRoster();
+    if (result.outcome !== 'archived') {
+      reportRemoval(result, pending.name);
+      return;
+    }
+    showActionBanner(
+      t('scheduler.former.archived', { name: pending.name, kept: String(result.keptShifts), removed: String(result.removedShifts) }),
+      'success'
+    );
+  }, [refreshRoster, removeWorker, reportRemoval, showActionBanner, t, workerRemoval]);
+
+  /** Brings a former person back to the team; the plan's people limit can refuse it (402). */
+  const handleRestoreWorker = useCallback(
+    async (workerId: string) => {
+      const name = formerWorkers.find((w) => w.id === workerId)?.name ?? workerId;
+      const result = await restoreWorker(workerId);
+      showActionBanner(
+        result.success ? t('scheduler.former.restored', { name }) : t('scheduler.sync.saveFailed', { error: result.error ?? '' }),
+        result.success ? 'success' : 'error'
+      );
+    },
+    [formerWorkers, restoreWorker, showActionBanner, t]
+  );
 
   const cancelWorkerRemoval = useCallback(() => setWorkerRemoval(null), []);
 
@@ -1637,7 +1687,7 @@ export function useSchedulerHandlers() {
     // Only into an account whose stored workers loaded and are empty: with a
     // failed or unfinished load, "no workers" is unknown (CHG-088).
     // A truncated list is not known to be empty either.
-    if (!workersLoaded || workersError || workersTruncated || workers.length > 0) return;
+    if (!isKnownEmptyTeam({ loaded: workersLoaded, error: workersError, truncated: workersTruncated, people: workers.length + formerWorkers.length })) return;
 
     // Helper: YYYY-MM-DD for today + offset days
     const dateOffset = (days: number): string => isoDate(days);
@@ -1682,7 +1732,7 @@ export function useSchedulerHandlers() {
       setPublishCelebration({ badgeVisible: false, confettiBurst: true });
     }
     showActionBanner(t('tour.completed.seedConfirmation'), 'success');
-  }, [workersLoaded, workersError, workersTruncated, workers.length, addWorker, addShiftTemplate, addShift, reduceMotionEnabled, setPublishCelebration, showActionBanner, t]);
+  }, [workersLoaded, workersError, workersTruncated, workers.length, formerWorkers.length, addWorker, addShiftTemplate, addShift, reduceMotionEnabled, setPublishCelebration, showActionBanner, t]);
 
   // ── Return all state and handlers for the screen ──────────────────────────
   // A second tap while a save is still on its way would add the row twice
@@ -1794,6 +1844,8 @@ export function useSchedulerHandlers() {
     workerRemoval,
     confirmWorkerRemoval,
     cancelWorkerRemoval,
+    formerWorkers,
+    handleRestoreWorker,
     editingWorkerId,
     handleEditWorker,
     cancelWorkerEdit,

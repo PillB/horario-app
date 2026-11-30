@@ -2,6 +2,8 @@ import {
   listWorkers,
   upsertWorker,
   deleteWorker,
+  fetchWorkers,
+  restoreWorker,
   listWorkerAvailability,
   upsertAvailability,
   deleteAvailability,
@@ -352,5 +354,33 @@ describe('deleteWorker with its shifts (F-11)', () => {
       { action: 'deleteWorker', id: 'w-1' },
       { action: 'deleteWorker', id: 'w-1', withShifts: true },
     ]);
+  });
+
+  // CHG-110: the server keeps a person who has worked as former staff and says so.
+  it('passes on whether the person was archived or deleted, with the shift counts', async () => {
+    mockFetch({ success: true, outcome: 'archived', removedShifts: 2, keptShifts: 5 });
+    expect(await deleteWorker('w-1', { withShifts: true })).toEqual({ success: true, outcome: 'archived', removedShifts: 2, keptShifts: 5 });
+    mockFetch({ success: true });
+    expect(await deleteWorker('w-1')).toEqual({ success: true, outcome: 'deleted', removedShifts: 0, keptShifts: 0 });
+  });
+});
+
+describe('former staff (CHG-110)', () => {
+  it('lists former staff only when asked', async () => {
+    mockFetch({ workers: [], hasMore: false });
+    await fetchWorkers();
+    await fetchWorkers({ includeFormer: true });
+    const calls = (global as unknown as { fetch: jest.Mock }).fetch.mock.calls as [string, { body: string }][];
+    expect(calls.map((c) => JSON.parse(c[1].body))).toEqual([
+      { action: 'listWorkers', page: 0 },
+      { action: 'listWorkers', includeFormer: true, page: 0 },
+    ]);
+  });
+
+  it('restores one person and passes the plan refusal on with its status', async () => {
+    mockFetch({ success: true, worker: { ...worker, archivedAt: null } });
+    expect(await restoreWorker('w-1')).toEqual({ success: true, worker: { ...worker, archivedAt: null } });
+    mockFetch({ error: 'The Gratis plan covers up to 10 people. Upgrade to add more' }, false, 402);
+    expect(await restoreWorker('w-1')).toEqual({ success: false, error: 'The Gratis plan covers up to 10 people. Upgrade to add more', status: 402 });
   });
 });
