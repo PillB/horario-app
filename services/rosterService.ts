@@ -398,6 +398,19 @@ export const updateShiftStatus = async (id: string, status: 'Draft' | 'Published
   return result.success ? { success: true, shift: result.shift } : result;
 };
 
+/**
+ * Publishes or unpublishes several shifts in one request, all or none (CHG-110):
+ * one id that is no longer on the roster refuses the whole request (404) and
+ * nothing changes. Returns every listed shift as stored.
+ */
+export const setShiftsStatus = async (
+  ids: string[],
+  status: 'Draft' | 'Published',
+): Promise<{ success: true; shifts: DbRosterShift[] } | { success: false; error: string; status?: number }> => {
+  const result = await mutate<{ shifts?: DbRosterShift[] }>({ action: 'setShiftsStatus', ids, status }, 'Unable to update the shifts');
+  return result.success ? { success: true, shifts: result.shifts ?? [] } : result;
+};
+
 /** Refused (409) unless the shift is published. */
 export const markShiftNotified = async (id: string): Promise<ShiftUpdateResult> => {
   const result = await mutate<{ shift?: DbRosterShift }>({ action: 'markShiftNotified', id }, 'Unable to mark shift notified');

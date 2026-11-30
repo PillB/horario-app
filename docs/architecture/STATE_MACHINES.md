@@ -174,6 +174,8 @@ stateDiagram-v2
 
 Guards: one row per (account, date, worker, template) (409); no overlapping shifts for one worker, per-account lock (409); worker and template must exist.
 
+Publish / unpublish a week (CHG-110): the same Draft ⇄ Published transitions for a list of shifts in one transaction (`set_roster_status()`, proxy `setShiftsStatus`, migration `20261130000114`). All or none: an id that is not one of the account's shifts refuses the whole list (404) and nothing changes; shifts that already have the status are left as they are (a retry keeps "told" and the first publish time). The plan gate judges every listed shift by its stored location. In the app, Publish week first runs the single Publish's readiness check on each draft (one failure stops the week), then asks before publishing when the week's labor-rule check found violations or could not check some shifts; the single Publish asks the same for its own shift. Both warn and confirm, never block.
+
 Fixed (CHG-109): a published shift moved to another day kept its first publish time, so a late change looked posted early; it now gets a new one, and the trigger clears "told" for every writer, since the person was told about the old shift. A CHECK constraint makes "told" impossible on a draft for every writer, not only the proxy.
 
 Open: the overlap check uses wall-clock times (no time zone or daylight saving); rest and hour limits are checked only in the browser; a shift on a stored day off is allowed when added by hand.

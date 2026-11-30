@@ -151,6 +151,7 @@ export default function SchedulerScreen() {
     handleFallbackSubmit,
     handlePublishShift,
     handleUnpublishShift,
+    handleSetWeekStatus,
     handleNotifyShift,
     handleRemoveWorker,
     handleEditWorker,
@@ -297,6 +298,7 @@ export default function SchedulerScreen() {
           scheduleLocations={scheduleLocations}
           handlePublishShift={handlePublishShift}
           handleUnpublishShift={handleUnpublishShift}
+          onSetWeekStatus={handleSetWeekStatus}
           handleNotifyShift={handleNotifyShift}
           rowNotice={shiftRowNotice}
           onRemoveShift={handleRemoveShift}

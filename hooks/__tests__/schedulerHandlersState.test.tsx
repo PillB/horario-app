@@ -58,6 +58,7 @@ const mockAddShift = jest.fn();
 const mockAddAvailabilityDays = jest.fn();
 const mockRemoveWorker = jest.fn();
 const mockSetShiftStatus = jest.fn();
+const mockSetShiftsStatus = jest.fn();
 const mockRefreshRoster = jest.fn();
 const mockRefreshLocations = jest.fn();
 const mockRefreshUsage = jest.fn();
@@ -78,7 +79,7 @@ jest.mock('@/hooks/useShiftTemplates', () => ({
 jest.mock('@/hooks/useRoster', () => ({
   useRoster: () => ({
     roster: mockData.roster, loading: false, loaded: true, error: null, truncated: false,
-    addShift: mockAddShift, addShifts: mockAddShifts, setShiftStatus: mockSetShiftStatus, notifyShift: jest.fn(),
+    addShift: mockAddShift, addShifts: mockAddShifts, setShiftStatus: mockSetShiftStatus, setShiftsStatus: mockSetShiftsStatus, notifyShift: jest.fn(),
     removeShift: jest.fn(), refresh: mockRefreshRoster, getRoster: () => mockData.roster,
   }),
 }));
@@ -181,6 +182,7 @@ beforeEach(() => {
   mockRunAutoAssign.mockResolvedValue({ assignments: [SUGGESTION], unassigned: [] });
   mockAddShift.mockResolvedValue({ success: true });
   mockSetShiftStatus.mockResolvedValue({ success: true });
+  mockSetShiftsStatus.mockResolvedValue({ success: true });
   mockRefreshRoster.mockResolvedValue(true);
 });
 
@@ -260,6 +262,61 @@ describe('night shifts over touching availability (F-9)', () => {
     });
     await settle();
     expect(screen.h.shiftRowNotice).toEqual({ shiftId: 's-night', message: 'The Gratis plan covers up to 10 people' });
+    screen.unmount();
+  });
+});
+
+// ─── CHG-110 ──────────────────────────────────────────────────────────────────
+
+describe('publishing a week (CHG-110)', () => {
+  // 2099-12-03 is a Thursday, 2099-12-04 a Friday.
+  const allDay = (day: string) => ({ id: `a-${day}`, day, from: '00:00', to: '23:59' });
+  const draft = (id: string, date: string) => ({ id, date, workerId: 'w1', templateId: 't1', location: '', status: 'Draft' as const, notified: false });
+
+  it('sends every ready shift of the week in one request, and none one by one', async () => {
+    mockData.workers = [{ ...W1, availability: [allDay('Thu'), allDay('Fri')] }];
+    mockData.templates = [T1];
+    mockData.roster = [draft('s1', '2099-12-03'), draft('s2', '2099-12-04')];
+    const screen = await render();
+    let result!: { success: boolean; error?: string };
+    await act(async () => {
+      result = await screen.h.handleSetWeekStatus(['s1', 's2'], 'Published', '2099-11-29');
+    });
+    expect(result).toEqual({ success: true });
+    expect(mockSetShiftsStatus.mock.calls).toEqual([[['s1', 's2'], 'Published']]);
+    expect(mockSetShiftStatus).not.toHaveBeenCalled();
+    expect(screen.h.actionBanner).toEqual({ type: 'success', message: 'weekActions.published' });
+    screen.unmount();
+  });
+
+  it('publishes nothing when one shift of the week is not ready, and says why', async () => {
+    // Ana is not available on Friday: the single Publish would refuse s2.
+    mockData.workers = [{ ...W1, availability: [allDay('Thu')] }];
+    mockData.templates = [T1];
+    mockData.roster = [draft('s1', '2099-12-03'), draft('s2', '2099-12-04')];
+    const screen = await render();
+    let result!: { success: boolean; error?: string };
+    await act(async () => {
+      result = await screen.h.handleSetWeekStatus(['s1', 's2'], 'Published', '2099-11-29');
+    });
+    expect(result).toEqual({ success: false, error: 'weekActions.notReady' });
+    expect(mockSetShiftsStatus).not.toHaveBeenCalled();
+    expect(screen.h.actionBanner).toEqual({ type: 'error', message: 'weekActions.notReady' });
+    screen.unmount();
+  });
+
+  it('unpublishes without the readiness check, and reports a refusal', async () => {
+    mockData.workers = [{ ...W1, availability: [] }];
+    mockData.templates = [T1];
+    mockData.roster = [{ ...draft('s1', '2099-12-03'), status: 'Published' }];
+    mockSetShiftsStatus.mockResolvedValueOnce({ success: false, error: 'Not found' });
+    const screen = await render();
+    let result!: { success: boolean; error?: string };
+    await act(async () => {
+      result = await screen.h.handleSetWeekStatus(['s1'], 'Draft', '2099-11-29');
+    });
+    expect(mockSetShiftsStatus.mock.calls).toEqual([[['s1'], 'Draft']]);
+    expect(result).toEqual({ success: false, error: 'weekActions.failed' });
     screen.unmount();
   });
 });

@@ -271,7 +271,8 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     const used = async () => ((await asLoc({ action: 'getUsageLimit' })).body as { count: number }).count;
 
     // Shifts: the covered location and no location are writable, an extra location is not.
-    expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-02', atA) })).status).toBe(200);
+    const storedAtA = shift('2026-12-02', atA);
+    expect((await asLoc({ action: 'upsertRosterShift', shift: storedAtA })).status).toBe(200);
     expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-03', '') })).status).toBe(200);
     const atExtra = await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-04', atB) });
     expect({ status: atExtra.status, error: atExtra.body.error }).toEqual({
@@ -284,6 +285,13 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     expect(await used()).toBe(0);
     // A status change is judged by the stored shift's location.
     expect((await asLoc({ action: 'updateShiftStatus', id: storedAtC.id, status: 'Published' })).status).toBe(402);
+    // Publishing a week is judged by every listed shift's stored location (CHG-110): one at an
+    // extra location refuses the whole week, and the covered shift stays a draft.
+    const week = await asLoc({ action: 'setShiftsStatus', ids: [storedAtA.id, storedAtC.id], status: 'Published' });
+    expect({ status: week.status, error: week.body.error }).toEqual({ status: 402, error: expect.stringMatching(/^C is not covered/) });
+    const draftsAtA = (await asLoc({ action: 'listRoster', fromDate: '2026-12-02', toDate: '2026-12-02' })).body.shifts as { id: string; status: string }[];
+    expect(draftsAtA.filter((s) => s.id === storedAtA.id).map((s) => s.status)).toEqual(['Draft']);
+    expect((await asLoc({ action: 'setShiftsStatus', ids: [storedAtA.id], status: 'Published' })).status).toBe(200);
 
     // Locations: the covered one can be edited, an extra one cannot.
     expect((await asLoc({ action: 'upsertLocation', location: { ...place('A2'), id: atA } })).status).toBe(200);

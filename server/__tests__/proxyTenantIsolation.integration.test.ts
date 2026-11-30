@@ -426,6 +426,46 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     expect((await asA({ action: 'deleteRosterShift', id })).status).toBe(200);
   });
 
+  it('publishes a week of shifts in one request, all or none, only for its own tenant (CHG-110)', async () => {
+    const ids = [randomUUID(), randomUUID()];
+    const added = await asA({
+      action: 'addRosterShifts',
+      shifts: [
+        { id: ids[0], date: '2026-11-16', workerId: workerA, templateId: templateA, location: '', status: 'Draft' },
+        { id: ids[1], date: '2026-11-18', workerId: workerA, templateId: templateA, location: '', status: 'Draft' },
+      ],
+    });
+    expect(added.status).toBe(200);
+    const statusOf = async () =>
+      ((await asA({ action: 'listRoster', fromDate: '2026-11-16', toDate: '2026-11-18' })).body.shifts as { id: string; status: string; publishedAt: string | null }[])
+        .filter((s) => ids.includes(s.id))
+        .map((s) => s.status);
+
+    // Another tenant cannot publish A's week, not even one shift of it.
+    const fromB = await asB({ action: 'setShiftsStatus', ids, status: 'Published' });
+    expect(fromB).toMatchObject({ status: 404 });
+    // One id that is not A's (here: no row at all) refuses the whole request; the other stays a draft.
+    const mixed = await asA({ action: 'setShiftsStatus', ids: [ids[0], randomUUID()], status: 'Published' });
+    expect(mixed.status).toBe(404);
+    expect(String(mixed.body.error)).toMatch(/Nothing was changed/);
+    expect(await statusOf()).toEqual(['Draft', 'Draft']);
+
+    const published = await asA({ action: 'setShiftsStatus', ids, status: 'Published' });
+    expect(published.status).toBe(200);
+    const shifts = published.body.shifts as { id: string; status: string; notified: boolean; publishedAt: string | null }[];
+    expect(shifts.map((s) => [s.id, s.status, s.notified])).toEqual([
+      [ids[0], 'Published', false],
+      [ids[1], 'Published', false],
+    ]);
+    // roster_published_at stamped both (set by the database, not the client).
+    expect(shifts.every((s) => typeof s.publishedAt === 'string')).toBe(true);
+    expect(await statusOf()).toEqual(['Published', 'Published']);
+
+    // Unpublish the week, then clean up.
+    expect((await asA({ action: 'setShiftsStatus', ids, status: 'Draft' })).body.shifts).toMatchObject([{ status: 'Draft', publishedAt: null }, { status: 'Draft', publishedAt: null }]);
+    for (const id of ids) expect((await asA({ action: 'deleteRosterShift', id })).status).toBe(200);
+  });
+
   it('refuses a second roster row for the same worker, date and template (409)', async () => {
     const shift = { date: '2026-11-07', workerId: workerA, templateId: templateA };
     const first = await asA({ action: 'upsertRosterShift', shift: { ...shift, id: randomUUID() } });

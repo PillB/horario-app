@@ -232,6 +232,12 @@ describe('gatedClient', () => {
         key = `${table}:range`;
         return b;
       };
+      // A read by a list of ids answers from `${table}:in` and logs how many ids it asked for.
+      b.in = (_column: string, values: unknown[]) => {
+        log.push(`in:${table}:${values.length}`);
+        key = `${table}:in`;
+        return b;
+      };
       b.then = (resolve: (r: Reply) => unknown, reject: (e: unknown) => unknown) => {
         log.push(table);
         return Promise.resolve(answers[key] ?? { data: null, error: null }).then(resolve, reject);
@@ -369,6 +375,22 @@ describe('gatedClient', () => {
       expect(await rosterGate({ action: 'upsertShiftTemplate', template: {} })).toBeNull();
       expect(await rosterGate({ action: 'upsertTimeOff', timeOff: {} })).toBeNull();
       expect(await gate({ action: 'upsertWorker', worker: { id: 'w1' } })).toBeNull();
+    });
+
+    // CHG-110: publishing a week judges every listed shift by its stored location.
+    it('locks a week publish that touches one shift at an extra location', async () => {
+      const gateWeek = (answers: Record<string, Reply>, ids: string[] = ['s1', 's2'], log: string[] = []) =>
+        planGate(fakeClient(answers, log), 'acct', { action: 'setShiftsStatus', ids, status: 'Published' }, new Set([...WRITES_WITH_ROSTER, 'setShiftsStatus']));
+      const oneAtB = { ...overQuota, 'roster:in': { data: [{ location: 'loc-hq' }, { location: 'loc-b' }], error: null } };
+      expect(await gateWeek(oneAtB)).toEqual({ status: 402, error: B_LOCKED });
+      const allCovered = { ...overQuota, 'roster:in': { data: [{ location: 'loc-hq' }, { location: '' }, { location: 'Main Floor' }], error: null } };
+      expect(await gateWeek(allCovered)).toBeNull();
+      // 400 ids are read 150 at a time, so no request carries a URL of 400 uuids.
+      const log: string[] = [];
+      await gateWeek(allCovered, Array.from({ length: 400 }, (_, i) => `s${i}`), log);
+      expect(log.filter((l) => l.startsWith('in:roster'))).toEqual(['in:roster:150', 'in:roster:150', 'in:roster:100']);
+      const rosterDown = { ...overQuota, 'roster:in': { data: null, error: { message: 'down' } as never } };
+      expect(await gateWeek(rosterDown)).toEqual({ status: 500, error: 'Database request failed' });
     });
 
     it('fails closed when the extras or the stored shift cannot be read', async () => {

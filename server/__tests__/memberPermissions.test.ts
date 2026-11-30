@@ -33,6 +33,7 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   upsertRosterShift: { shift: { date: '2026-11-02', workerId: W1, templateId: T1 } },
   addRosterShifts: { shifts: [{ id: W1, date: '2026-11-02', workerId: W1, templateId: T1 }] },
   updateShiftStatus: { id: W1, status: 'Published' },
+  setShiftsStatus: { ids: [W1], status: 'Published' },
   markShiftNotified: { id: W1 },
   deleteRosterShift: { id: W1 },
   sendShiftMessage: { id: W1, body: 'Can you cover this shift?' },
