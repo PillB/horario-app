@@ -116,3 +116,54 @@ describe('marketing copy makes no unbacked claims', () => {
     expect(keys(es.landing).sort()).toEqual(keys(en.landing).sort());
   });
 });
+
+/**
+ * In-app copy (CHG-110, red team H3, M1, M3, M8, M9): the same rule as the
+ * landing page, for the screens that made claims the code does not back.
+ */
+describe('in-app copy makes no unbacked claims', () => {
+  const strings = (node: unknown): string[] =>
+    typeof node === 'string' ? [node] : node && typeof node === 'object' ? Object.values(node).flatMap(strings) : [];
+  const at = (locale: unknown, keyPath: string): unknown =>
+    keyPath.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), locale);
+
+  const SURFACES = ['pricing', 'capability', 'teamInvite', 'home.invite', 'shiftMessages', 'tour', 'analytics', 'scheduler.salesAdjusted', 'scheduler.demand', 'upgrade', 'profile.subscription'];
+  const BANNED = [
+    /real[- ]time|tiempo real/i, // nothing updates live (no realtime subscriptions)
+    /\bAI\b|\bIA\b|AI-powered/, // research: do not lead with "AI"; the forecaster is statistical
+    /join(ed)? (your|the|my) (manager's )?team|te has unido|únete al equipo/i, // invite codes join no one
+    /notify eligible|confirm replacement/i, // shift messages are saved, never delivered
+    /voluntary shift swaps|post open roles|Auto-Assign and run/i, // features that do not exist
+    /cancel anytime|cancela cuando quieras/i,
+    /\d+\s?% (fewer|faster|higher|menos|más)/i, // unsourced statistics
+  ];
+
+  it.each([['en', en], ['es', es]] as const)('%s', (_code, locale) => {
+    const offending = SURFACES.flatMap((surface) => strings(at(locale, surface)).filter((text) => BANNED.some((pattern) => pattern.test(text))));
+    expect(offending).toEqual([]);
+  });
+
+  // "Keep your data" is true, but over the free limits the schedule is read-only and extra
+  // locations are locked (server/plans.ts); a promise of the first must say the second.
+  it.each([
+    ['en', en, /keep (all )?your data/i, /read-only/i],
+    ['es', es, /conservas (todos )?tus datos/i, /solo lectura/i],
+  ] as const)('%s: every "keep your data" says what becomes read-only', (_code, locale, promise, limit) => {
+    const all = strings(locale).filter((text) => promise.test(text));
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.filter((text) => !limit.test(text))).toEqual([]);
+  });
+
+  it('the tour has no unrendered "why" / "action" fields and no unreachable guides', () => {
+    for (const locale of [en, es]) {
+      const tour = locale.tour as unknown as Record<string, unknown>;
+      expect(Object.keys(tour).filter((key) => ['manager', 'worker', 'home'].includes(key))).toEqual([]);
+      const extra = ['overview', 'scheduler', 'analytics'].flatMap((mode) =>
+        Object.entries((tour[mode] ?? {}) as Record<string, Record<string, string>>).flatMap(([step, fields]) =>
+          Object.keys(fields).filter((field) => field !== 'title' && field !== 'desc').map((field) => `${mode}.${step}.${field}`),
+        ),
+      );
+      expect(extra).toEqual([]);
+    }
+  });
+});

@@ -172,12 +172,6 @@ export const tl = {
       scheduled: 'Mga naka-iskedyul na shift',
       gaps: 'Mga papel na dapat punan',
     },
-    invite: {
-      title: 'Buuin ang iyong koponan',
-      desc: 'Magdagdag ng mga manggagawa upang i-unlock ang auto-assign at pagsubaybay sa coverage. Ang bawat manggagawang idinagdag ay nangangahulugang mas kaunting mga puwang sa iskedyul.',
-      cta: 'Mag-imbita ng miyembro ng koponan →',
-      ctaA11y: 'Mag-imbita ng miyembro ng koponan sa iyong roster',
-    },
         personalizedActions: {
       title: 'Mga personalisadong aksyon',
     },
@@ -360,7 +354,6 @@ export const tl = {
       confidence: '{pct}% kumpiyansa',
       source: 'Pinagkukunan: {src}',
       requiredLabel: '{n} ang kailangan',
-      tooltip: '📈 Sinasabi ng mga target sa demand sa tagaplanong kung ilang manggagawa ang kailangan mo bawat tungkulin bawat araw. Magsimula sa "Mabilis na setup" para mag-seed ng isang linggong baseline na demand, pagkatapos ay magpatakbo ng forecast para makakuha ng mga target na pinapagana ng AI batay sa iyong makasaysayang shift at panlabas na signal.',
       forecastRunning: 'Tumatakbo…',
       forecastWaiting: 'Naghihintay ng mga pagbabago…',
       forecastNeedInput: 'Magdagdag ng petsa at papel para sa forecast',
@@ -370,7 +363,6 @@ export const tl = {
       forecastHelperPending: 'Naghihintay na tumigil ang input bago mag-forecast…',
       forecastHelperRunning: 'Nagpapatakbo ng forecast...',
       forecastHelperReady: 'Handa nang patakbuhin ang forecast gamit ang mga signal ngayon.',
-      sourceLabelModel: 'AI forecast',
       sourceLabelOverride: 'Manu-manong entry',
       sourceLabelPos: 'POS import',
       sourceLabelFallback: 'Mabilis na setup',
@@ -494,7 +486,6 @@ export const tl = {
   analytics: {
     title: 'Pagsusuri',
     subtitle: 'Pagganap ng scheduling sa isang tingin.',
-    tooltip: '📊 Mga real-time na sukatan ng scheduling. Ipinapakita ng rate ng saklaw kung magkano ang demand na iyong naabot. Tinatayang ng kita na nasa panganib kung magkano ang halaga ng mga hindi nasaklaw na slot. Sinusubaybayan ng oras ng manggagawa ang pagkakapantay-pantay sa iyong team. Suriin ang tab na ito pagkatapos mag-publish ng mga shift.',
     coverageLabel: 'Saklaw',
     coverageSub: 'ng demand na naabot',
     draftsPending: 'Mga draft na nakabinbin',
@@ -558,7 +549,6 @@ export const tl = {
       hasAccount: 'Mayroon ka nang account?',
       signInLink: 'Mag-sign in',
       signInLinkA11y: 'Mag-sign in',
-      trustText: 'Walang card · Kapag tumigil ka sa pagbabayad, mananatili ang iyong data at lilipat ka sa libreng plan',
       verify: {
         title: 'Suriin ang iyong email',
         emoji: '📬',
@@ -636,80 +626,6 @@ export const tl = {
     startWorker: 'Simulan ang Tour para sa Miyembro ng Koponan',
     goToTab: 'Pumunta sa {tab} →',
   },
-  manager: {
-    step1: {
-      title: 'Maligayang Pagdating sa Iyong Command Centre',
-      desc: 'Ito ang iyong Home dashboard — isang live na snapshot ng coverage ngayon, mga nakabinbing pag-apruba, at aktibidad ng koponan sa sandaling mag-log in ka.',
-      why: 'Ang mga manager na nagsusuri ng kanilang dashboard araw-araw ay nakakakita ng mga puwang sa coverage bago pa man ito maging magastos na call-out. Ang pagsisimula dito ay nagpapanatiling nakikita ang iyong buong operasyon sa isang tingin.',
-    },
-    step2: {
-      title: 'Buuin ang Iyong Scheduling Streak',
-      desc: 'Sinusubaybayan ng iyong streak kung gaano ka-consistent ang iyong pag-publish ng mga iskedyul sa tamang oras, na nagbibigay sa iyong koponan ng sapat na abiso upang maplano ang kanilang buhay.',
-      why: 'Ipinapakita ng pananaliksik mula sa 7shifts na ang mga koponang binibigyan ng mga iskedyul nang hindi bababa sa isang linggo nang maaga ay nakakaranas ng hanggang 40% na mas kaunting mga no-show — ginagawa ng iyong streak na manatili ang ugaling iyon.',
-    },
-    step3: {
-      title: 'Makilala ang Scheduler',
-      desc: 'Ang tab na Scheduler ay kung saan ka nagtatayo, nag-e-edit, at nag-po-publish ng mga lingguhang roster gamit ang isang visual na timeline na may drag-and-drop para sa bawat papel at lokasyon.',
-      why: 'Ang isang sentralisadong visual na scheduler ay nag-aalis ng mga double-booking at nagbabawas ng mga pabalik-balik na email na nagnanakaw ng mga oras mula sa iyong linggo.',
-    },
-    step4: {
-      title: 'Idagdag ang Iyong Unang Miyembro ng Koponan',
-      desc: 'Mag-imbita ng manggagawa sa pamamagitan ng paglalagay ng kanilang pangalan at mga detalye ng pakikipag-ugnayan upang matugma sila ng Horario sa mga shift at makapagpadala ng mga awtomatikong abiso.',
-      why: 'Ang paglalagay ng iyong roster sa sistema ay nag-a-unlock ng auto-scheduling, pagtuklas ng salungatan, at mga real-time na alerto sa coverage na nakakatipid sa mga manager ng average na 5 oras bawat linggo.',
-      action: 'Idagdag ang iyong unang manggagawa sa itaas ↑',
-    },
-    step5: {
-      title: 'Kumuha ng Availability ng Koponan',
-      desc: 'Itakda o suriin ang mga window ng availability para sa iyong mga miyembro ng koponan upang mag-alok lamang ang scheduler ng mga shift na talagang kaya nilang gawin.',
-      why: 'Ang pag-iiskedyul batay sa nakumpirmang availability ay ang pinakamahalagang salik sa mga rate ng pagtanggap ng shift — ang mga koponang gumagamit ng Horario ay nakakakita ng hanggang 35% na mas kaunting mga kahilingan sa pagpapalitan kapag nakatakda ang availability nang maaga.',
-      action: 'Itakda ang availability para sa isang miyembro ng koponan sa itaas ↑',
-    },
-    step6: {
-      title: 'Lumikha ng Template ng Shift',
-      desc: 'I-save ang isang muling magagamit na template ng shift — pangalan, papel, oras ng pagsisimula, at tagal — upang makalagay ka ng mga pare-parehong shift sa kalendaryo sa loob ng ilang segundo.',
-      why: 'Binabawasan ng mga template ang oras ng pagbuo ng iskedyul ng hanggang 60% sa pamamagitan ng pag-aalis ng paulit-ulit na pagpasok ng data, na nagpapahintulot sa iyo na tumutok sa pag-optimize ng coverage sa halip na muling i-type ang parehong mga shift bawat linggo.',
-      action: 'Lumikha ng iyong unang template ng shift sa itaas ↑',
-    },
-    step7: {
-      title: 'I-assign ang Iyong Unang Shift',
-      desc: 'I-drag ang iyong bagong template sa timeline o i-tap ang isang cell upang mag-assign ng shift sa isang miyembro ng koponan para sa isang paparating na araw.',
-      why: 'Ang pag-publish kahit isang na-assign na shift ay ina-activate ang notification pipeline ng Horario, kaya agad na nararamdaman ng iyong koponan ang pagiging maaasahan na nagdudulot ng mas mataas na pakikipag-ugnayan at pagpapanatili.',
-      action: 'Mag-assign ng shift sa isang miyembro ng koponan sa itaas ↑',
-    },
-    step8: {
-      title: 'Hulaan ang Demand Tulad ng Isang Propesyonal',
-      desc: 'Sinusuri ng Horario ang makasaysayang data ng trapiko, benta, at bilang ng mga tao upang magrekomenda ng mga pinakamainam na antas ng staffing bago mo pa man buksan ang scheduler.',
-      why: 'Ang demand-informed na pag-iiskedyul ay tumutulong sa mga operator na bawasan ang labis na gastos sa paggawa ng average na 15% habang pinapanatili ang kalidad ng serbisyo — mayroon ka na ngayong lahat ng kailangan mo upang mag-iskedyul nang mas matalino mula sa unang araw.',
-    },
-  },
-  worker: {
-    step1: {
-      title: 'Maligayang Pagdating sa Iyong Schedule Hub',
-      desc: 'Ito ang iyong Home screen — tingnan ang iyong susunod na shift, anumang bukas na mensahe mula sa iyong manager, at ang live na roster ng iyong koponan sa sandaling buksan mo ang app.',
-      why: 'Ang pagkakaroon ng iyong iskedyul at komunikasyon sa isang lugar ay nangangahulugang hindi na mawawala ang mga shift dahil sa mga nawalang thread ng text o mga nakalimutang naka-print na papel.',
-    },
-    step2: {
-      title: 'Palakasin ang Iyong Reliability Streak',
-      desc: 'Ipinapakita ng iyong streak kung gaano ka-consistent ang pag-update mo ng iyong availability, na tumutulong sa iyong manager na i-iskedyul ka para sa mga shift na talagang angkop sa iyong buhay.',
-      why: 'Ang mga manggagawang may kumpletong at napapanahong profile ng availability ay nakakatanggap ng mas maraming gustong shift at unang nasa pila kapag may mga karagdagang oras na magagamit.',
-    },
-    step3: {
-      title: 'Tingnan ang Buong Iskedyul ng Koponan',
-      desc: 'Ipinapakita ng tab na Scheduler ang nailathala na roster para sa iyong lokasyon upang palagi kang nakakaalam kung sino ang kasama mo sa trabaho at makapag-plano sa paligid ng mga shift ng iyong mga katrabaho.',
-      why: 'Ang visibility sa buong iskedyul ng koponan ay nagpapabilis ng mga pagpapalitan ng shift at nagbabawas ng pagkalito na nagdudulot ng mga araw na kulang sa tauhan at mga nakaka-stress na sorpresa.',
-    },
-    step4: {
-      title: 'Itakda ang Iyong Availability Ngayon',
-      desc: 'Sabihin sa iyong manager kung kailan ka eksaktong available para magtrabaho upang ang bawat shift na inaalok sa iyo ay isang shift na talagang matatanggap mo.',
-      why: 'Iniuulat ng mga koponang gumagamit ng Horario na 35% na mas kaunting mga last-minute na salungatan kapag itinakda ng lahat ng miyembro ang kanilang availability nang maaga — ang iyong input ay direktang nagpapabuti ng kalidad ng iskedyul ng buong koponan.',
-      action: 'Itakda ang iyong lingguhang availability sa itaas ↑',
-    },
-    step5: {
-      title: 'Handa Ka Na',
-      desc: 'Naexplore mo na ang iyong dashboard, natutunan mo ang tungkol sa mga streak, nakita mo ang iskedyul ng koponan, at naitalaga ang iyong availability — nagsisimula nang malakas ang iyong karanasan sa pag-iiskedyul mula rito.',
-      why: 'Ang mga manggagawang nakumpleto ang onboarding ay mas kumpiyansa sa pamamahala ng mga pagbabago ng shift, paghiling ng pahinga, at pakikipag-ugnayan sa kanilang koponan nang ganap sa loob ng Horario.',
-    },
-  },
   mode: {
     pickTitle: 'Piliin ang iyong gabay',
     pickDesc: 'Pumili ng tour upang tuklasin ang iba\'t ibang bahagi ng app.',
@@ -730,112 +646,61 @@ export const tl = {
     step1: {
       title: 'Maligayang pagdating sa Horario',
       desc: 'Ito ang iyong Home dashboard — tingnan ang iyong kalusugan ng iskedyul, mga paparating na shift, at mga agwat sa kawani sa isang tingin.',
-      why: 'Ang araw-araw na pagsuri ng dashboard ay nagpapanatiling mas maaga ka sa mga agwat bago pa maging mga no-show.',
     },
     step2: {
       title: 'Ang Iyong Scheduling Streak',
       desc: 'Sinusubaybayan ng iyong streak kung gaano kadalas mong ina-update ang iskedyul ng koponan. Mas mataas ang streak, mas mapagkakatiwalaan ang iyong roster.',
-      why: 'Ang mga koponan na may pare-parehong pag-iiskedyul ay nakakita ng hanggang 40% mas kaunting last-minute na pagpapalit ng shift.',
     },
     step3: {
       title: 'Ang Tab na Scheduler',
       desc: 'Ang Scheduler ang lugar kung saan mo binubuo ang iyong koponan, itinatakda ang availability, gumagawa ng mga template ng shift, at inilalathala ang roster.',
-      why: 'Ang sentralisadong pag-iiskedyul ay nag-aalis ng mga double booking at nagbibigay sa buong koponan ng isang pinagmumulan ng katotohanan.',
     },
     step4: {
       title: 'Demand Forecasting',
       desc: 'Gamitin ang makasaysayang data at mga import ng POS upang mahulaan kung ilang empleyado ang kailangan mo sa isang partikular na araw.',
-      why: 'Ang demand-aware na pag-iiskedyul ay nagbabawas ng labis na gastos sa paggawa habang pinapanatili ang mataas na kalidad ng serbisyo.',
     },
     step5: {
       title: 'Dashboard ng Analytics',
-      desc: 'Subaybayan ang coverage rate, kita na nasa panganib, distribusyon ng oras, at fairness score — lahat sa real time.',
-      why: 'Ang sinusukat ay napabuti. Ang mga operator na sumusubaybay sa mga KPI na ito ay nagbabawas ng mga hindi natatakpan na shift ng 30% sa loob ng isang buwan.',
-    },
-  },
-  home: {
-    step1: {
-      title: 'Ang Iyong Command Centre',
-      desc: 'Ang tab na Home ay nagbibigay sa iyo ng instant na health check: mga shift na naka-iskedyul ngayong linggo, mga bukas na agwat, at ang iyong roster reliability streak.',
-      why: 'Ang mga manager na sumusuri ng dashboard na ito araw-araw ay nakakakita ng mga agwat bago pa maging krisis.',
-    },
-    step2: {
-      title: 'Linggo sa Isang Tingin',
-      desc: 'Ipinapakita ng week stats card kung ilang shift ang naka-iskedyul at ilang papel ang kailangan pa ring punan.',
-      why: 'Ang isang numero para sa mga agwat kumpara sa mga naka-iskedyul na shift ay mas madaling kumilos kaysa mag-scroll sa buong roster.',
-    },
-    step3: {
-      title: 'Reliability Streak',
-      desc: 'Binibilang ng iyong streak ang mga magkakasunod na araw na napanatili mong updated ang iskedyul. I-tap ang "I-log ang progreso ngayon" upang itaguyod ito.',
-      why: 'Ang mga koponan na may 7-araw na streak ay nakakakita ng 40% mas kaunting no-show salamat sa advance na visibility.',
-    },
-    step4: {
-      title: 'Mga Paparating na Shift',
-      desc: 'Tingnan ang bawat shift na naka-iskedyul para sa mga darating na araw — pangalan ng manggagawa, template, at oras — sa isang tingin.',
-      why: 'Ang pag-alam kung ano ang naghihintay ay nagbibigay-daan sa iyo na makita ang manipis na coverage bago magsimula ang shift.',
-    },
-    step5: {
-      title: 'Mga Agwat sa Kawani',
-      desc: 'Anumang papel na may mas kaunting mga nakatalagang manggagawa kaysa kinakailangan ay lilitaw dito bilang bukas na agwat.',
-      why: 'Ang bawat hindi natatakpan na agwat ay potensyal na nawalang kita. Ang pagsasara ng mga ito nang maaga ay nagpapanatiling maayos ang serbisyo.',
-    },
-    step6: {
-      title: 'Mga Mabilis na Aksyon',
-      desc: 'Lumundag nang direkta sa Magdagdag ng Availability, Bumuo ng Mga Shift, o Mag-publish ng Roster — ang tatlong pinakakaraniwang gawain sa pag-iiskedyul.',
-      why: 'Ang isang tap sa tamang screen ay nakakatipid ng oras na ginagastos sa pag-navigate at pag-scroll, na ginagawang 30% mas mabilis ang araw-araw na pag-iiskedyul.',
     },
   },
   scheduler: {
     step1: {
       title: 'Magdagdag ng Miyembro ng Koponan',
       desc: 'Ilagay ang pangalan ng manggagawa, papel (hal. Barista, Server), at mga kasanayan na pinaghiwalay ng mga kuwit.',
-      why: 'Ang bawat tao sa iyong roster ay nangangailangan ng profile upang mapalabas ng auto-assign engine ang tamang mga shift.',
-      action: 'Punan ang form ng manggagawa sa itaas at i-tap ang "Magdagdag ng manggagawa" upang magpatuloy ↑',
     },
     step2: {
       title: 'Itakda ang Availability',
       desc: 'Sabihin sa Horario kung kailan available ang iyong mga miyembro ng koponan — araw ng linggo, oras ng simula, at oras ng pagtatapos.',
-      why: 'Ang pag-iiskedyul ayon sa nakumpirmang availability ang pinakamahalagang driver ng tinatanggap na shift — ang mga koponan ay nakakakita ng 35% mas kaunting kahilingan sa pagpapalit.',
-      action: 'Magdagdag ng availability window sa itaas at i-tap ang "Magdagdag ng availability" upang magpatuloy ↑',
     },
     step3: {
       title: 'Lumikha ng Shift Template',
       desc: 'Ang template ay isang muling magagamit na kahulugan ng shift — pangalan, papel, oras ng simula, oras ng pagtatapos, at minimum na bilang ng mga manggagawa.',
-      why: 'Ang mga template ay nagbabawas ng oras ng pagbuo ng iskedyul ng 60% sa pamamagitan ng pag-aalis ng paulit-ulit na pagpasok ng data bawat linggo.',
-      action: 'Punan ang form ng template sa itaas at i-tap ang "Magdagdag ng template" upang magpatuloy ↑',
     },
     step4: {
       title: 'Italaga ang Iyong Unang Shift',
       desc: 'Pumili ng manggagawa, pumili ng template, maglagay ng petsa, at mag-publish. Awtomatikong bine-validate ng Horario ang availability at pagtutugma ng papel.',
-      why: 'Ang pag-publish ng kahit isang nakatalagang shift ay nag-a-activate ng notification pipeline, kaya nararamdaman ng iyong koponan ang pagiging maaasahan mula sa unang araw.',
-      action: 'Magtakda ng shift sa itaas at i-tap ang "I-save at abisuhan ang koponan" upang magpatuloy ↑',
     },
     step5: {
       title: 'Hulaan ang Demand',
       desc: 'Itakda kung ilang empleyado ang kailangan mo bawat papel bawat araw. Gamitin ang Homogeneous mode para sa pantay na linggo, Manual para sa mga tiyak na petsa, o POS CSV import para sa mga hulaan na batay sa data.',
-      why: 'Ang demand-informed na pag-iiskedyul ay tumutulong sa mga operator na mabawasan ang labis na gastos sa paggawa ng average na 15% habang pinapanatili ang kalidad ng serbisyo.',
     },
   },
   analytics: {
     step1: {
       title: 'Mga Coverage KPI',
       desc: 'Ipinapakita ng Coverage Rate ang porsyento ng mga kinakailangang shift na napuno. Ang mga draft shift ay naghihintay na ma-publish.',
-      why: 'Ang pagpapanatili ng coverage na higit sa 80% ang threshold kung saan maaasahang napapanatili ang kalidad ng serbisyo.',
     },
     step2: {
       title: 'Kita na nasa Panganib',
       desc: 'Ang bawat hindi natatakpan na agwat ay may gastos. Itinatantya ng numerong ito ang potensyal na nawalang kita mula sa mga understaff na shift.',
-      why: 'Ang mga operator na sumusubaybay sa kita na nasa panganib ay nagsasara ng mga agwat ng 2x nang mas mabilis kaysa sa mga hindi.',
     },
     step3: {
       title: 'Distribusyon ng Oras',
       desc: 'Tingnan kung paano kumakalat ang kabuuang naka-iskedyul na oras sa iyong koponan. Ang mga hindi pantay na bar ay nagpapahiwatig na ang isang manggagawa ay nagdadala ng mas maraming pasanin.',
-      why: 'Ang balanseng oras ay nagpapabuti ng morale ng koponan at nagbabawas ng burnout — ang dalawang pinakamalaking driver ng mga hindi inaasahang pagkawala.',
     },
     step4: {
       title: 'Fairness Score',
       desc: 'Sinusukat ng fairness gauge kung gaano pantay na ipinamamahagi ang mga oras. Ang mas mababang score (mas berde) ay nangangahulugang mas patas na iskedyul.',
-      why: 'Ang mga koponan na may fairness score na mas mababa sa 4 ay nag-uulat ng 25% mas mataas na rate ng pagtanggap ng shift.',
     },
   },
   completed: {
@@ -845,58 +710,7 @@ export const tl = {
   },
 },
 
-  teamInvite: {
-    managerTitle: 'Mag-imbita ng Miyembro ng Koponan',
-    workerTitle: 'Sumali sa Koponan ng Iyong Manager',
-    managerSubtitle: 'Ibahagi ang code na ito sa iyong manggagawa upang makasali sila sa iyong koponan.',
-    workerSubtitle: 'Ilagay ang invite code na ibinahagi ng iyong manager sa iyo.',
-    inviteCodeLabel: 'Invite Code',
-    workerEmailLabel: 'Email ng manggagawa (opsyonal)',
-    workerEmailPlaceholder: 'worker@example.com',
-    emailNote: 'Para sa iyong sanggunian lamang — walang email na ipapadala.',
-    copyCode: 'Kopyahin ang Code',
-    codeShared: '✓ Naibahagi ang code!',
-    regenerate: 'Mag-regenerate',
-    joinTeam: 'Sumali sa Koponan',
-    joinedTitle: 'Sumali ka na sa koponan!',
-    joinedSub: 'Sumali na! Maligayang pagdating sa koponan.',
-    invalidCode: 'Maling code. Humingi sa iyong manager ng tamang code.',
-    close: 'Isara',
-    closeA11y: 'Isara ang modal',
-    inviteCodeInputA11y: 'Ilagay ang invite code',
-    copyA11y: 'Kopyahin ang invite code',
-    regenerateA11y: 'I-regenerate ang invite code',
-    joinA11y: 'Sumali sa koponan gamit ang invite code',
-    emailInputA11y: 'Input ng email address ng manggagawa',
-    errorRegenerate: 'Hindi ma-regenerate ang code. Pakisubukan muli.',
-    errorShare: 'Hindi maibahagi ang code. Pakikopya ito nang manu-mano.',
-  },
 
-  capability: {
-    header: {
-      feature: 'Tampok',
-      free: 'Libre',
-      pro: 'Pro',
-    },
-    unlimitedWorkers: 'Walang limitasyong manggagawa',
-    shiftTemplates: 'Mga template ng shift',
-    availabilityTracking: 'Pagsubaybay ng availability',
-    rosterAssignment: 'Pagtatalaga ng shift',
-    demandTargets: 'Mga target ng demand',
-    posCsvImport: 'POS CSV import',
-    autoAssign: 'Walang limitasyong auto-schedule',
-    advancedAnalytics: 'Advanced na analytics',
-    multiLocation: 'Maramihang lokasyon',
-    messaging: 'Pagmemensahe at komunikasyon',
-    prioritySupport: 'Priority na suporta',
-    upgrade: {
-      title: 'I-unlock ang mga Pro na tampok',
-      body: 'Alisin ang mga paghihigpit at i-access ang mga advanced na tool.',
-      cta: 'I-upgrade sa Pro',
-      ctaHint: 'Nagbubukas ng pahina ng pagbabayad para simulan ang iyong Pro subscription',
-      price: 'Mga plano mula US$19 bawat lokasyon kada buwan · Kanselahin anumang oras',
-    },
-  },
   advancedControls: {
     title: 'Mga advanced na kontrol',
     constraints: {

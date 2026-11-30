@@ -347,7 +347,7 @@ export default function AnalyticsScreen() {
               </Pressable>
             </ThemedView>
             <ErrorBoundary>
-              <InsightsPanel key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} />
+              <InsightsPanel key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} range={range} />
             </ErrorBoundary>
           </>
         )}

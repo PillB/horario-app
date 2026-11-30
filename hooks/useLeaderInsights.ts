@@ -11,8 +11,25 @@ import {
 } from '@/hooks/useSchedulerInsights';
 import { trackEvent } from '@/services/analytics';
 import { useIdentity } from '@/contexts/IdentityContext';
+import type { AnalyticsRange } from '@/hooks/useAnalytics';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
+
+/**
+ * A text to show: a locale key with its parameters, translated by the screen
+ * (InsightsPanel), so the hook needs no locale. A plain string is shown as is.
+ *
+ * Every action names something the app does today (CHG-110, red team M8): the
+ * old texts sent the manager to "voluntary shift swaps", "Scheduler →
+ * Auto-Assign" and "Post open roles", none of which exist, and quoted revenue
+ * from an invented $180 per shift and burnout thresholds with no source.
+ */
+export type InsightText = string | { key: string; params?: Record<string, string> };
+
+const msg = (key: string, params?: Record<string, string | number>): InsightText => ({
+  key: `analytics.recs.${key}`,
+  params: params && Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
+});
 
 export type RecommendationCategory =
   | 'staffing'
@@ -31,9 +48,10 @@ export type TacticalRecommendation = {
   id: string;
   priority: number;
   category: RecommendationCategory;
-  title: string;
-  description: string;
-  action: string;
+  title: InsightText;
+  description: InsightText;
+  action: InsightText;
+  /** Ordering weight only; never shown (it is not a measured amount). */
   estimatedRevenueImpact: number;
   effort: RecommendationEffort;
   timeframe: RecommendationTimeframe;
@@ -50,10 +68,10 @@ export type StrategicTimeframe = 'month' | 'quarter' | 'half_year';
 export type StrategicRecommendation = {
   id: string;
   category: StrategicCategory;
-  title: string;
-  insight: string;
-  evidence: string;
-  recommendedAction: string;
+  title: InsightText;
+  insight: InsightText;
+  evidence: InsightText[];
+  recommendedAction: InsightText;
   projectedImpactPct: number;
   timeframe: StrategicTimeframe;
 };
@@ -93,12 +111,9 @@ export function generateTacticalRecommendations(
       id: `tac-critical-gap-${gap.date}-${gap.role}`,
       priority: priorityCounter++,
       category: 'staffing',
-      title: `Cover ${gap.role} gap on ${gap.date}`,
-      description:
-        `You need ${gap.required} ${gap.role}(s) on ${gap.date} but only ` +
-        `${gap.available} are available — a shortfall of ${gap.gap}. ` +
-        `This leaves an estimated $${revenueImpact.toLocaleString()} in revenue at risk.`,
-      action: `Assign ${gap.gap} additional ${gap.role} shift(s) for ${gap.date} immediately.`,
+      title: msg('criticalGap.title', { role: gap.role, date: gap.date }),
+      description: msg('criticalGap.desc', { required: gap.required, available: gap.available, gap: gap.gap, role: gap.role, date: gap.date }),
+      action: msg('criticalGap.action', { gap: gap.gap, role: gap.role, date: gap.date }),
       estimatedRevenueImpact: revenueImpact,
       effort: gap.gap === 1 ? 'low' : gap.gap <= 3 ? 'medium' : 'high',
       timeframe: 'immediate',
@@ -113,11 +128,9 @@ export function generateTacticalRecommendations(
       id: `tac-warning-gap-${gap.date}-${gap.role}`,
       priority: priorityCounter++,
       category: 'staffing',
-      title: `Partial ${gap.role} shortage on ${gap.date}`,
-      description:
-        `Coverage for ${gap.role} on ${gap.date} is below target by ${gap.gap} ` +
-        `shift unit(s). Service quality may be impacted.`,
-      action: `Schedule at least ${gap.gap} more ${gap.role} shift(s) before end of week.`,
+      title: msg('warningGap.title', { role: gap.role, date: gap.date }),
+      description: msg('warningGap.desc', { gap: gap.gap, role: gap.role, date: gap.date }),
+      action: msg('warningGap.action', { gap: gap.gap, role: gap.role, date: gap.date }),
       estimatedRevenueImpact: revenueImpact,
       effort: 'low',
       timeframe: 'this_week',
@@ -131,14 +144,14 @@ export function generateTacticalRecommendations(
       id: `tac-burnout-${worker.workerId}`,
       priority: priorityCounter++,
       category: 'retention',
-      title: `Redistribute ${worker.workerName}'s shifts`,
-      description:
-        `${worker.workerName} is at ${worker.utilizationPct.toFixed(1)}% utilization ` +
-        `(${worker.assignedHours}h assigned of ${worker.availableHours}h available). ` +
-        `Workers above 90% utilization are at high risk of burnout and unplanned absence.`,
-      action:
-        `Move 1–2 of ${worker.workerName}'s upcoming shifts to lower-utilization team members ` +
-        `to bring their load below 80%.`,
+      title: msg('highLoad.title', { name: worker.workerName }),
+      description: msg('highLoad.desc', {
+        name: worker.workerName,
+        pct: Math.round(worker.utilizationPct),
+        assigned: Math.round(worker.assignedHours),
+        available: Math.round(worker.availableHours),
+      }),
+      action: msg('highLoad.action', { name: worker.workerName }),
       estimatedRevenueImpact: Math.round(worker.assignedHours * 25),
       effort: 'medium',
       timeframe: 'this_week',
@@ -156,12 +169,9 @@ export function generateTacticalRecommendations(
       id: 'tac-burnout-medium-group',
       priority: priorityCounter++,
       category: 'retention',
-      title: `Monitor utilization for ${mediumBurnout.length} workers`,
-      description:
-        `${mediumBurnout.length} workers (including ${names}) are between 70–90% utilization. ` +
-        `Left unaddressed, high load may increase turnover.`,
-      action:
-        'Review upcoming shift assignments and consider offering voluntary shift swaps.',
+      title: msg('mediumLoad.title', { n: mediumBurnout.length }),
+      description: msg('mediumLoad.desc', { n: mediumBurnout.length, names }),
+      action: msg('mediumLoad.action'),
       estimatedRevenueImpact: mediumBurnout.length * 300,
       effort: 'low',
       timeframe: 'this_week',
@@ -195,12 +205,9 @@ export function generateTacticalRecommendations(
       id: 'tac-auto-assign-high-revenue',
       priority: priorityCounter++,
       category: 'scheduling',
-      title: 'Run auto-assign to recover revenue',
-      description:
-        `$${uncoveredRevenue.toLocaleString()} in revenue is exposed due to uncovered shifts. ` +
-        `Auto-assign can fill eligible gaps using workers' availability and role constraints.`,
-      action:
-        'Navigate to Scheduler → Auto-Assign and run the optimizer for the current week.',
+      title: msg('uncovered.title'),
+      description: msg('uncovered.desc', { amount: Math.round(uncoveredRevenue).toLocaleString('en-US') }),
+      action: msg('uncovered.action'),
       estimatedRevenueImpact: Math.round(uncoveredRevenue * 0.7),
       effort: 'low',
       timeframe: 'immediate',
@@ -214,11 +221,9 @@ export function generateTacticalRecommendations(
       id: 'tac-add-workers',
       priority: priorityCounter++,
       category: 'staffing',
-      title: 'Add workers to enable scheduling',
-      description:
-        'Your roster has no workers. Auto-assign, coverage tracking, and fairness scoring ' +
-        'are all unavailable until at least one worker is added.',
-      action: 'Go to Scheduler → Workers and add your team members.',
+      title: msg('noWorkers.title'),
+      description: msg('noWorkers.desc'),
+      action: msg('noWorkers.action'),
       estimatedRevenueImpact: 500,
       effort: 'medium',
       timeframe: 'immediate',
@@ -232,9 +237,10 @@ export function generateTacticalRecommendations(
       id: 'tac-fill-low-coverage',
       priority: priorityCounter++,
       category: 'scheduling',
-      title: 'Fill open coverage gaps this week',
-      description: lowCoverageInsight.body,
-      action: 'Review unassigned demand slots in the Scheduler and assign available workers.',
+      title: msg('lowCoverage.title'),
+      description:
+        lowCoverageInsight.value === undefined ? lowCoverageInsight.body : msg('lowCoverage.desc', { rate: lowCoverageInsight.value }),
+      action: msg('lowCoverage.action'),
       estimatedRevenueImpact: Math.round(lowCoverageInsight.impactPct * 500),
       effort: 'medium' as const,
       timeframe: 'this_week' as const,
@@ -257,13 +263,10 @@ export function generateStrategicRecommendations(
     recommendations.push({
       id: 'str-hire-for-demand',
       category: 'hiring',
-      title: 'Hire ahead of rising demand',
-      insight:
-        `Demand is trending upward for ${risingTrends.length} role(s). ` +
-        `Without additional headcount you risk chronic understaffing.`,
-      evidence: risingTrends.map((t) => `${t.role}: +${t.projectedGapIn14Days.toFixed(0)} projected gap`).join(', '),
-      recommendedAction:
-        'Post open roles for the high-demand positions. Aim for a 4-week lead time before peak.',
+      title: msg('hire.title'),
+      insight: msg('hire.insight', { n: risingTrends.length }),
+      evidence: risingTrends.map((t) => msg('hire.evidence', { role: t.role, n: t.projectedGapIn14Days.toFixed(0) })),
+      recommendedAction: msg('hire.action'),
       projectedImpactPct: 15,
       timeframe: 'month',
     });
@@ -274,14 +277,10 @@ export function generateStrategicRecommendations(
     recommendations.push({
       id: 'str-cross-train',
       category: 'training',
-      title: 'Cross-train workers to reduce key-person risk',
-      insight:
-        `${highBurnoutCount} workers are at high burnout risk, indicating concentrated workloads. ` +
-        `Cross-training builds resilience and reduces single-points of failure.`,
-      evidence:
-        `${highBurnoutCount} workers above 90% utilization.`,
-      recommendedAction:
-        'Identify 1–2 backup workers per high-demand role and schedule cross-training shifts.',
+      title: msg('crossTrain.title'),
+      insight: msg('crossTrain.insight', { n: highBurnoutCount }),
+      evidence: [msg('crossTrain.evidence', { n: highBurnoutCount })],
+      recommendedAction: msg('crossTrain.action'),
       projectedImpactPct: 10,
       timeframe: 'quarter',
     });
@@ -292,8 +291,12 @@ export function generateStrategicRecommendations(
 
 // ─── Hook ────────────────────────────────────────────────────────────────────
 
-/** `reloadSignal`: each change after mount reloads both sources (see useReloadOnSignal). */
-export function useLeaderInsights(reloadSignal?: number): UseLeaderInsightsReturn {
+/**
+ * `reloadSignal`: each change after mount reloads both sources (see useReloadOnSignal).
+ * `range`: the Analytics period; the coverage, draft and hours insights are computed
+ * for it. Capacity gaps and workload look ahead from today whatever the period.
+ */
+export function useLeaderInsights(reloadSignal?: number, range?: AnalyticsRange): UseLeaderInsightsReturn {
   // The signed-in tenant, so an organization switch reloads (was the build-time env id).
   const { accountId } = useIdentity();
 
@@ -305,7 +308,7 @@ export function useLeaderInsights(reloadSignal?: number): UseLeaderInsightsRetur
     error: capacityError,
   } = useCapacityForecast(accountId, reloadSignal);
 
-  const { insights, loading: insightsLoading, error: insightsError } = useSchedulerInsights(accountId, reloadSignal);
+  const { insights, loading: insightsLoading, error: insightsError } = useSchedulerInsights(accountId, reloadSignal, range);
   const error = capacityError ?? insightsError;
 
   const lastEventRef = useRef<string | null>(null);

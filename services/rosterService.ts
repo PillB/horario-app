@@ -505,6 +505,30 @@ export type DbShiftMessage = {
   createdAt: string;
 };
 
+// ─── Sales (POS) upload ───────────────────────────────────────────────────────
+
+export type PosSaleUploadRow = { date: string; revenue: number; covers: number | null; notes: string | null; source: 'upload' };
+
+export type UploadPosSalesResult = { success: true; inserted: number } | { success: false; error: string; status?: number };
+
+/**
+ * Saves sales rows through the secure proxy (`uploadPosSales`, Pro only, one
+ * upsert per request). Uses the shared proxy helper, so EXPO_PUBLIC_SECURE_PROXY_URL
+ * is respected and a refusal comes back as its message, not the raw JSON body (CHG-110).
+ */
+export const uploadPosSales = async (rows: PosSaleUploadRow[]): Promise<UploadPosSalesResult> => {
+  try {
+    const result = await proxyPost<{ inserted?: number }>({ action: 'uploadPosSales', rows });
+    return { success: true, inserted: typeof result.inserted === 'number' ? result.inserted : rows.length };
+  } catch (err) {
+    return {
+      success: false,
+      error: messageOf(err, 'Unable to upload the sales'),
+      ...(err instanceof ProxyError ? { status: err.status } : {}),
+    };
+  }
+};
+
 export type SaveShiftMessageResult = { success: true; message: DbShiftMessage } | { success: false; error: string };
 
 /** Stores a message for a roster shift (manager only). Nothing is delivered: no channel is connected. */

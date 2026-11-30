@@ -18,7 +18,8 @@ import { useT } from '@/contexts/LocaleContext';
 import { useCapacityForecast } from '@/hooks/useCapacityForecast';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useDemandAnalysis } from '@/hooks/useDemandAnalysis';
-import { useLeaderInsights } from '@/hooks/useLeaderInsights';
+import type { AnalyticsRange } from '@/hooks/useAnalytics';
+import { useLeaderInsights, type InsightText } from '@/hooks/useLeaderInsights';
 
 const MAX_ROWS = 5;
 
@@ -27,15 +28,20 @@ const MAX_ROWS = 5;
  * is shown stays until the new answers (the skeleton is for the first load
  * only). The parent keys the panel by tenant, so a new tenant starts over.
  */
-type Props = { accountId: string; reloadSignal?: number };
+type Props = { accountId: string; reloadSignal?: number; range?: AnalyticsRange };
 
-export function InsightsPanel({ accountId, reloadSignal }: Props) {
+type T = ReturnType<typeof useT>['t'];
+
+/** Shows a recommendation text: a locale key with parameters, or a plain string. */
+export const insightText = (text: InsightText, t: T): string => (typeof text === 'string' ? text : t(text.key, text.params));
+
+export function InsightsPanel({ accountId, reloadSignal, range }: Props) {
   const { t } = useT();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const styles = makeStyles(colors);
 
-  const { tactical, strategic, loading: insightsLoading, error: insightsError } = useLeaderInsights(reloadSignal);
+  const { tactical, strategic, loading: insightsLoading, error: insightsError } = useLeaderInsights(reloadSignal, range);
   const { gaps, burnoutRisks, loading: capacityLoading, error: capacityError } = useCapacityForecast(accountId, reloadSignal);
   const { weeklyDemandSummary, demandVsPrior, forecastAccuracy, loading: demandLoading, error: demandError } =
     useDemandAnalysis(undefined, reloadSignal);
@@ -81,9 +87,9 @@ export function InsightsPanel({ accountId, reloadSignal }: Props) {
         ) : (
           tactical.slice(0, MAX_ROWS).map((rec) => (
             <View key={rec.id} style={styles.row} testID={`insight-${rec.id}`}>
-              <ThemedText type="defaultSemiBold">{rec.title}</ThemedText>
-              <ThemedText style={styles.muted}>{rec.description}</ThemedText>
-              <ThemedText style={styles.action}>{rec.action}</ThemedText>
+              <ThemedText type="defaultSemiBold">{insightText(rec.title, t)}</ThemedText>
+              <ThemedText style={styles.muted}>{insightText(rec.description, t)}</ThemedText>
+              <ThemedText style={styles.action}>{insightText(rec.action, t)}</ThemedText>
             </View>
           ))
         )}
@@ -94,10 +100,10 @@ export function InsightsPanel({ accountId, reloadSignal }: Props) {
           <ThemedText type="subtitle">{t('analytics.insights.strategicTitle')}</ThemedText>
           {strategic.slice(0, MAX_ROWS).map((rec) => (
             <View key={rec.id} style={styles.row}>
-              <ThemedText type="defaultSemiBold">{rec.title}</ThemedText>
-              <ThemedText style={styles.muted}>{rec.insight}</ThemedText>
-              <ThemedText style={styles.muted}>{rec.evidence}</ThemedText>
-              <ThemedText style={styles.action}>{rec.recommendedAction}</ThemedText>
+              <ThemedText type="defaultSemiBold">{insightText(rec.title, t)}</ThemedText>
+              <ThemedText style={styles.muted}>{insightText(rec.insight, t)}</ThemedText>
+              <ThemedText style={styles.muted}>{rec.evidence.map((line) => insightText(line, t)).join(', ')}</ThemedText>
+              <ThemedText style={styles.action}>{insightText(rec.recommendedAction, t)}</ThemedText>
             </View>
           ))}
         </ThemedView>

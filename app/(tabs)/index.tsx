@@ -57,7 +57,7 @@ export default function HomeScreen() {
     postingHabit.refresh();
     void refreshLocations();
   });
-  const { inviteModalVisible, inviteMode, openInviteAsManager, closeInvite } = useTeamInvite();
+  const { inviteModalVisible, openInvite, closeInvite } = useTeamInvite();
 
   // Suggested next actions, built from what is stored: open gaps, unpublished
   // drafts, missing availability or demand. Nothing is listed that is not true.
@@ -337,10 +337,21 @@ export default function HomeScreen() {
         <ThemedText style={styles.mutedText}>{t('home.invite.desc')}</ThemedText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.invite.ctaA11y')}
-          accessibilityHint={t('home.invite.ctaHint')}
+          accessibilityLabel={t('home.invite.addPeople')}
+          accessibilityHint={t('home.invite.addPeopleHint')}
           style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}
-          onPress={openInviteAsManager}
+          onPress={() => router.push(schedulerHref('workers'))}
+          testID="home-add-people"
+        >
+          <ThemedText style={styles.inviteButtonText}>{t('home.invite.addPeople')}</ThemedText>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('home.invite.cta')}
+          accessibilityHint={t('home.invite.ctaHint')}
+          style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
+          onPress={openInvite}
+          testID="home-team-code"
         >
           <ThemedText style={styles.inviteButtonText}>{t('home.invite.cta')}</ThemedText>
         </Pressable>
@@ -357,7 +368,7 @@ export default function HomeScreen() {
         </Pressable>
       ) : null}
     </ScrollView>
-    <TeamInviteModal visible={inviteModalVisible} mode={inviteMode} onClose={closeInvite} />
+    <TeamInviteModal visible={inviteModalVisible} onClose={closeInvite} />
     </>
   );
 }

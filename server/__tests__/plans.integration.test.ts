@@ -180,18 +180,19 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
 
   it('counts 1 auto-filled week a month on Gratis, for the whole account (CHG-108)', async () => {
     expect((await asOwner({ action: 'getUsageLimit' })).body).toEqual({ count: 0, limit: 1, canAutoAssign: true });
-    const first = await asOwner({ action: 'incrementAutoAssign' });
-    expect(first.body).toMatchObject({ success: true, count: 1, canAutoAssign: false });
-    const second = await asOwner({ action: 'incrementAutoAssign' });
-    expect(second.status).toBe(402);
-    expect(String(second.body.error)).toMatch(/includes 1 auto-filled week a month, already used this month/);
+    // A run is counted only with its shifts (apply_auto_assign, next test); here the counter itself.
+    const consume = async () => (await db().rpc('consume_auto_assign', { p_user_id: OWNER, p_account_id: OWNER, p_limit: 1 })).data;
+    expect(await consume()).toBe(1);
+    expect(await consume()).toBe(-1);
     expect((await asOwner({ action: 'getUsageLimit' })).body).toEqual({ count: 1, limit: 1, canAutoAssign: false });
+    // The old count-only action is gone (CHG-110): counting without saving is not possible from the app.
+    expect((await asOwner({ action: 'incrementAutoAssign' })).status).toBe(400);
 
     // Last month's run does not count.
     const { error } = await db().from('usage_limits').update({ auto_assign_month: '2020-01' }).eq('account_id', OWNER);
     expect(error).toBeNull();
     expect((await asOwner({ action: 'getUsageLimit' })).body).toEqual({ count: 0, limit: 1, canAutoAssign: true });
-    expect((await asOwner({ action: 'incrementAutoAssign' })).body).toMatchObject({ count: 1 });
+    expect(await consume()).toBe(1);
   });
 
   it('counts an auto-schedule only when its shifts are saved, one week per run, nothing over the limit (CHG-101, CHG-108)', async () => {
@@ -299,6 +300,9 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     expect((await asLoc({ action: 'upsertRosterShift', shift: storedAtC })).status).toBe(200);
     await endTrial(LOC);
     const used = async () => ((await asLoc({ action: 'getUsageLimit' })).body as { count: number }).count;
+    const lockedIds = async () => ((await asLoc({ action: 'getSubscription' })).body.usage as { lockedLocationIds: string[] | null }).lockedLocationIds;
+    // The plan read names the same locations the gate refuses (CHG-110), so the app can say so first.
+    expect(await lockedIds()).toEqual([atB, atC]);
 
     // Shifts: the covered location and no location are writable, an extra location is not.
     const storedAtA = shift('2026-12-02', atA);
@@ -336,6 +340,7 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
       action: 'adminGrantEntitlement', accountId: LOC, plan: 'esencial', source: 'comp', days: 30, reason: 'three branches', locationQuota: 3,
     });
     expect(granted.status).toBe(200);
+    expect(await lockedIds()).toEqual([]);
     expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-05', atB) })).status).toBe(200);
     expect((await asLoc({ action: 'upsertLocation', location: place('D') })).status).toBe(402);
     expect((await call(PLATFORM_ADMIN, { action: 'adminRevokeEntitlement', id: (granted.body.entitlement as { id: string }).id })).status).toBe(200);
@@ -343,6 +348,7 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
 
     // Removing an extra location is always allowed.
     expect((await asLoc({ action: 'deleteLocation', id: atC })).status).toBe(200);
+    expect(await lockedIds()).toEqual([atB]);
     expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-07', atB) })).status).toBe(402);
     expect((await asLoc({ action: 'deleteLocation', id: atB })).status).toBe(200);
     expect((await asLoc({ action: 'upsertLocation', location: { ...place('A3'), id: atA } })).status).toBe(200);

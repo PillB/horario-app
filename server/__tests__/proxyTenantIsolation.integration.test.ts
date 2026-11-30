@@ -182,8 +182,10 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     expect((await asA({ action: 'getOnboarding' })).body.progress).toEqual({ workers: true, templates: false, forecast: false });
     expect((await asB({ action: 'getOnboarding' })).body.progress).toBeNull();
 
-    expect((await asA({ action: 'incrementAutoAssign' })).body.count).toBe(1);
-    expect((await asA({ action: 'incrementAutoAssign' })).body.count).toBe(2);
+    // Counted for A only (the count-only action was removed in CHG-110; the counter is the RPC).
+    const service = createClient(SUPABASE_URL as string, SERVICE_KEY as string, { auth: { persistSession: false } });
+    expect((await service.rpc('consume_auto_assign', { p_user_id: USER_A, p_account_id: USER_A, p_limit: null })).data).toBe(1);
+    expect((await asA({ action: 'getUsageLimit' })).body).toMatchObject({ count: 1 });
     // A new account is on its Pro trial: no monthly limit.
     expect((await asB({ action: 'getUsageLimit' })).body).toEqual({ count: 0, limit: null, canAutoAssign: true });
 

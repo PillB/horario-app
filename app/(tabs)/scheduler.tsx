@@ -34,6 +34,7 @@ import { TeamTools } from '@/components/scheduler/TeamTools';
 import { LocationPicker } from '@/components/scheduler/LocationPicker';
 import { ShiftMessagesPanel } from '@/components/scheduler/ShiftMessagesPanel';
 import { usePosData } from '@/hooks/usePosData';
+import { useProLocks } from '@/hooks/useProLocks';
 import { useActivationMilestone } from '@/hooks/useActivationMilestone';
 import { useTimeToSchedule } from '@/hooks/useTimeToSchedule';
 import { useSchedulerHandlers } from '@/hooks/useSchedulerHandlers';
@@ -222,6 +223,8 @@ export default function SchedulerScreen() {
 
   // Uploaded sales history, for the forecast adjustments card on the demand step.
   const { sales: posSales, refresh: refreshPosSales } = usePosData(accountId);
+  // Pro-only controls say so before the server refuses them (CHG-110); the plan is the server's.
+  const proLocks = useProLocks();
   useEffect(() => {
     if (!sampleDataOffered || !workersLoaded) return;
     if (!takeSampleDataOffer()) return;
@@ -452,6 +455,7 @@ export default function SchedulerScreen() {
             forecastHelperText={forecastHelperText}
             forecastActionDisabled={forecastActionDisabled}
             runForecast={runForecast}
+            forecastLocked={proLocks.forecast}
             baselineTargetsRef={baselineTargetsRef}
             demandTargets={demandTargets}
             onRemoveOverride={handleRemoveOverride}
@@ -464,7 +468,10 @@ export default function SchedulerScreen() {
           />
           </TourStep>
           <ErrorBoundary>
-            <PosUploadSection accountId={accountId} onUploadComplete={() => { void refreshPosSales(); }} />
+            <PosUploadSection
+              onUploadComplete={() => { void refreshPosSales(); }}
+              locked={proLocks.pos}
+            />
           </ErrorBoundary>
           {posSales.length > 0 ? (
             <ErrorBoundary>

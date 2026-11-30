@@ -63,12 +63,6 @@ export const de = {
       scheduled: 'Geplante Schichten',
       gaps: 'Zu besetzende Rollen',
     },
-    invite: {
-      title: 'Ihr Team aufbauen',
-      desc: 'Fügen Sie Mitarbeiter hinzu, um die automatische Zuweisung und die Abdeckungsverfolgung zu aktivieren. Jeder hinzugefügte Mitarbeiter bedeutet weniger Planungslücken.',
-      cta: 'Teammitglied einladen →',
-      ctaA11y: 'Ein Teammitglied zu Ihrem Dienstplan einladen',
-    },
         personalizedActions: { title: 'Personalisierte Aktionen' },
   },
   scheduler: {
@@ -83,7 +77,7 @@ export const de = {
       addedSuccess: '{name} hinzugefügt — legen Sie die Verfügbarkeit fest, um die Schichtplanung zu aktivieren.',
       addCardTooltip: 'Geben Sie der Vorlage einen Namen (z. B. Morgen), wählen Sie eine Rolle, legen Sie das Zeitfenster (24-Stunden-Format) fest und geben Sie die Mindestanzahl der benötigten Mitarbeiter ein. Vorlagen sind die Bausteine der automatischen Zuweisung.' },
     shifts: { sectionTitle: 'Schichterstellung', sectionSubtitle: 'Weisen Sie Mitarbeiter für bestimmte Termine Vorlagen zu.', workerLabel: 'Mitarbeiter', workerPlaceholder: 'Mitarbeiter-ID', templateLabel: 'Vorlage', templatePlaceholder: 'Vorlagen-ID', dateLabel: 'Datum', datePlaceholder: 'YYYY-MM-DD', saveButton: 'Als Entwurf speichern', saveButtonA11y: 'Als Entwurf speichern', autoAssignButton: 'Automatisch zuweisen', autoAssignA11y: 'Mitarbeiter automatisch allen Vorlagen der Woche dieses Datums zuweisen, Montag bis Sonntag', autoAssignHint: 'Führt den fairnessbasierten Zuweisungsalgorithmus aus', applyButton: 'Vorschläge anwenden', applyingButton: 'Wird angewendet…', dismissSuggestions: 'Vorschläge verwerfen', dismissSuggestionsHint: 'Entfernt diese Vorschläge, ohne eine Schicht zu speichern', autoAssignAlreadySaved: '{n} vorgeschlagene Schicht(en) waren schon im Dienstplan: Das erste Anwenden hat sie gespeichert.', suggestions: '{n} Zuweisungsvorschlag/-vorschläge bereit', suggestionItem: '{worker} → {template} am {date}', partialCoverageBanner: 'Die automatische Zuweisung hat {n} Vorschlag/Vorschläge gefunden, aber {missing} Platz/Plätze konnten nicht besetzt werden. Prüfen Sie die Lücken unten und klicken Sie dann auf „Vorschläge anwenden“.', shortfallTitle: '{n} Schicht(en) nicht vollständig besetzt', shortfallItem: '{template} am {date}: {assigned}/{required} zugewiesen, {missing} fehlen — {reason}', shortfallReasons: { no_role_match: 'kein Mitarbeiter hat diese Rolle', no_availability: 'kein Mitarbeiter mit dieser Rolle ist für die gesamte Schicht verfügbar', overlap: 'alle geeigneten Mitarbeiter sind bereits in dieser oder einer überschneidenden Schicht eingeteilt', max_hours: 'alle geeigneten Mitarbeiter würden die tägliche oder wöchentliche Stundengrenze überschreiten', min_rest: 'alle geeigneten Mitarbeiter würden die Mindestruhezeit zwischen Schichten unterschreiten' }, tooltip: '📋 Wenn Sie Mitarbeiter und Vorlagen haben, erstellen Sie hier einzelne Schichten. Geben Sie das Datum ein, wählen Sie den Mitarbeiter und die Vorlage, dann speichern. Oder verwenden Sie die automatische Zuweisung, um alle Vorlagen mit einem Tippen zu füllen — sie berücksichtigt Verfügbarkeit, Rolleneignung und Fairness.' },
-    demand: { sectionTitle: 'Bedarfsziele', sectionSubtitle: 'Definieren Sie den erwarteten Bedarf und Personallücken nach Rolle.', quickSetupTab: 'Schnelleinrichtung', fallbackTab: 'Fallback', quickSetupDesc: 'Grundbedarf eingeben, wenn keine historischen Schichten oder externe Signale verfügbar sind.', homogeneous: 'Homogener Bedarf', manualCounts: 'Manuelle Mitarbeiter-/Schichtzahlen', roleLabel: 'Rolle', rolePlaceholder: 'Support', startDateLabel: 'Startdatum', startDatePlaceholder: 'YYYY-MM-DD', daysLabel: 'Tage', daysCoverage: '7', dailyDemandLabel: 'Täglicher Bedarf', shiftsPerDayLabel: 'Schichten pro Tag', workersPerShiftLabel: 'Mitarbeiter pro Schicht', notesLabel: 'Notizen', notesPlaceholder: 'Basiswert während wir Verlaufsdaten sammeln', saveBaseline: 'Basisziele speichern', dateLabel: 'Datum', datePlaceholder: 'YYYY-MM-DD', targetNotesPlaceholder: 'Rückstand, Aktion, usw.', saveTarget: 'Ziel speichern', runForecast: 'Prognose mit heutigen Signalen ausführen', runForecastA11y: 'Prognose mit heutigen Signalen ausführen', noForecastData: 'Keine historischen Schichten oder externe Signale gefunden. Verwenden Sie die Schnelleinrichtung, um Bedarfsziele zu hinterlegen.', lostRevenue: 'Gefährdeter Umsatz', lostRevenueDesc: 'Geschätzter Umsatz, der durch unbesetzte Rollen vor und nach der Prognose gefährdet ist.', uncovered: 'Unbesetzt: {n}', ci: 'KI: {low} – {high}', confidence: '{pct}% Konfidenz', source: 'Quelle: {src}', requiredLabel: '{n} benötigt', tooltip: '📈 Bedarfsziele teilen dem Dienstplan mit, wie viele Mitarbeiter Sie pro Rolle und Tag benötigen. Beginnen Sie mit der "Schnelleinrichtung", um eine Woche Grundbedarf einzugeben, und führen Sie dann eine Prognose aus, um KI-gestützte Ziele basierend auf Ihren historischen Schichten und externen Signalen zu erhalten.', posMixRatioMode: 'Nach', posMixCovers: 'Gäste', posMixRevenue: 'Umsatz', posMixPerWorker: '/MA', posMixMin: 'Min', posMixAddRole: '+ Rolle hinzufügen', posMixRemoveRole: 'Zeile {role} entfernen', posNoRoles: 'Fügen Sie mindestens eine Rolle hinzu, um Prognosen zu erstellen.', posCoversWarning: 'Keine Gästedaten in der CSV — Umsatzschätzung wird für Gästequoten-Rollen verwendet.', posTargetsSavedMulti: '{n} Zielwerte für {roles} Rollen gespeichert.', posPreviewHeaderDate: 'Datum', posPreviewHeaderRevenue: 'Umsatz', posPreviewHeaderCovers: 'Gäste', posCsvA11yHint: 'CSV einfügen mit Spalten: Datum, Umsatz, Gäste, Notizen', posPreviewCount: '{n} von {total} Zeilen angezeigt', posRevenuePerHour: 'Umsatz / Arbeitsstunde ($)', posRevenuePerHourPlaceholder: '50', posShiftHours: 'Durchschn. Schichtstunden', posShiftHoursPlaceholder: '8', posSmoothing: 'Glättung (Tage)', posText: 'CSV einfügen (Datum, Umsatz, Couverts, Notizen)', posPreviewBtn: 'CSV-Vorschau', posGenerateBtn: '{n} Bedarfsziele generieren', posGenerating: 'Wird generiert…', posDone: '{n} Ziele aus POS-Daten gespeichert', posError: 'Fehler: {msg}', posTooltip: 'Laden Sie eine POS-Verkaufs-CSV hoch, um automatisch zu berechnen, wie viele Mitarbeitende Sie pro Tag benötigen. Die Engine verwendet einen gleitenden Durchschnitt zur Umsatzglättung und berechnet daraus den erforderlichen Personalbestand anhand Ihres Umsatz-pro-Arbeitsstunde-Ziels.', posPresetFine: 'Gehobene Gastronomie', posPresetCasual: 'Casual Dining', posPresetBar: 'Bar / Café', posPresetQSR: 'Schnellservice', posPresetCustom: 'Benutzerdefiniert', posMixTitle: 'Personalverteilung nach Rolle', posMixDesc: 'Legen Sie fest, wie viele Mitarbeitende pro Rolle basierend auf erwarteten Couverts oder dem Umsatz benötigt werden.', posMixRole: 'Rolle', posMixRolePlaceholder: 'z. B. Servicekraft',
+    demand: { sectionTitle: 'Bedarfsziele', sectionSubtitle: 'Definieren Sie den erwarteten Bedarf und Personallücken nach Rolle.', quickSetupTab: 'Schnelleinrichtung', fallbackTab: 'Fallback', quickSetupDesc: 'Grundbedarf eingeben, wenn keine historischen Schichten oder externe Signale verfügbar sind.', homogeneous: 'Homogener Bedarf', manualCounts: 'Manuelle Mitarbeiter-/Schichtzahlen', roleLabel: 'Rolle', rolePlaceholder: 'Support', startDateLabel: 'Startdatum', startDatePlaceholder: 'YYYY-MM-DD', daysLabel: 'Tage', daysCoverage: '7', dailyDemandLabel: 'Täglicher Bedarf', shiftsPerDayLabel: 'Schichten pro Tag', workersPerShiftLabel: 'Mitarbeiter pro Schicht', notesLabel: 'Notizen', notesPlaceholder: 'Basiswert während wir Verlaufsdaten sammeln', saveBaseline: 'Basisziele speichern', dateLabel: 'Datum', datePlaceholder: 'YYYY-MM-DD', targetNotesPlaceholder: 'Rückstand, Aktion, usw.', saveTarget: 'Ziel speichern', runForecast: 'Prognose mit heutigen Signalen ausführen', runForecastA11y: 'Prognose mit heutigen Signalen ausführen', noForecastData: 'Keine historischen Schichten oder externe Signale gefunden. Verwenden Sie die Schnelleinrichtung, um Bedarfsziele zu hinterlegen.', lostRevenue: 'Gefährdeter Umsatz', lostRevenueDesc: 'Geschätzter Umsatz, der durch unbesetzte Rollen vor und nach der Prognose gefährdet ist.', uncovered: 'Unbesetzt: {n}', ci: 'KI: {low} – {high}', confidence: '{pct}% Konfidenz', source: 'Quelle: {src}', requiredLabel: '{n} benötigt', posMixRatioMode: 'Nach', posMixCovers: 'Gäste', posMixRevenue: 'Umsatz', posMixPerWorker: '/MA', posMixMin: 'Min', posMixAddRole: '+ Rolle hinzufügen', posMixRemoveRole: 'Zeile {role} entfernen', posNoRoles: 'Fügen Sie mindestens eine Rolle hinzu, um Prognosen zu erstellen.', posCoversWarning: 'Keine Gästedaten in der CSV — Umsatzschätzung wird für Gästequoten-Rollen verwendet.', posTargetsSavedMulti: '{n} Zielwerte für {roles} Rollen gespeichert.', posPreviewHeaderDate: 'Datum', posPreviewHeaderRevenue: 'Umsatz', posPreviewHeaderCovers: 'Gäste', posCsvA11yHint: 'CSV einfügen mit Spalten: Datum, Umsatz, Gäste, Notizen', posPreviewCount: '{n} von {total} Zeilen angezeigt', posRevenuePerHour: 'Umsatz / Arbeitsstunde ($)', posRevenuePerHourPlaceholder: '50', posShiftHours: 'Durchschn. Schichtstunden', posShiftHoursPlaceholder: '8', posSmoothing: 'Glättung (Tage)', posText: 'CSV einfügen (Datum, Umsatz, Couverts, Notizen)', posPreviewBtn: 'CSV-Vorschau', posGenerateBtn: '{n} Bedarfsziele generieren', posGenerating: 'Wird generiert…', posDone: '{n} Ziele aus POS-Daten gespeichert', posError: 'Fehler: {msg}', posTooltip: 'Laden Sie eine POS-Verkaufs-CSV hoch, um automatisch zu berechnen, wie viele Mitarbeitende Sie pro Tag benötigen. Die Engine verwendet einen gleitenden Durchschnitt zur Umsatzglättung und berechnet daraus den erforderlichen Personalbestand anhand Ihres Umsatz-pro-Arbeitsstunde-Ziels.', posPresetFine: 'Gehobene Gastronomie', posPresetCasual: 'Casual Dining', posPresetBar: 'Bar / Café', posPresetQSR: 'Schnellservice', posPresetCustom: 'Benutzerdefiniert', posMixTitle: 'Personalverteilung nach Rolle', posMixDesc: 'Legen Sie fest, wie viele Mitarbeitende pro Rolle basierend auf erwarteten Couverts oder dem Umsatz benötigt werden.', posMixRole: 'Rolle', posMixRolePlaceholder: 'z. B. Servicekraft',
       forecastNeedInput: 'Datum & Rolle für Prognose hinzufügen',
       forecastHelperInvalid: 'Geben Sie ein gültiges Datum im Format JJJJ-MM-TT und eine Rolle ein, um eine Prognose zu erstellen.',
       forecastHelperNoData: 'Keine historischen Schichten oder externen Signale gefunden. Verwenden Sie die Schnelleinrichtung, um Bedarfsziele zu hinterlegen.',
@@ -93,7 +87,6 @@ export const de = {
       forecastHelperReady: 'Bereit, die Prognose mit den heutigen Signalen auszuführen.',
       beforeForecast: 'Vor der Prognose',
       afterForecast: 'Nach der Prognose', modelHeading: 'Forecast model', modelSeasonalNaive: 'Seasonal naive (same day last week)', modelDowProfile: 'Weekday profile (recent weeks count more)', modelHoltWinters: 'Holt-Winters (weekly pattern, damped trend)', modelRole: '{role}: {model}', modelAccuracy: 'MASE {mase} over {n} backtests (below 1.00 beats repeating last week)', modelShortHistory: 'Only {days} days of history, too few to compare models: repeating last week.', planAtServiceLevel: 'Plans for the {pct}th percentile (expected {mean})', intervalRange: '{pct}% range: {low} – {high}', historyEndsNote: 'Shift history ends {days} days ago; the days since count as no demand. Log recent shifts for a better forecast.', signalsTruncatedNote: 'Too many demand signals to load: the oldest past signals were left out.',
-      sourceLabelModel: 'KI-Prognose',
       sourceLabelOverride: 'Manuelle Eingabe',
       sourceLabelPos: 'POS-Import',
       sourceLabelFallback: 'Schnelleinrichtung',
@@ -141,8 +134,8 @@ export const de = {
     monthLabel: '{month} {year}', prevMonth: 'Vorheriger Monat', nextMonth: 'Nächster Monat'
   },
 
-  analytics: { title: 'Analyse', subtitle: 'Planungsleistung auf einen Blick.', tooltip: '📊 Echtzeit-Planungsmetriken. Die Abdeckungsrate zeigt, wie viel Nachfrage Sie decken. Gefährdeter Umsatz schätzt, was unbesetzte Slots kosten. Mitarbeiterstunden verfolgt die Fairness in Ihrem Team. Überprüfen Sie diesen Tab nach dem Veröffentlichen von Schichten.', coverageLabel: 'Abdeckung', coverageSub: 'der Nachfrage gedeckt', draftsPending: 'Entwürfe ausstehend', draftsAwaiting: 'warten auf Genehmigung', revenueAtRisk: 'Umsatz gefährdet', revenueDesc: 'Geschätzte Gefährdung durch unbedeckte Bedarfsziele ({n} veröffentlichte Schichten).', workerHours: 'Mitarbeiterstunden', workerHoursSub: 'Nur veröffentlichte Schichten', noPublishedShifts: 'Noch keine veröffentlichten Schichten.', fairness: 'Planungsgerechtigkeit', fairnessSub: 'Standardabweichung der Stunden pro Mitarbeiter — niedriger ist fairer.', fairnessExcellent: 'Ausgezeichnet', fairnessGood: 'Gut', fairnessNeedsAttention: 'Aufmerksamkeit erforderlich', fairnessStdDev: '{n}h Standardabw.', quickActions: 'Schnellaktionen', openScheduler: 'Dienstplan öffnen', openSchedulerDesc: 'Zur Planungsansicht wechseln, um Abdeckungslücken zu schließen', openSchedulerHint: 'Zur Planungsansicht wechseln, um Abdeckungslücken zu schließen', retryA11y: 'Analyse erneut laden', retryA11yHint: 'Versucht, die Planungsdaten neu zu laden', errorPrefix: '' },
-  auth: { appName: 'Horario', tagline: 'Faire Dienstpläne, geprüft nach Arbeitsrecht.', signIn: { title: 'Willkommen zurück', subtitle: 'Melden Sie sich an, um fortzufahren', emailLabel: 'E-Mail-Adresse', emailPlaceholder: 'sie@beispiel.de', emailA11y: 'E-Mail-Adresse', passwordLabel: 'Passwort', passwordPlaceholder: '••••••••', passwordA11y: 'Passwort', button: 'Anmelden', buttonA11y: 'Anmelden', noAccount: 'Noch kein Konto?', createLink: 'Jetzt kostenlos erstellen', createLinkA11y: 'Konto erstellen', trustText: 'Kostenlos bis 10 Personen · Keine Karte nötig', errDefault: 'Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.', errToken: 'Anmelde-Token ungültig oder abgelaufen.', errCredentials: 'Anmeldung fehlgeschlagen. Überprüfen Sie Ihre Anmeldedaten.' }, signUp: { promo: 'Kostenlos für 1 Standort und bis zu 10 Personen, ohne Zeitlimit. Neue Betriebe erhalten außerdem 14 Tage lang alle Pro-Funktionen gratis. Keine Karte.', title: 'Konto erstellen', subtitle: 'Erstellen Sie faire Dienstpläne, die Ihr lokales Arbeitsrecht einhalten.', emailLabel: 'E-Mail', emailPlaceholder: 'sie@unternehmen.de', emailA11y: 'E-Mail-Adresse', passwordLabel: 'Passwort', passwordPlaceholder: 'Mindestens 8 Zeichen', passwordA11y: 'Passwort', button: 'Kostenloses Konto erstellen →', buttonA11y: 'Konto erstellen', terms: 'Mit der Registrierung stimmen Sie unseren Nutzungsbedingungen und der Datenschutzrichtlinie zu.', pricing: 'Kostenlos für 1 Standort mit bis zu 10 Beschäftigten · Bezahlpläne ab 19 US$ pro Standort und Monat, keine Gebühren pro Mitarbeiter', hasAccount: 'Bereits ein Konto?', signInLink: 'Anmelden', signInLinkA11y: 'Anmelden', trustText: 'Keine Karte nötig · Wenn Sie nicht mehr zahlen, behalten Sie Ihre Daten und wechseln in den Gratis-Plan', verify: { title: 'Überprüfen Sie Ihre E-Mail', emoji: '📬', sentTo: 'Wir haben einen 6-stelligen Code gesendet an', codeLabel: 'Bestätigungscode', codePlaceholder: '123456', codeA11y: 'Bestätigungscode', verifyButton: 'E-Mail bestätigen', verifyButtonA11y: 'E-Mail bestätigen', backButton: '← Zurück zur Registrierung', backButtonA11y: 'Zurück', errDefault: 'Bestätigung unvollständig. Bitte versuchen Sie es erneut.' } } },
+  analytics: { title: 'Analyse', subtitle: 'Planungsleistung auf einen Blick.', coverageLabel: 'Abdeckung', coverageSub: 'der Nachfrage gedeckt', draftsPending: 'Entwürfe ausstehend', draftsAwaiting: 'warten auf Genehmigung', revenueAtRisk: 'Umsatz gefährdet', revenueDesc: 'Geschätzte Gefährdung durch unbedeckte Bedarfsziele ({n} veröffentlichte Schichten).', workerHours: 'Mitarbeiterstunden', workerHoursSub: 'Nur veröffentlichte Schichten', noPublishedShifts: 'Noch keine veröffentlichten Schichten.', fairness: 'Planungsgerechtigkeit', fairnessSub: 'Standardabweichung der Stunden pro Mitarbeiter — niedriger ist fairer.', fairnessExcellent: 'Ausgezeichnet', fairnessGood: 'Gut', fairnessNeedsAttention: 'Aufmerksamkeit erforderlich', fairnessStdDev: '{n}h Standardabw.', quickActions: 'Schnellaktionen', openScheduler: 'Dienstplan öffnen', openSchedulerDesc: 'Zur Planungsansicht wechseln, um Abdeckungslücken zu schließen', openSchedulerHint: 'Zur Planungsansicht wechseln, um Abdeckungslücken zu schließen', retryA11y: 'Analyse erneut laden', retryA11yHint: 'Versucht, die Planungsdaten neu zu laden', errorPrefix: '' },
+  auth: { appName: 'Horario', tagline: 'Faire Dienstpläne, geprüft nach Arbeitsrecht.', signIn: { title: 'Willkommen zurück', subtitle: 'Melden Sie sich an, um fortzufahren', emailLabel: 'E-Mail-Adresse', emailPlaceholder: 'sie@beispiel.de', emailA11y: 'E-Mail-Adresse', passwordLabel: 'Passwort', passwordPlaceholder: '••••••••', passwordA11y: 'Passwort', button: 'Anmelden', buttonA11y: 'Anmelden', noAccount: 'Noch kein Konto?', createLink: 'Jetzt kostenlos erstellen', createLinkA11y: 'Konto erstellen', trustText: 'Kostenlos bis 10 Personen · Keine Karte nötig', errDefault: 'Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.', errToken: 'Anmelde-Token ungültig oder abgelaufen.', errCredentials: 'Anmeldung fehlgeschlagen. Überprüfen Sie Ihre Anmeldedaten.' }, signUp: { promo: 'Kostenlos für 1 Standort und bis zu 10 Personen, ohne Zeitlimit. Neue Betriebe erhalten außerdem 14 Tage lang alle Pro-Funktionen gratis. Keine Karte.', title: 'Konto erstellen', subtitle: 'Erstellen Sie faire Dienstpläne, die Ihr lokales Arbeitsrecht einhalten.', emailLabel: 'E-Mail', emailPlaceholder: 'sie@unternehmen.de', emailA11y: 'E-Mail-Adresse', passwordLabel: 'Passwort', passwordPlaceholder: 'Mindestens 8 Zeichen', passwordA11y: 'Passwort', button: 'Kostenloses Konto erstellen →', buttonA11y: 'Konto erstellen', terms: 'Mit der Registrierung stimmen Sie unseren Nutzungsbedingungen und der Datenschutzrichtlinie zu.', pricing: 'Kostenlos für 1 Standort mit bis zu 10 Beschäftigten · Bezahlpläne ab 19 US$ pro Standort und Monat, keine Gebühren pro Mitarbeiter', hasAccount: 'Bereits ein Konto?', signInLink: 'Anmelden', signInLinkA11y: 'Anmelden', verify: { title: 'Überprüfen Sie Ihre E-Mail', emoji: '📬', sentTo: 'Wir haben einen 6-stelligen Code gesendet an', codeLabel: 'Bestätigungscode', codePlaceholder: '123456', codeA11y: 'Bestätigungscode', verifyButton: 'E-Mail bestätigen', verifyButtonA11y: 'E-Mail bestätigen', backButton: '← Zurück zur Registrierung', backButtonA11y: 'Zurück', errDefault: 'Bestätigung unvollständig. Bitte versuchen Sie es erneut.' } } },
   wellness: { a11yRole: 'Erinnerung an achtsame Pause', heading: 'Zeit für eine achtsame Pause', body: 'Sie sind seit {minutes} Minute{plural} konzentriert. Nehmen Sie sich einen Moment zum Dehnen, Trinken oder Überprüfen des Plans, bevor Sie weitermachen.', notNow: 'Nicht jetzt', notNowA11y: 'Pausenerinnerung schließen', takeBreak: '3-minütige Pause einlegen', takeBreakA11y: 'Kurze Pause einlegen' },
   upgrade: { trial: { badge: 'TEST', title: 'Pro-Test aktiv — unbegrenzte automatische Zuweisungen aktiviert.', subtitle: 'Nach dem Test ab {price} pro Standort und Monat. Keine Gebühren pro Mitarbeiter.' }, free: { badge: 'KOSTENLOS', limitReached: 'Sie haben die kostenlose automatisch gefüllte Woche dieses Monats genutzt. Sie können Schichten weiter von Hand planen und erhalten nächsten Monat eine neue.', autoAssignsLeft: 'Kostenlose automatisch gefüllte Wochen diesen Monat: {n}', ctaUnlimited: 'Esencial: unbegrenzt automatische Dienstpläne für bis zu 40 Personen, ohne Gebühr pro Person. Pläne ansehen', pricing: 'Ab {price} pro Standort und Monat · keine Gebühren pro Mitarbeiter' }, buttonA11y: 'Auf Pro-Plan upgraden', buttonHint: 'Öffnet die Pläne und Preise', limitReachedBanner: 'Die kostenlosen automatischen Dienstpläne dieses Monats sind aufgebraucht. Sie können weiter von Hand planen oder die Pläne für unbegrenzte automatische Dienstpläne ansehen.' },
   language: { selectorLabel: 'Sprache', selectorA11y: 'App-Sprache auswählen', selectorHint: 'Ändert die Sprache für alle Texte in der App', tooltip: '🌐 Wählen Sie Ihre bevorzugte Sprache. Ihre Auswahl wird automatisch gespeichert. Die App lädt zuerst auf Englisch und wechselt nahtlos — falls eine Übersetzung fehlt, wird automatisch auf Englisch zurückgegriffen.', changeSuccess: 'Sprache geändert zu {lang}' },
@@ -172,80 +165,6 @@ export const de = {
     startWorker: 'Teammitglied-Tour starten',
     goToTab: 'Zu {tab} →',
   },
-  manager: {
-    step1: {
-      title: 'Willkommen in Ihrer Kommandozentrale',
-      desc: 'Dies ist Ihr Startdashboard — eine Live-Übersicht der heutigen Abdeckung, ausstehender Genehmigungen und Teamaktivitäten, sobald Sie sich anmelden.',
-      why: 'Manager, die ihr Dashboard täglich überprüfen, erkennen Abdeckungslücken, bevor diese zu kostspieligen Ausfällen werden. Von hier aus behalten Sie Ihren gesamten Betrieb im Blick.',
-    },
-    step2: {
-      title: 'Bauen Sie Ihre Planungsserie auf',
-      desc: 'Ihre Serie verfolgt, wie konsequent Sie Dienstpläne rechtzeitig veröffentlichen, und gibt Ihrem Team den Vorlauf, den es zur Lebensplanung benötigt.',
-      why: 'Untersuchungen von 7shifts zeigen, dass Teams, die Dienstpläne mindestens eine Woche im Voraus erhalten, bis zu 40% weniger unentschuldigte Fehlzeiten verzeichnen — Ihre Serie festigt diese Gewohnheit.',
-    },
-    step3: {
-      title: 'Lernen Sie den Planer kennen',
-      desc: 'Im Tab „Planer" erstellen, bearbeiten und veröffentlichen Sie wöchentliche Dienstpläne mithilfe einer visuellen Drag-and-Drop-Zeitleiste für jede Rolle und jeden Standort.',
-      why: 'Ein zentraler visueller Planer verhindert Doppelbuchungen und reduziert den E-Mail-Austausch, der wertvolle Stunden Ihrer Woche kostet.',
-    },
-    step4: {
-      title: 'Erstes Teammitglied hinzufügen',
-      desc: 'Laden Sie einen Mitarbeiter ein, indem Sie seinen Namen und seine Kontaktdaten eingeben, damit Horario ihn Schichten zuweisen und automatische Benachrichtigungen senden kann.',
-      why: 'Wenn Sie Ihren Dienstplan im System erfassen, werden automatische Planung, Konflikterkennung und Echtzeit-Abdeckungswarnungen freigeschaltet, die Managern durchschnittlich 5 Stunden pro Woche einsparen.',
-      action: 'Fügen Sie oben Ihren ersten Mitarbeiter hinzu ↑',
-    },
-    step5: {
-      title: 'Teamverfügbarkeit erfassen',
-      desc: 'Legen Sie Verfügbarkeitsfenster für Ihre Teammitglieder fest oder überprüfen Sie diese, damit der Planer nur Schichten anbietet, die die Mitarbeiter tatsächlich arbeiten können.',
-      why: 'Das Planen auf Basis bestätigter Verfügbarkeit ist der entscheidendste Faktor für die Schichtannahmequote — Teams, die Horario nutzen, verzeichnen bis zu 35% weniger Tauschgesuche, wenn die Verfügbarkeit vorab festgelegt wird.',
-      action: 'Legen Sie oben die Verfügbarkeit eines Teammitglieds fest ↑',
-    },
-    step6: {
-      title: 'Eine Schichtvorlage erstellen',
-      desc: 'Speichern Sie eine wiederverwendbare Schichtvorlage — Name, Rolle, Startzeit und Dauer —, damit Sie konsistente Schichten in Sekundenschnelle in den Kalender eintragen können.',
-      why: 'Vorlagen reduzieren die Planungserstellungszeit um bis zu 60%, indem sie repetitive Dateneingaben vermeiden und es Ihnen ermöglichen, sich auf die Optimierung der Abdeckung zu konzentrieren, anstatt jede Woche dieselben Schichten neu einzutippen.',
-      action: 'Erstellen Sie oben Ihre erste Schichtvorlage ↑',
-    },
-    step7: {
-      title: 'Erste Schicht zuweisen',
-      desc: 'Ziehen Sie Ihre neue Vorlage auf die Zeitleiste oder tippen Sie auf eine Zelle, um einem Teammitglied für einen bevorstehenden Tag eine Schicht zuzuweisen.',
-      why: 'Das Veröffentlichen auch nur einer zugewiesenen Schicht aktiviert die Benachrichtigungspipeline von Horario, sodass Ihr Team sofort die Zuverlässigkeit erlebt, die zu höherem Engagement und besserer Mitarbeiterbindung führt.',
-      action: 'Weisen Sie oben einem Teammitglied eine Schicht zu ↑',
-    },
-    step8: {
-      title: 'Bedarf wie ein Profi prognostizieren',
-      desc: 'Horario analysiert historische Besucherzahlen, Umsatz- und Personalbestandsdaten, um optimale Personalstärken zu empfehlen, noch bevor Sie den Planer öffnen.',
-      why: 'Bedarfsorientierte Planung hilft Betreibern, überschüssige Personalkosten um durchschnittlich 15% zu senken und gleichzeitig die Servicequalität aufrechtzuerhalten — Sie verfügen nun über alles, was Sie brauchen, um vom ersten Tag an intelligenter zu planen.',
-    },
-  },
-  worker: {
-    step1: {
-      title: 'Willkommen in Ihrem Planungs-Hub',
-      desc: 'Dies ist Ihr Startbildschirm — sehen Sie Ihre nächste Schicht, offene Nachrichten Ihrer Führungskraft und den Live-Dienstplan Ihres Teams, sobald Sie die App öffnen.',
-      why: 'Wenn Dienstplan und Kommunikation an einem Ort zusammengeführt sind, gibt es keine verpassten Schichten mehr durch verlorene Nachrichtenverläufe oder vergessene Ausdrucke.',
-    },
-    step2: {
-      title: 'Steigern Sie Ihre Zuverlässigkeitsserie',
-      desc: 'Ihre Serie zeigt, wie konsequent Sie Ihre Verfügbarkeit aktuell halten, und hilft Ihrer Führungskraft, Ihnen Schichten zuzuweisen, die wirklich zu Ihrem Leben passen.',
-      why: 'Mitarbeiter mit vollständigen und aktuellen Verfügbarkeitsprofilen erhalten bevorzugte Schichten und stehen als Erste in der Reihe, wenn zusätzliche Stunden verfügbar werden.',
-    },
-    step3: {
-      title: 'Den gesamten Teamdienstplan einsehen',
-      desc: 'Der Tab „Planer" zeigt den veröffentlichten Dienstplan für Ihren Standort, sodass Sie immer wissen, mit wem Sie arbeiten, und Ihre Planung auf die Schichten Ihrer Kollegen abstimmen können.',
-      why: 'Der Überblick über den gesamten Teamdienstplan beschleunigt Schichttausche und reduziert Unklarheiten, die zu unterbesetzten Tagen und stressigen Überraschungen führen.',
-    },
-    step4: {
-      title: 'Jetzt Ihre Verfügbarkeit festlegen',
-      desc: 'Teilen Sie Ihrer Führungskraft genau mit, wann Sie für die Arbeit verfügbar sind, damit jede Schicht, die Ihnen angeboten wird, eine ist, die Sie wirklich annehmen können.',
-      why: 'Teams, die Horario nutzen, berichten von 35% weniger kurzfristigen Konflikten, wenn alle Mitglieder ihre Verfügbarkeit vorab festlegen — Ihr Beitrag verbessert direkt die Planungsqualität des gesamten Teams.',
-      action: 'Legen Sie oben Ihre wöchentliche Verfügbarkeit fest ↑',
-    },
-    step5: {
-      title: 'Sie sind startklar',
-      desc: 'Sie haben Ihr Dashboard erkundet, mehr über Serien erfahren, den Teamdienstplan eingesehen und Ihre Verfügbarkeit festgelegt — Ihr Planungserlebnis beginnt von hier an stark.',
-      why: 'Mitarbeiter, die das Onboarding abschließen, fühlen sich beim Verwalten von Schichtwechseln, beim Beantragen von Urlaub und bei der Kommunikation mit ihrem Team vollständig innerhalb von Horario deutlich sicherer.',
-    },
-  },
   mode: {
     pickTitle: 'Wählen Sie Ihren Leitfaden',
     pickDesc: 'Wählen Sie eine Tour, um verschiedene Teile der App zu erkunden.',
@@ -266,112 +185,61 @@ export const de = {
     step1: {
       title: 'Willkommen bei Horario',
       desc: 'Dies ist Ihr Startdashboard — sehen Sie auf einen Blick Ihren Planungsstand, bevorstehende Schichten und Personallücken.',
-      why: 'Eine tägliche Dashboard-Prüfung hält Sie vor Lücken auf dem Laufenden, bevor diese zu Ausfällen werden.',
     },
     step2: {
       title: 'Ihre Planungsserie',
       desc: 'Ihre Serie verfolgt, wie konsequent Sie den Teamdienstplan aktuell halten. Je höher Ihre Serie, desto zuverlässiger wird Ihr Dienstplan.',
-      why: 'Teams mit konsequenter Planung verzeichnen bis zu 40 % weniger kurzfristige Schichtwechsel.',
     },
     step3: {
       title: 'Die Planer-Registerkarte',
       desc: 'Im Planer bauen Sie Ihr Team auf, legen Verfügbarkeiten fest, erstellen Schichtvorlagen und veröffentlichen den Dienstplan.',
-      why: 'Zentralisierte Planung eliminiert Doppelbuchungen und gibt Ihrem gesamten Team eine einzige Wahrheitsquelle.',
     },
     step4: {
       title: 'Bedarfsprognose',
       desc: 'Nutzen Sie historische Daten und POS-Importe, um vorherzusagen, wie viele Mitarbeiter Sie an einem bestimmten Tag benötigen.',
-      why: 'Bedarfsorientierte Planung senkt übermäßige Personalkosten und hält gleichzeitig die Servicequalität hoch.',
     },
     step5: {
       title: 'Analyse-Dashboard',
-      desc: 'Verfolgen Sie Abdeckungsrate, Umsatz auf dem Spiel, Stundenverteilung und Fairness-Score — alles in Echtzeit.',
-      why: 'Was gemessen wird, verbessert sich. Betreiber, die diese KPIs verfolgen, reduzieren unbesetzte Schichten innerhalb eines Monats um 30 %.',
-    },
-  },
-  home: {
-    step1: {
-      title: 'Ihre Kommandozentrale',
-      desc: 'Die Startseite bietet Ihnen sofort einen Gesundheitscheck: diese Woche geplante Schichten, offene Lücken und Ihre Dienstplan-Zuverlässigkeitsserie.',
-      why: 'Manager, die dieses Dashboard täglich prüfen, erkennen Lücken, bevor sie zur Krise werden.',
-    },
-    step2: {
-      title: 'Die Woche auf einen Blick',
-      desc: 'Die Wochenstatistikkarte zeigt, wie viele Schichten geplant sind und wie viele Stellen noch besetzt werden müssen.',
-      why: 'Eine einzige Zahl für Lücken vs. geplante Schichten ist schneller umsetzbar als das Durchscrollen eines vollständigen Dienstplans.',
-    },
-    step3: {
-      title: 'Zuverlässigkeitsserie',
-      desc: 'Ihre Serie zählt aufeinanderfolgende Tage, an denen Sie den Dienstplan aktuell gehalten haben. Tippen Sie auf „Heutigen Fortschritt protokollieren", um sie voranzutreiben.',
-      why: 'Teams mit einer 7-Tage-Serie verzeichnen dank frühzeitiger Sichtbarkeit 40 % weniger Ausfälle.',
-    },
-    step4: {
-      title: 'Bevorstehende Schichten',
-      desc: 'Sehen Sie jede für die kommenden Tage geplante Schicht — Mitarbeitername, Vorlage und Uhrzeit — auf einen Blick.',
-      why: 'Zu wissen, was bevorsteht, ermöglicht es Ihnen, dünne Abdeckung zu erkennen, bevor die Schicht beginnt.',
-    },
-    step5: {
-      title: 'Personallücken',
-      desc: 'Jede Stelle mit weniger zugewiesenen Mitarbeitern als erforderlich erscheint hier als offene Lücke.',
-      why: 'Jede unbesetzte Lücke ist potenziell verlorener Umsatz. Frühzeitiges Schließen hält den Service reibungslos am Laufen.',
-    },
-    step6: {
-      title: 'Schnellaktionen',
-      desc: 'Springen Sie direkt zu Verfügbarkeit hinzufügen, Schichten erstellen oder Dienstplan veröffentlichen — die drei häufigsten Planungsaufgaben.',
-      why: 'Ein Tippen zum richtigen Bildschirm spart die Zeit für Navigation und Scrollen und macht die tägliche Planung 30 % schneller.',
     },
   },
   scheduler: {
     step1: {
       title: 'Teammitglied hinzufügen',
       desc: 'Geben Sie den Namen des Mitarbeiters, die Rolle (z. B. Barista, Kellner) und Fähigkeiten durch Kommas getrennt ein.',
-      why: 'Jede Person im Dienstplan benötigt ein Profil, damit die Auto-Zuweisung sie den richtigen Schichten zuordnen kann.',
-      action: 'Füllen Sie das Mitarbeiterformular oben aus und tippen Sie auf „Mitarbeiter hinzufügen" um fortzufahren ↑',
     },
     step2: {
       title: 'Verfügbarkeit festlegen',
       desc: 'Teilen Sie Horario mit, wann Ihre Teammitglieder verfügbar sind — Wochentag, Startzeit und Endzeit.',
-      why: 'Planung gegen bestätigte Verfügbarkeit ist der wichtigste Treiber für Schichtakzeptanz — Teams verzeichnen 35 % weniger Tauschangesuchte.',
-      action: 'Fügen Sie ein Verfügbarkeitsfenster oben hinzu und tippen Sie auf „Verfügbarkeit hinzufügen" um fortzufahren ↑',
     },
     step3: {
       title: 'Schichtvorlage erstellen',
       desc: 'Eine Vorlage ist eine wiederverwendbare Schichtdefinition — Name, Rolle, Startzeit, Endzeit und Mindestanzahl erforderlicher Mitarbeiter.',
-      why: 'Vorlagen reduzieren die Erstellungszeit des Dienstplans um 60 %, indem sie wöchentliche repetitive Dateneingabe eliminieren.',
-      action: 'Füllen Sie das Vorlagenformular oben aus und tippen Sie auf „Vorlage hinzufügen" um fortzufahren ↑',
     },
     step4: {
       title: 'Erste Schicht zuweisen',
       desc: 'Wählen Sie einen Mitarbeiter, wählen Sie eine Vorlage, geben Sie ein Datum ein und veröffentlichen. Horario validiert Verfügbarkeit und Rollenzuordnung automatisch.',
-      why: 'Schon eine veröffentlichte Schicht aktiviert die Benachrichtigungspipeline, sodass Ihr Team von Tag eins an Zuverlässigkeit erlebt.',
-      action: 'Weisen Sie oben eine Schicht zu und tippen Sie auf „Speichern und Team benachrichtigen" um fortzufahren ↑',
     },
     step5: {
       title: 'Bedarf prognostizieren',
       desc: 'Legen Sie fest, wie viele Mitarbeiter Sie pro Rolle und Tag benötigen. Verwenden Sie den homogenen Modus für gleichmäßige Wochen, Manuell für bestimmte Daten oder POS-CSV-Import für datengesteuerte Prognosen.',
-      why: 'Bedarfsorientierte Planung hilft Betreibern, übermäßige Personalkosten um durchschnittlich 15 % zu senken und dabei die Servicequalität zu erhalten.',
     },
   },
   analytics: {
     step1: {
       title: 'Abdeckungs-KPIs',
       desc: 'Die Abdeckungsrate zeigt den Prozentsatz der erforderlichen Schichten, die besetzt sind. Entwurfsschichten warten auf Veröffentlichung.',
-      why: 'Eine Abdeckung über 80 % ist der Schwellenwert, bei dem die Servicequalität zuverlässig aufrechterhalten wird.',
     },
     step2: {
       title: 'Umsatz auf dem Spiel',
       desc: 'Jede unbesetzte Lücke hat Kosten. Diese Zahl schätzt den potenziellen Umsatzverlust durch unterbesetzte Schichten.',
-      why: 'Betreiber, die den Umsatz auf dem Spiel verfolgen, schließen Lücken 2x schneller als jene, die es nicht tun.',
     },
     step3: {
       title: 'Stundenverteilung',
       desc: 'Sehen Sie, wie die gesamten geplanten Stunden auf Ihr Team verteilt sind. Ungleichmäßige Balken zeigen an, dass ein Mitarbeiter mehr Last trägt.',
-      why: 'Ausgeglichene Stunden verbessern die Teammoral und reduzieren Burnout — die zwei größten Treiber unerwarteter Ausfälle.',
     },
     step4: {
       title: 'Fairness-Score',
       desc: 'Die Fairness-Anzeige misst, wie gleichmäßig die Stunden verteilt sind. Ein niedrigerer Score (grüner) bedeutet einen gerechteren Dienstplan.',
-      why: 'Teams mit einem Fairness-Score unter 4 berichten von 25 % höheren Schichtakzeptanzraten.',
     },
   },
   completed: {
@@ -381,58 +249,7 @@ export const de = {
   },
 },
 
-  teamInvite: {
-    managerTitle: 'Teammitglied einladen',
-    workerTitle: 'Team Ihres Vorgesetzten beitreten',
-    managerSubtitle: 'Teilen Sie diesen Code mit Ihrem Mitarbeiter, damit er Ihrem Team beitreten kann.',
-    workerSubtitle: 'Geben Sie den Einladungscode ein, den Ihr Vorgesetzter mit Ihnen geteilt hat.',
-    inviteCodeLabel: 'Einladungscode',
-    workerEmailLabel: 'E-Mail des Mitarbeiters (optional)',
-    workerEmailPlaceholder: 'mitarbeiter@beispiel.com',
-    emailNote: 'Nur für Ihre Aufzeichnungen — es wird keine E-Mail versendet.',
-    copyCode: 'Code kopieren',
-    codeShared: '✓ Code geteilt!',
-    regenerate: 'Neu generieren',
-    joinTeam: 'Team beitreten',
-    joinedTitle: 'Sie sind dem Team beigetreten!',
-    joinedSub: 'Beigetreten! Willkommen im Team.',
-    invalidCode: 'Ungültiger Code. Bitten Sie Ihren Vorgesetzten um den richtigen Code.',
-    close: 'Schließen',
-    closeA11y: 'Dialog schließen',
-    inviteCodeInputA11y: 'Einladungscode eingeben',
-    copyA11y: 'Einladungscode kopieren',
-    regenerateA11y: 'Einladungscode neu generieren',
-    joinA11y: 'Mit Einladungscode dem Team beitreten',
-    emailInputA11y: 'E-Mail-Adresse des Mitarbeiters eingeben',
-    errorRegenerate: 'Code konnte nicht neu generiert werden. Bitte versuchen Sie es erneut.',
-    errorShare: 'Code konnte nicht geteilt werden. Bitte kopieren Sie ihn manuell.',
-  },
 
-  capability: {
-    header: {
-      feature: 'Funktion',
-      free: 'Kostenlos',
-      pro: 'Pro',
-    },
-    unlimitedWorkers: 'Unbegrenzte Mitarbeiter',
-    shiftTemplates: 'Schichtvorlagen',
-    availabilityTracking: 'Verfügbarkeits-Tracking',
-    rosterAssignment: 'Schichtzuweisung',
-    demandTargets: 'Bedarfsziele',
-    posCsvImport: 'POS-CSV-Import',
-    autoAssign: 'Unbegrenzte automatische Planung',
-    advancedAnalytics: 'Erweiterte Analysen',
-    multiLocation: 'Mehrere Standorte',
-    messaging: 'Nachrichten & Kommunikation',
-    prioritySupport: 'Prioritätssupport',
-    upgrade: {
-      title: 'Pro-Funktionen freischalten',
-      body: 'Einschränkungen entfernen und auf erweiterte Tools zugreifen.',
-      cta: 'Auf Pro upgraden',
-      ctaHint: 'Öffnet die Abrechnungsseite für dein Pro-Abonnement',
-      price: 'Pläne ab 19 US$ pro Standort und Monat · Jederzeit kündbar',
-    },
-  },
   advancedControls: {
     title: 'Erweiterte Steuerung',
     constraints: {

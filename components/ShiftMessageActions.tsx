@@ -1,10 +1,11 @@
 /**
- * ShiftMessageActions.tsx — Quick-action toolbar for shift-context messaging.
+ * ShiftMessageActions.tsx — save a message with a roster shift.
  *
- * Renders three action buttons for a shift card. Tapping "Request coverage"
- * opens a bottom-sheet template picker; "Notify eligible staff" fires a
- * broadcast immediately; "Confirm replacement" is a placeholder hook for
- * scheduling-layer confirmation flows.
+ * Every button stores a message through the secure proxy (status `pending`).
+ * Nothing is delivered: no push, SMS or email channel exists, so the buttons
+ * say "save", never "notify" or "send" (red team M1, CHG-110). Before, "Notify
+ * eligible staff" and "Confirm replacement" only stored a row, and "Confirm
+ * replacement" stored the schedule-change text.
  */
 
 import React, {
@@ -27,17 +28,14 @@ import {
 } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
+import { useT } from '@/contexts/LocaleContext';
 import {
   PRESET_TEMPLATES,
   sendShiftMessage,
+  templateById,
   type ShiftMessage,
   type MessageTemplate,
 } from '@/services/shiftMessaging';
-
-// ─── Environment ──────────────────────────────────────────────────────────────
-
-const PROXY_URL = process.env.EXPO_PUBLIC_PROXY_URL ?? '';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,32 +50,26 @@ type Props = {
 
 type SheetMode = 'template_picker' | 'free_text';
 
+type T = ReturnType<typeof useT>['t'];
+
 // ─── Confirmation Toast ───────────────────────────────────────────────────────
 
-function ConfirmationToast({ visible }: { visible: boolean }): React.ReactElement {
+function ConfirmationToast({ visible, text }: { visible: boolean; text: string }): React.ReactElement {
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
       Animated.sequence([
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
+        Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
         Animated.delay(1400),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: 400,
-          useNativeDriver: true,
-        }),
+        Animated.timing(opacity, { toValue: 0, duration: 400, useNativeDriver: true }),
       ]).start();
     }
   }, [visible, opacity]);
 
   return (
     <Animated.View style={[styles.toast, { opacity }]} pointerEvents="none">
-      <ThemedText style={styles.toastText}>✓ Message saved</ThemedText>
+      <ThemedText style={styles.toastText}>{text}</ThemedText>
     </Animated.View>
   );
 }
@@ -88,12 +80,14 @@ type TemplateRowProps = {
   template: MessageTemplate;
   onSelect: (template: MessageTemplate) => void;
   disabled: boolean;
+  t: T;
 };
 
-function TemplateRow({ template, onSelect, disabled }: TemplateRowProps): React.ReactElement {
+function TemplateRow({ template, onSelect, disabled, t }: TemplateRowProps): React.ReactElement {
   const handlePress = useCallback(() => {
     onSelect(template);
   }, [onSelect, template]);
+  const label = t(template.labelKey);
 
   return (
     <Pressable
@@ -105,15 +99,43 @@ function TemplateRow({ template, onSelect, disabled }: TemplateRowProps): React.
       onPress={handlePress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={template.label}
+      accessibilityLabel={label}
+      accessibilityHint={t('shiftMessages.actions.templateHint')}
     >
       <View style={styles.templateRowInner}>
-        <ThemedText style={styles.templateLabel}>{template.label}</ThemedText>
+        <ThemedText style={styles.templateLabel}>{label}</ThemedText>
         <ThemedText style={styles.templateBody} numberOfLines={2}>
-          {template.body}
+          {t(template.bodyKey)}
         </ThemedText>
       </View>
       <ThemedText style={styles.templateChevron}>›</ThemedText>
+    </Pressable>
+  );
+}
+
+// ─── Action button ────────────────────────────────────────────────────────────
+
+type ActionButtonProps = {
+  label: string;
+  hint: string;
+  onPress: () => void;
+  disabled: boolean;
+  tone: object;
+  testID: string;
+};
+
+function ActionButton({ label, hint, onPress, disabled, tone, testID }: ActionButtonProps): React.ReactElement {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.actionButton, tone, pressed && styles.actionButtonPressed, disabled && styles.actionButtonDisabled]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      testID={testID}
+    >
+      <ThemedText style={styles.actionButtonText}>{label}</ThemedText>
     </Pressable>
   );
 }
@@ -128,6 +150,7 @@ export default function ShiftMessageActions({
   endTime,
   onMessageSent,
 }: Props): React.ReactElement {
+  const { t } = useT();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetMode, setSheetMode] = useState<SheetMode>('template_picker');
   const [freeText, setFreeText] = useState('');
@@ -162,15 +185,7 @@ export default function ShiftMessageActions({
       type: ShiftMessage['type'],
       body: string,
       templateId?: string,
-    ): Omit<ShiftMessage, 'id' | 'createdAt' | 'status'> => ({
-      shiftId,
-      date,
-      role,
-      type,
-      body,
-      sentBy: SUPABASE_ANON_KEY.slice(0, 8), // placeholder — replace with real user id
-      templateId,
-    }),
+    ): Omit<ShiftMessage, 'id' | 'createdAt' | 'status'> => ({ shiftId, date, role, type, body, templateId }),
     [shiftId, date, role],
   );
 
@@ -179,46 +194,40 @@ export default function ShiftMessageActions({
       setSending(true);
       setErrorText(null);
       try {
-        const sent = await sendShiftMessage(payload, PROXY_URL, null);
-        onMessageSent?.(sent);
+        const saved = await sendShiftMessage(payload);
+        onMessageSent?.(saved);
         showToast();
         setSheetVisible(false);
         setFreeText('');
         setSheetMode('template_picker');
       } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : 'Failed to send message. Please try again.';
-        setErrorText(message);
+        setErrorText(err instanceof Error && err.message ? err.message : t('shiftMessages.saveFailed'));
       } finally {
         setSending(false);
       }
     },
-    [onMessageSent, showToast],
+    [onMessageSent, showToast, t],
+  );
+
+  const saveTemplate = useCallback(
+    (template: MessageTemplate | undefined) => {
+      if (template === undefined) return;
+      void dispatchMessage(buildBaseMessage(template.type, t(template.bodyKey), template.id));
+    },
+    [buildBaseMessage, dispatchMessage, t],
   );
 
   // ── Button handlers ──
 
-  const handleRequestCoverage = useCallback(() => {
+  const handleOpenSheet = useCallback(() => {
     setSheetMode('template_picker');
     setErrorText(null);
     setSheetVisible(true);
   }, []);
 
-  const handleNotifyEligible = useCallback(async () => {
-    const template = PRESET_TEMPLATES.find((t) => t.id === 'tpl_shift_available');
-    if (template === undefined) return;
-    const payload = buildBaseMessage('broadcast', template.body, template.id);
-    await dispatchMessage(payload);
-  }, [buildBaseMessage, dispatchMessage]);
+  const handleShiftOpen = useCallback(() => saveTemplate(templateById('tpl_shift_available')), [saveTemplate]);
 
-  const handleConfirmReplacement = useCallback(() => {
-    // Placeholder: hook into scheduling confirmation layer.
-    // For now we send a schedule-change notice as a broadcast.
-    const template = PRESET_TEMPLATES.find((t) => t.id === 'tpl_schedule_change');
-    if (template === undefined) return;
-    const payload = buildBaseMessage('broadcast', template.body, template.id);
-    void dispatchMessage(payload);
-  }, [buildBaseMessage, dispatchMessage]);
+  const handleReplacementFound = useCallback(() => saveTemplate(templateById('tpl_replacement_confirmed')), [saveTemplate]);
 
   // ── Sheet handlers ──
 
@@ -229,14 +238,6 @@ export default function ShiftMessageActions({
     setSheetMode('template_picker');
     setErrorText(null);
   }, [sending]);
-
-  const handleSelectTemplate = useCallback(
-    (template: MessageTemplate) => {
-      const payload = buildBaseMessage(template.type, template.body, template.id);
-      void dispatchMessage(payload);
-    },
-    [buildBaseMessage, dispatchMessage],
-  );
 
   const handleOpenFreeText = useCallback(() => {
     setSheetMode('free_text');
@@ -251,8 +252,7 @@ export default function ShiftMessageActions({
   const handleSendFreeText = useCallback(() => {
     const trimmed = freeText.trim();
     if (trimmed.length === 0) return;
-    const payload = buildBaseMessage('coverage_request', trimmed);
-    void dispatchMessage(payload);
+    void dispatchMessage(buildBaseMessage('coverage_request', trimmed));
   }, [freeText, buildBaseMessage, dispatchMessage]);
 
   // ─── Render ───────────────────────────────────────────────────────────────
@@ -262,54 +262,38 @@ export default function ShiftMessageActions({
 
       {/* ── Action Buttons ── */}
       <View style={styles.buttonRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.actionButton,
-            styles.actionButtonCoverage,
-            pressed && styles.actionButtonPressed,
-            sending && styles.actionButtonDisabled,
-          ]}
-          onPress={handleRequestCoverage}
+        <ActionButton
+          label={t('shiftMessages.actions.compose')}
+          hint={t('shiftMessages.actions.composeHint')}
+          onPress={handleOpenSheet}
           disabled={sending}
-          accessibilityRole="button"
-          accessibilityLabel="Request coverage"
-        >
-          <ThemedText style={styles.actionButtonText}>Request coverage</ThemedText>
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.actionButton,
-            styles.actionButtonBroadcast,
-            pressed && styles.actionButtonPressed,
-            sending && styles.actionButtonDisabled,
-          ]}
-          onPress={() => { void handleNotifyEligible(); }}
+          tone={styles.actionButtonCoverage}
+          testID="shift-message-compose"
+        />
+        <ActionButton
+          label={t('shiftMessages.actions.shiftOpen')}
+          hint={t('shiftMessages.actions.saveHint')}
+          onPress={handleShiftOpen}
           disabled={sending}
-          accessibilityRole="button"
-          accessibilityLabel="Notify eligible staff"
-        >
-          <ThemedText style={styles.actionButtonText}>Notify eligible staff</ThemedText>
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.actionButton,
-            styles.actionButtonConfirm,
-            pressed && styles.actionButtonPressed,
-            sending && styles.actionButtonDisabled,
-          ]}
-          onPress={handleConfirmReplacement}
+          tone={styles.actionButtonBroadcast}
+          testID="shift-message-shift-open"
+        />
+        <ActionButton
+          label={t('shiftMessages.actions.replacementFound')}
+          hint={t('shiftMessages.actions.saveHint')}
+          onPress={handleReplacementFound}
           disabled={sending}
-          accessibilityRole="button"
-          accessibilityLabel="Confirm replacement"
-        >
-          <ThemedText style={styles.actionButtonText}>Confirm replacement</ThemedText>
-        </Pressable>
+          tone={styles.actionButtonConfirm}
+          testID="shift-message-replacement-found"
+        />
       </View>
 
+      {errorText !== null && !sheetVisible ? (
+        <ThemedText style={styles.inlineError} accessibilityRole="alert">{errorText}</ThemedText>
+      ) : null}
+
       {/* ── Toast ── */}
-      <ConfirmationToast visible={toastVisible} />
+      <ConfirmationToast visible={toastVisible} text={t('shiftMessages.saved')} />
 
       {/* ── Bottom Sheet Modal ── */}
       <Modal
@@ -319,7 +303,13 @@ export default function ShiftMessageActions({
         onRequestClose={handleCloseSheet}
         statusBarTranslucent
       >
-        <Pressable style={styles.backdrop} onPress={handleCloseSheet} />
+        <Pressable
+          style={styles.backdrop}
+          onPress={handleCloseSheet}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.close')}
+          accessibilityHint={t('shiftMessages.sheet.closeHint')}
+        />
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -333,21 +323,23 @@ export default function ShiftMessageActions({
                 <Pressable
                   onPress={handleBackToTemplates}
                   accessibilityRole="button"
-                  accessibilityLabel="Back to templates"
+                  accessibilityLabel={t('shiftMessages.sheet.back')}
+                  accessibilityHint={t('shiftMessages.sheet.backHint')}
                 >
-                  <ThemedText style={styles.sheetBackText}>‹ Templates</ThemedText>
+                  <ThemedText style={styles.sheetBackText}>{`‹ ${t('shiftMessages.sheet.back')}`}</ThemedText>
                 </Pressable>
               ) : (
                 <View />
               )}
               <ThemedText style={styles.sheetTitle}>
-                {sheetMode === 'template_picker' ? 'Send message' : 'Custom message'}
+                {sheetMode === 'template_picker' ? t('shiftMessages.sheet.title') : t('shiftMessages.sheet.customTitle')}
               </ThemedText>
               <Pressable
                 onPress={handleCloseSheet}
                 disabled={sending}
                 accessibilityRole="button"
-                accessibilityLabel="Close"
+                accessibilityLabel={t('common.close')}
+                accessibilityHint={t('shiftMessages.sheet.closeHint')}
               >
                 <ThemedText style={styles.sheetCloseText}>✕</ThemedText>
               </Pressable>
@@ -358,12 +350,13 @@ export default function ShiftMessageActions({
               <ThemedText style={styles.contextText}>
                 {role} · {date} · {startTime}–{endTime}
               </ThemedText>
+              <ThemedText style={styles.contextText}>{t('shiftMessages.notDelivered')}</ThemedText>
             </View>
 
             {/* Error */}
             {errorText !== null && (
               <View style={styles.errorBanner}>
-                <ThemedText style={styles.errorText}>{errorText}</ThemedText>
+                <ThemedText style={styles.errorText} accessibilityRole="alert">{errorText}</ThemedText>
               </View>
             )}
 
@@ -378,8 +371,9 @@ export default function ShiftMessageActions({
                   <TemplateRow
                     key={template.id}
                     template={template}
-                    onSelect={handleSelectTemplate}
+                    onSelect={saveTemplate}
                     disabled={sending}
+                    t={t}
                   />
                 ))}
 
@@ -394,13 +388,12 @@ export default function ShiftMessageActions({
                   onPress={handleOpenFreeText}
                   disabled={sending}
                   accessibilityRole="button"
-                  accessibilityLabel="Write a custom message"
+                  accessibilityLabel={t('shiftMessages.sheet.custom')}
+                  accessibilityHint={t('shiftMessages.sheet.customHint')}
                 >
                   <View style={styles.templateRowInner}>
-                    <ThemedText style={styles.templateLabel}>Write custom message…</ThemedText>
-                    <ThemedText style={styles.templateBody}>
-                      Compose your own message for this shift.
-                    </ThemedText>
+                    <ThemedText style={styles.templateLabel}>{t('shiftMessages.sheet.custom')}</ThemedText>
+                    <ThemedText style={styles.templateBody}>{t('shiftMessages.sheet.customHint')}</ThemedText>
                   </View>
                   <ThemedText style={styles.templateChevron}>›</ThemedText>
                 </Pressable>
@@ -413,15 +406,15 @@ export default function ShiftMessageActions({
                 <TextInput
                   style={styles.freeTextInput}
                   multiline
-                  placeholder="Type your message…"
-                  placeholderTextColor="#9CA3AF"
+                  placeholder={t('shiftMessages.sheet.placeholder')}
+                  placeholderTextColor="#6B7280"
                   value={freeText}
                   onChangeText={setFreeText}
                   editable={!sending}
                   autoFocus
                   returnKeyType="default"
                   maxLength={500}
-                  accessibilityLabel="Custom message text"
+                  accessibilityLabel={t('shiftMessages.sheet.inputA11y')}
                 />
                 <ThemedText style={styles.charCount}>{freeText.length}/500</ThemedText>
 
@@ -434,22 +427,23 @@ export default function ShiftMessageActions({
                   onPress={handleSendFreeText}
                   disabled={sending || freeText.trim().length === 0}
                   accessibilityRole="button"
-                  accessibilityLabel="Send message"
+                  accessibilityLabel={t('shiftMessages.sheet.save')}
+                  accessibilityHint={t('shiftMessages.actions.saveHint')}
                 >
                   {sending ? (
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
-                    <ThemedText style={styles.sendButtonText}>Send message</ThemedText>
+                    <ThemedText style={styles.sendButtonText}>{t('shiftMessages.sheet.save')}</ThemedText>
                   )}
                 </Pressable>
               </View>
             )}
 
-            {/* Sending indicator (template flow) */}
+            {/* Saving indicator (template flow) */}
             {sending && sheetMode === 'template_picker' && (
               <View style={styles.sendingOverlay}>
                 <ActivityIndicator color="#0D9488" size="large" />
-                <ThemedText style={styles.sendingText}>Sending…</ThemedText>
+                <ThemedText style={styles.sendingText}>{t('shiftMessages.saving')}</ThemedText>
               </View>
             )}
           </View>
@@ -483,13 +477,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionButtonCoverage: {
-    backgroundColor: '#F59E0B', // amber — urgency
+    backgroundColor: '#B45309', // amber 700: white text passes 4.5:1
   },
   actionButtonBroadcast: {
-    backgroundColor: '#0D9488', // teal — standard action
+    backgroundColor: '#0F766E', // teal 700: white text passes 4.5:1
   },
   actionButtonConfirm: {
-    backgroundColor: '#0F766E', // teal dark — confirmation
+    backgroundColor: '#115E59', // teal 800
   },
   actionButtonPressed: {
     opacity: 0.78,
@@ -502,6 +496,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  inlineError: {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#B91C1C',
   },
 
   // Toast

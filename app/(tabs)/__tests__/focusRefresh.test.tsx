@@ -50,7 +50,7 @@ jest.mock('@/hooks/usePostingHabit', () => ({
 }));
 jest.mock('@/hooks/useHiddenCard', () => ({ useHiddenCard: () => ({ hidden: true, setHidden: jest.fn() }) }));
 jest.mock('@/hooks/useTeamInvite', () => ({
-  useTeamInvite: () => ({ inviteModalVisible: false, inviteMode: 'manager', openInviteAsManager: jest.fn(), closeInvite: jest.fn() }),
+  useTeamInvite: () => ({ inviteModalVisible: false, openInvite: jest.fn(), closeInvite: jest.fn() }),
 }));
 jest.mock('@/components/TeamInviteModal', () => ({ TeamInviteModal: () => null }));
 jest.mock('@/components/locations/LocationSetupCard', () => {
