@@ -299,6 +299,126 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     expect((await asA({ action: 'deleteWorker', id: worker.id })).status).toBe(200);
   });
 
+  // ── CHG-110: red-team review of the batch writes and availability ──
+
+  it("looks up a batch's slot ids in the caller's account only, and refuses overlapping slots in the database", async () => {
+    const worker = (await asA({ action: 'upsertWorker', worker: { id: randomUUID(), name: 'Iris', role: 'Barista' } })).body.worker as { id: string };
+    const workerB = (await asB({ action: 'upsertWorker', worker: { id: randomUUID(), name: 'Jon', role: 'Barista' } })).body.worker as { id: string };
+    const slotsOf = async () =>
+      ((await asA({ action: 'listWorkerAvailability' })).body.availabilities as { workerId: string; dayOfWeek: string; fromTime: string; toTime: string }[])
+        .filter((s) => s.workerId === worker.id)
+        .map((s) => `${s.dayOfWeek} ${s.fromTime}-${s.toTime}`)
+        .sort();
+
+    // B stores a slot; A sends a batch that reuses its id. A's pre-read does not see B's row,
+    // so the insert fails on the primary key: 409, nothing of A's batch is stored.
+    const bSlot = { id: randomUUID(), workerId: workerB.id, dayOfWeek: 'Fri', fromTime: '09:00', toTime: '17:00' };
+    expect((await asB({ action: 'addAvailabilitySlots', availability: [bSlot] })).status).toBe(200);
+    const reused = await asA({
+      action: 'addAvailabilitySlots',
+      availability: [{ ...bSlot, workerId: worker.id }, { id: randomUUID(), workerId: worker.id, dayOfWeek: 'Sat', fromTime: '09:00', toTime: '17:00' }],
+    });
+    expect(reused.status).toBe(409);
+    expect(reused.body.error).not.toBe('Conflicting record');
+    expect(await slotsOf()).toEqual([]);
+
+    // Overlap on one weekday is refused by the database, for the single and the batch write.
+    expect((await asA({ action: 'upsertAvailability', availability: { workerId: worker.id, dayOfWeek: 'Mon', fromTime: '08:00', toTime: '16:00' } })).status).toBe(200);
+    const single = await asA({ action: 'upsertAvailability', availability: { workerId: worker.id, dayOfWeek: 'Mon', fromTime: '12:00', toTime: '20:00' } });
+    expect(single).toEqual({ status: 409, body: { error: 'This person is already available on Mon from 08:00 to 16:00. Nothing was saved. Change the hours, or remove that slot first' } });
+    const batch = await asA({
+      action: 'addAvailabilitySlots',
+      availability: [
+        { id: randomUUID(), workerId: worker.id, dayOfWeek: 'Tue', fromTime: '09:00', toTime: '17:00' },
+        { id: randomUUID(), workerId: worker.id, dayOfWeek: 'Mon', fromTime: '15:00', toTime: '18:00' },
+      ],
+    });
+    expect(batch.status).toBe(409);
+    expect(batch.body.error).toMatch(/already available on Mon from 08:00 to 16:00\. Nothing was saved/);
+    // A night slot on Monday runs into Tuesday, not Monday morning (the form's rule): saved.
+    expect((await asA({ action: 'upsertAvailability', availability: { workerId: worker.id, dayOfWeek: 'Mon', fromTime: '21:00', toTime: '07:00' } })).status).toBe(200);
+    expect(await slotsOf()).toEqual(['Mon 08:00-16:00', 'Mon 21:00-07:00']);
+
+    expect((await asB({ action: 'deleteWorker', id: workerB.id })).status).toBe(200);
+    expect((await asA({ action: 'deleteWorker', id: worker.id })).status).toBe(200);
+  });
+
+  it('saves days off under the client id, so a retry is the same row, and several in one request, all or none', async () => {
+    const worker = (await asA({ action: 'upsertWorker', worker: { id: randomUUID(), name: 'Kai', role: 'Barista' } })).body.worker as { id: string };
+    const id = randomUUID();
+    const first = await asA({ action: 'upsertTimeOff', timeOff: { id, workerId: worker.id, date: '2027-01-04', reason: 'Exam' } });
+    expect(first.status).toBe(200);
+    expect((first.body.timeOff as { id: string }).id).toBe(id);
+    // The retry after a lost answer: same id, same row.
+    expect(((await asA({ action: 'upsertTimeOff', timeOff: { id, workerId: worker.id, date: '2027-01-04', reason: 'Exam' } })).body.timeOff as { id: string }).id).toBe(id);
+    // A second device with its own id for the same day: the stored row, reason replaced.
+    const other = await asA({ action: 'upsertTimeOff', timeOff: { id: randomUUID(), workerId: worker.id, date: '2027-01-04', reason: 'Exam day' } });
+    expect(other.body.timeOff).toMatchObject({ id, reason: 'Exam day' });
+
+    const batch = [
+      { id: randomUUID(), workerId: worker.id, date: '2027-01-05', reason: '' },
+      { id: randomUUID(), workerId: worker.id, date: '2027-01-06', reason: 'Trip' },
+    ];
+    expect((await asA({ action: 'importTimeOff', timeOff: batch })).status).toBe(200);
+    expect((await asA({ action: 'importTimeOff', timeOff: batch })).status).toBe(200);
+    const dates = async () =>
+      ((await asA({ action: 'listTimeOff' })).body.timeOff as { workerId: string; date: string }[])
+        .filter((t) => t.workerId === worker.id)
+        .map((t) => t.date)
+        .sort();
+    expect(await dates()).toEqual(['2027-01-04', '2027-01-05', '2027-01-06']);
+
+    // A batch that reuses another tenant's id saves nothing; one with another tenant's worker is 404.
+    const workerB = (await asB({ action: 'upsertWorker', worker: { id: randomUUID(), name: 'Lu', role: 'Barista' } })).body.worker as { id: string };
+    const bId = randomUUID();
+    expect((await asB({ action: 'upsertTimeOff', timeOff: { id: bId, workerId: workerB.id, date: '2027-01-07' } })).status).toBe(200);
+    const clash = await asA({
+      action: 'importTimeOff',
+      timeOff: [{ id: randomUUID(), workerId: worker.id, date: '2027-01-08' }, { id: bId, workerId: worker.id, date: '2027-01-09' }],
+    });
+    expect(clash.status).toBe(409);
+    expect((await asA({ action: 'importTimeOff', timeOff: [{ id: randomUUID(), workerId: workerB.id, date: '2027-01-08' }] })).status).toBe(404);
+    expect(await dates()).toEqual(['2027-01-04', '2027-01-05', '2027-01-06']);
+
+    expect((await asB({ action: 'deleteWorker', id: workerB.id })).status).toBe(200);
+    expect((await asA({ action: 'deleteWorker', id: worker.id })).status).toBe(200);
+  });
+
+  it('adds a playbook in one request: a double tap stores each template once, a retry is the same rows', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const playbook = () => [
+      { id: randomUUID(), name: `Prep ${tag}`, role: 'Kitchen', startTime: '06:00', endTime: '09:00', coverage: 2 },
+      { id: randomUUID(), name: `Open ${tag}`, role: 'Server', startTime: '09:00', endTime: '14:00', coverage: 3 },
+    ];
+    const mine = async () =>
+      ((await asA({ action: 'listShiftTemplates' })).body.templates as { name: string }[]).filter((t) => t.name.endsWith(tag)).map((t) => t.name).sort();
+
+    // Two taps at once, each with its own ids: the server's lock makes the second see the first.
+    const [a, b] = await Promise.all([asA({ action: 'addShiftTemplates', templates: playbook() }), asA({ action: 'addShiftTemplates', templates: playbook() })]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const outcomes = [a, b].flatMap((r) => (r.body.results as { outcome: string }[]).map((x) => x.outcome)).sort();
+    expect(outcomes).toEqual(['added', 'added', 'duplicate', 'duplicate']);
+    expect(await mine()).toEqual([`Open ${tag}`, `Prep ${tag}`]);
+
+    // The retry of a lost answer (same ids) is answered as already saved.
+    const sent = (a.body.results as { outcome: string }[])[0].outcome === 'added' ? a : b;
+    const sentIds = (sent.body.results as { id: string }[]).map((r) => r.id);
+    const retry = await asA({ action: 'addShiftTemplates', templates: playbook().map((t, i) => ({ ...t, id: sentIds[i] })) });
+    expect((retry.body.results as { outcome: string }[]).map((r) => r.outcome)).toEqual(['already_saved', 'already_saved']);
+
+    // An id another tenant stored fails the whole batch: nothing of it is saved.
+    const bTemplate = (await asB({ action: 'upsertShiftTemplate', template: { name: `B ${tag}`, role: 'Bar', startTime: '18:00', endTime: '23:00', coverage: 1 } })).body.template as { id: string };
+    const refused = await asA({
+      action: 'addShiftTemplates',
+      templates: [
+        { id: randomUUID(), name: `Close ${tag}`, role: 'Bar', startTime: '18:00', endTime: '23:00', coverage: 1 },
+        { id: bTemplate.id, name: `Late ${tag}`, role: 'Bar', startTime: '20:00', endTime: '23:00', coverage: 1 },
+      ],
+    });
+    expect(refused.status).toBe(409);
+    expect(await mine()).toEqual([`Open ${tag}`, `Prep ${tag}`]);
+  });
+
   // ── CHG-109 red team: a roster location is '' or one of the account's locations ──
 
   it("refuses a roster location that is not one of the account's, and keeps a stored one on edit", async () => {

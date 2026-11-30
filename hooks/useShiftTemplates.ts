@@ -3,15 +3,17 @@
  * optimistic and roll back, returning the server's error, when the proxy
  * refuses them (CHG-088).
  */
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 import { log } from '@/services/logger';
 import {
+  addShiftTemplates as addShiftTemplatesRequest,
   deleteShiftTemplate,
   fetchShiftTemplates,
   upsertShiftTemplate,
   type DbShiftTemplate,
   type MutationResult,
+  type TemplateBatchOutcome,
   type UpsertTemplateResult,
 } from '@/services/rosterService';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
@@ -95,6 +97,41 @@ export const useShiftTemplates = (accountId: string) => {
     [getItems, items, refresh, saveTemplate],
   );
 
+  /** Client ids of a batch not saved yet, by its content: sending the same set again reuses them. */
+  const batchIdsRef = useRef(new Map<string, string[]>());
+
+  /**
+   * Adds several templates (a playbook) in one request, all or none (CHG-110).
+   * The ids stay the same until the save succeeds, so a retry after a lost
+   * answer is the same rows; the server skips a template equal to a stored one.
+   * The list reloads afterwards either way: it shows what the server holds.
+   */
+  const addShiftTemplates = useCallback(
+    async (templates: ShiftTemplateChanges[]): Promise<{ success: true; results: TemplateBatchOutcome[] } | { success: false; error: string }> => {
+      const values: ShiftTemplateChanges[] = [];
+      for (const template of templates) {
+        const checked = validateShiftTemplateInput(template);
+        if (!checked.ok) return { success: false, error: checked.error };
+        const { name, role, startTime, endTime, coverage } = checked.value;
+        values.push({ name, role, startTime, endTime, coverage });
+      }
+      if (values.length === 0) return { success: false, error: 'Choose at least one template' };
+      const key = JSON.stringify(values);
+      const ids = batchIdsRef.current.get(key) ?? values.map(() => newUuid());
+      batchIdsRef.current.set(key, ids);
+      const result = await addShiftTemplatesRequest(values.map((v, i) => ({ ...v, id: ids[i] as string })));
+      if (result.success) {
+        batchIdsRef.current.delete(key);
+        log.info('TEMPLATE', 'Templates added', { added: result.results.filter((r) => r.outcome === 'added').length });
+      } else {
+        log.warn('TEMPLATE', 'Template batch refused', { reason: result.error });
+      }
+      await refresh();
+      return result.success ? result : { success: false, error: result.error };
+    },
+    [refresh],
+  );
+
   /** The proxy refuses (409) while roster shifts use the template. */
   const removeShiftTemplate = useCallback(
     async (id: string): Promise<MutationResult> => {
@@ -120,6 +157,7 @@ export const useShiftTemplates = (accountId: string) => {
     error: list.error,
     truncated: list.truncated,
     addShiftTemplate,
+    addShiftTemplates,
     updateShiftTemplate,
     removeShiftTemplate,
     refresh: list.refresh,

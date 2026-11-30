@@ -29,12 +29,15 @@ import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
 import { fetchDaysOffOn } from '@/hooks/useTimeOff';
 import { validateDisplayString } from '@/utils/sanitize';
-import type { AssignedShift, CoverageShortfall, LaborConstraints } from '@/services/shiftAssigner';
+import type { AssignedShift, CoverageShortfall } from '@/services/shiftAssigner';
+import type { LocationOverride } from '@/services/labor/overrides';
+import { locationWithOverrides } from '@/utils/businessLimits';
 import { resolveShiftLocation } from '@/utils/scheduleLocation';
 import { getBusinessTimeZone } from '@/utils/businessTimeZone';
 import { useLocations } from '@/hooks/useLocations';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { computeStaffingGaps } from '@/utils/staffingGaps';
+import { playbookBanner } from '@/utils/playbookBanner';
 import {
   findCoveringAvailability,
   localizeValidationErrors,
@@ -197,7 +200,7 @@ export function useSchedulerHandlers() {
   const { recordTourAction } = useWelcomeTour();
 
   // ── DB-backed data hooks ──────────────────────────────────────────────────
-  const { locations, loaded: locationsLoaded, refresh: refreshLocations } = useLocations(accountId);
+  const { locations, loaded: locationsLoaded, refresh: refreshLocations, save: saveLocation } = useLocations(accountId);
   // "Today" and the forecast horizon are business-local dates (the account's
   // only location's zone, else the device zone).
   const forecastTimeZone = useMemo(() => getBusinessTimeZone(resolveShiftLocation(locations)), [locations]);
@@ -234,6 +237,7 @@ export function useSchedulerHandlers() {
   const {
     shiftTemplates,
     addShiftTemplate,
+    addShiftTemplates,
     updateShiftTemplate,
     removeShiftTemplate,
     loading: templatesLoading,
@@ -496,19 +500,18 @@ export function useSchedulerHandlers() {
   }, [listsSettled, listsFailed]);
 
   /**
-   * Business limits from the advanced controls. They apply to auto-assign only
-   * after the manager changes one: the panel's defaults are not silent rules.
+   * Business limits from the advanced controls (CHG-110): saved as the picked
+   * location's stricter-only overrides, which every auto-assign run reads
+   * (autoAssignSettings), also after a reload. Before, they lived in memory only.
    */
-  const [businessConstraints, setBusinessConstraints] = useState<LaborConstraints | undefined>(undefined);
-  const constraintEmissionsRef = useRef(0);
-  const handleConstraintsChange = useCallback((c: { minRestHours: number; maxWeeklyHours: number }) => {
-    constraintEmissionsRef.current += 1;
-    if (constraintEmissionsRef.current === 1) return; // the panel reports its defaults on mount
-    setBusinessConstraints({
-      ...(c.minRestHours > 0 ? { minRestHoursBetweenShifts: c.minRestHours } : {}),
-      ...(c.maxWeeklyHours > 0 ? { maxWeeklyHours: c.maxWeeklyHours } : {}),
-    });
-  }, []);
+  const handleSaveBusinessLimits = useCallback(
+    async (overrides: LocationOverride[]): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (!autoAssignLocation) return { ok: false, error: t('advancedControls.limits.needsLocation') };
+      const result = await saveLocation(locationWithOverrides(autoAssignLocation, overrides));
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
+    },
+    [autoAssignLocation, saveLocation, t],
+  );
 
   const retrySync = useCallback(() => {
     void refreshWorkers();
@@ -960,26 +963,26 @@ export function useSchedulerHandlers() {
     }
   }, [addShiftTemplate, editingTemplate, recordTourAction, shiftTemplates.length, showActionBanner, t, templateForm, updateShiftTemplate]);
 
-  /** Saves one template from a playbook. A template already saved under that name, role and hours is skipped. */
-  const handleImportPlaybookTemplate = useCallback(
-    async (tpl: { name: string; role: string; start: string; end: string; coverage: number }) => {
-      const exists = shiftTemplates.some(
-        (existing) => existing.name === tpl.name && existing.role === tpl.role
-          && existing.start === tpl.start && existing.end === tpl.end,
+  /**
+   * Saves a playbook's templates (or one of them) in one request: all or none (CHG-110).
+   * The server skips a template already saved under that name, role and hours, in the
+   * same transaction, so a double tap cannot save the set twice. One banner says what happened.
+   */
+  const handleImportPlaybookTemplates = useCallback(
+    async (tpls: { name: string; role: string; start: string; end: string; coverage: number }[]): Promise<void> => {
+      const hadTemplates = shiftTemplates.length > 0;
+      const result = await addShiftTemplates(
+        tpls.map((tpl) => ({ name: tpl.name, role: tpl.role, startTime: tpl.start, endTime: tpl.end, coverage: tpl.coverage })),
       );
-      if (exists) {
-        showActionBanner(`"${tpl.name}" is already in your templates.`, 'info');
+      if (!result.success) {
+        showActionBanner(t('playbook.saveFailed', { error: result.error }), 'error');
         return;
       }
-      const result = await addShiftTemplate(tpl.name, tpl.role, tpl.start, tpl.end, tpl.coverage);
-      if (result.success) {
-        void trackEvent('template_added', { isFirst: shiftTemplates.length === 0 });
-        showActionBanner(`"${tpl.name}" template saved.`, 'success');
-      } else {
-        showActionBanner(t('scheduler.sync.saveFailed', { error: result.error ?? '' }), 'error');
-      }
+      const banner = playbookBanner(result.results, t);
+      if (banner.added > 0) void trackEvent('template_added', { isFirst: !hadTemplates });
+      showActionBanner(banner.text, banner.added > 0 ? 'success' : 'info');
     },
-    [addShiftTemplate, shiftTemplates, showActionBanner, t],
+    [addShiftTemplates, shiftTemplates.length, showActionBanner, t],
   );
 
   const handleAvailabilitySubmit = useCallback(async () => {
@@ -1467,7 +1470,7 @@ export function useSchedulerHandlers() {
     setAutoAssignRun(null);
     setAutoAssignShortfalls(null);
     // The law's limits, merged with the manager's own (advanced controls); stricter wins.
-    const settings = autoAssignSettings(date, autoAssignLocation, businessConstraints);
+    const settings = autoAssignSettings(date, autoAssignLocation);
     // One run fills the date's Monday-to-Sunday week, from today on (CHG-108).
     const week = autoAssignWeekDates(date, todayKey(settings.timeZone));
     // A newer run, Dismiss, a tenant or location change or unmount aborts this
@@ -1526,7 +1529,7 @@ export function useSchedulerHandlers() {
     });
     // `lead` says why the run happened (a refused Apply); it stays in front of the result.
     showActionBanner(`${lead}${autoAssignFoundBanner(result.assignments.length, result.unassigned, t)}`, 'info');
-  }, [accountId, autoAssignLocation, autoAssignLocationId, businessConstraints, getRoster, shiftTemplates, showActionBanner, t, workers]);
+  }, [accountId, autoAssignLocation, autoAssignLocationId, getRoster, shiftTemplates, showActionBanner, t, workers]);
 
   /** Runs auto-assign (ILP in a Web Worker on web, greedy on native) for the whole week
    *  (Monday to Sunday) that contains shiftForm.date, and stores suggestions. One run is one
@@ -1703,9 +1706,9 @@ export function useSchedulerHandlers() {
     syncStatus,
     retrySync,
     lastSyncedAt,
-    businessConstraints,
-    handleConstraintsChange,
-    handleImportPlaybookTemplate,
+    autoAssignLocation,
+    handleSaveBusinessLimits,
+    handleImportPlaybookTemplates,
     accountId,
     forecastError,
     forecastModels,

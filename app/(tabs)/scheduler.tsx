@@ -68,8 +68,9 @@ export default function SchedulerScreen() {
     syncStatus,
     retrySync,
     lastSyncedAt,
-    handleConstraintsChange,
-    handleImportPlaybookTemplate,
+    autoAssignLocation,
+    handleSaveBusinessLimits,
+    handleImportPlaybookTemplates,
     accountId,
     forecastError,
     forecastModels,
@@ -502,7 +503,7 @@ export default function SchedulerScreen() {
           />
           </TourStep>
           <ErrorBoundary>
-            <PlaybookLibrary onImportTemplate={(tpl) => { void handleImportPlaybookTemplate(tpl); }} />
+            <PlaybookLibrary onImportTemplates={handleImportPlaybookTemplates} />
           </ErrorBoundary>
         </View>
         ) : null}
@@ -513,7 +514,7 @@ export default function SchedulerScreen() {
             {roster.length > 0 ? <>{rosterPanel}{assignPanel}</> : <>{assignPanel}{rosterPanel}</>}
             {/* Business limits for auto-assign; the stricter of these and the law applies. */}
             <ErrorBoundary>
-              <AdvancedControls onConstraintsChange={handleConstraintsChange} />
+              <AdvancedControls location={autoAssignLocation} onSave={handleSaveBusinessLimits} />
             </ErrorBoundary>
           </>
         ) : null}
