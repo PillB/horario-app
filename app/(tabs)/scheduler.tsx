@@ -33,6 +33,8 @@ import { SyncStatusBar } from '@/components/SyncStatusBar';
 import { TeamTools } from '@/components/scheduler/TeamTools';
 import { LocationPicker } from '@/components/scheduler/LocationPicker';
 import { ShiftMessagesPanel } from '@/components/scheduler/ShiftMessagesPanel';
+import { AttendancePanel, ShiftClock } from '@/components/scheduler/AttendancePanel';
+import { useRosterAttendance } from '@/hooks/useAttendance';
 import { usePosData } from '@/hooks/usePosData';
 import { useProLocks } from '@/hooks/useProLocks';
 import { useActivationMilestone } from '@/hooks/useActivationMilestone';
@@ -265,6 +267,19 @@ export default function SchedulerScreen() {
     []
   );
 
+  // Attendance (CHG-111): one list shared by the shift rows and the panel.
+  const { attendance, timeZone: attendanceZone } = useRosterAttendance(accountId, locations);
+  const attendanceNames = React.useMemo(
+    () => new Map([...workers, ...formerWorkers].map((w) => [w.id, w.name] as const)),
+    [formerWorkers, workers],
+  );
+  const renderShiftClock = React.useCallback(
+    (shift: { id: string; workerId: string; date: string; worker?: { name: string } }) => (
+      <ShiftClock shift={shift} workerName={shift.worker?.name ?? shift.workerId} attendance={attendance} timeZone={attendanceZone} />
+    ),
+    [attendance, attendanceZone],
+  );
+
   const assignPanel = (
         <View>
           <LocationPicker locations={locations} selectedId={selectedLocationId} onSelect={selectLocation} />
@@ -312,7 +327,9 @@ export default function SchedulerScreen() {
           upcomingShifts={upcomingShifts}
           staffingGaps={staffingGaps}
           onSelectShiftForNotes={handleSelectShiftForNotes}
+          renderShiftExtra={renderShiftClock}
         />
+        <AttendancePanel attendance={attendance} workers={workers} names={attendanceNames} timeZone={attendanceZone} />
         </View>
         </TourStep>
   );

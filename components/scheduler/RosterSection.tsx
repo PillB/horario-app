@@ -49,6 +49,8 @@ type Props = {
   scheduleLocations?: { locations: BusinessLocation[]; loaded: boolean };
   /** Publishes or unpublishes shifts of one week in one request (CHG-110). */
   onSetWeekStatus?: (ids: string[], status: 'Draft' | 'Published', weekStart: string) => Promise<{ success: boolean; error?: string }>;
+  /** Extra controls under a listed shift's buttons (attendance clock, CHG-111). */
+  renderShiftExtra?: (shift: RosterShift) => React.ReactNode;
 };
 
 /** Shifts the list view shows before "Show all". */
@@ -111,6 +113,9 @@ const ShiftPublishQuestion = ({
     />
   );
 };
+
+/** What the screen puts under a listed shift's buttons (CHG-111); nothing without a renderer. */
+const ShiftExtra = ({ render, shift }: { render?: Props['renderShiftExtra']; shift: RosterShift }) => (render ? <>{render(shift)}</> : null);
 
 /** While the share text is open it is what Print prints, not the calendar (one print region at a time). */
 const calendarPrintId = (shareOpen: boolean): string | undefined => (shareOpen ? undefined : 'print-region');
@@ -387,6 +392,7 @@ export const RosterSection = ({
   staffingGaps,
   scheduleLocations = NO_LOCATIONS,
   onSetWeekStatus,
+  renderShiftExtra,
 }: Props) => {
   const { t } = useT();
   const colorScheme = useColorScheme();
@@ -652,6 +658,7 @@ export const RosterSection = ({
                   />
                 ) : null}
               </View>
+              <ShiftExtra render={renderShiftExtra} shift={shift} />
               <ShiftPublishQuestion pending={pendingPublish} shiftId={shift.id} onConfirm={confirmPublish} onCancel={() => setPendingPublish(null)} />
               <ShiftRowNoticeText notice={rowNotice} shiftId={shift.id} color={colors.error} />
             </View>

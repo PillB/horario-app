@@ -16,6 +16,7 @@
 import { getSessionToken } from '@/services/authToken';
 import { reportPlanRefusal } from '@/services/planSignal';
 import { proxyErrorText } from '@/services/serverErrorLocale';
+import type { AttendanceEntry } from '@/utils/attendanceValidation';
 
 const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
@@ -549,3 +550,44 @@ export const fetchShiftMessages = async (shiftId: string): Promise<ListResult<Db
     return { ok: false, error: messageOf(err, 'Unable to load messages') };
   }
 };
+
+// ─── Attendance (CHG-111) ─────────────────────────────────────────────────────
+
+export type { AttendanceEntry };
+
+export type AttendanceWriteResult =
+  | { success: true; entry: AttendanceEntry; error?: never }
+  | { success: false; entry?: never; error: string; status?: number };
+
+/**
+ * Entries clocked in on `fromDate`..`toDate` (with a day of margin each side for
+ * the business zone; the caller keeps its own local dates), plus every open entry.
+ */
+export const fetchAttendance = (range: { fromDate: string; toDate: string }): Promise<ListResult<AttendanceEntry>> =>
+  fetchAllPages<AttendanceEntry>('listAttendance', 'entries', range);
+
+const attendanceWrite = async (body: Record<string, unknown>, fallback: string): Promise<AttendanceWriteResult> => {
+  const result = await mutate<{ entry?: AttendanceEntry }>(body, fallback);
+  if (!result.success) return result;
+  return result.entry ? { success: true, entry: result.entry } : { success: false, error: fallback };
+};
+
+/**
+ * Clocks a person in now; the server's clock sets the time. `id` is the client's
+ * id, kept until the save succeeds, so a retry after a lost answer is the same entry.
+ */
+export const clockIn = (entry: { id: string; workerId: string; rosterId: string | null }): Promise<AttendanceWriteResult> =>
+  attendanceWrite({ action: 'clockIn', entry }, 'Unable to clock in');
+
+/** Clocks an open entry out now; an entry already closed answers as stored. */
+export const clockOut = (id: string): Promise<AttendanceWriteResult> => attendanceWrite({ action: 'clockOut', id }, 'Unable to clock out');
+
+/**
+ * A manager's correction, with a reason. `ifUpdatedAt` is the entry's `updatedAt`
+ * exactly as received: 409 when someone changed it since, 404 when there is none.
+ */
+export const correctAttendance = (
+  correction: { id: string; clockIn: string; clockOut: string | null; reason: string },
+  ifUpdatedAt: string,
+): Promise<AttendanceWriteResult> =>
+  attendanceWrite({ action: 'correctAttendance', correction, ifUpdatedAt }, 'Unable to save the correction');

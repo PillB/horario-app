@@ -115,8 +115,8 @@ export const FEATURE_GATES: Record<string, SubscriptionTier> = {
   'swaps.manage': 'esencial', // planned
   'open_shifts': 'esencial', // planned
   'time_off.manage': 'esencial', // not enforced: days off are open on every plan
-  'attendance.pin_clock': 'esencial', // planned
-  'export.hours': 'esencial', // planned
+  'attendance.pin_clock': 'esencial', // planned: staff clock in themselves (a manager records attendance on every plan, CHG-111)
+  'export.hours': 'esencial', // not enforced: the hours report and its CSV are open on every plan (CHG-111)
   'support.email': 'esencial', // planned: no support channel is promised in the app
 
   // Pro

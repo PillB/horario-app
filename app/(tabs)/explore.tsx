@@ -27,6 +27,7 @@ import { formatCurrency } from '@/utils/schedulerUtils';
 import { useT } from '@/contexts/LocaleContext';
 import { useIdentity } from '@/contexts/IdentityContext';
 import { InsightsPanel } from '@/components/analytics/InsightsPanel';
+import { HoursReport } from '@/components/analytics/HoursReport';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { PageTitle } from '@/components/PageTitle';
@@ -348,6 +349,9 @@ export default function AnalyticsScreen() {
             </ThemedView>
             <ErrorBoundary>
               <InsightsPanel key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} range={range} />
+            </ErrorBoundary>
+            <ErrorBoundary>
+              <HoursReport key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} />
             </ErrorBoundary>
           </>
         )}
