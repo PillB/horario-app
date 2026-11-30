@@ -13,9 +13,6 @@ import {
   computeWMA,
   applyForecastEnhancements,
   type PosSalesRow,
-  type SeasonalityIndex,
-  type TrendResult,
-  type DemandRecommendation,
 } from "../forecastEngine";
 
 // ---------------------------------------------------------------------------
@@ -398,9 +395,9 @@ describe("applyForecastEnhancements", () => {
     expect(result[0].baseRequired).toBe(baseSingle[0].required);
   });
 
-  it("sets confidence to 0 when sales array is empty", () => {
+  it("reports 0 sales days when sales array is empty", () => {
     const result = applyForecastEnhancements(baseSingle, [], {});
-    expect(result[0].confidence).toBe(0);
+    expect(result[0].salesDays).toBe(0);
   });
 
   it("preserves date and role from baseForecast items with no sales", () => {
@@ -419,21 +416,19 @@ describe("applyForecastEnhancements", () => {
     expect(result[0].reasons[0]).toContain("No historical sales data");
   });
 
-  it("sets confidence to 1.0 when 30+ sales rows are provided", () => {
-    const result = applyForecastEnhancements(baseSingle, sales30, {});
-    expect(result[0].confidence).toBe(1.0);
-  });
-
-  it("sets confidence to 0.5 when fewer than 7 sales rows are provided", () => {
+  // The old 0 / 0.5 / 0.75 / 1 "confidence" was only the row count bucketed (red team M9):
+  // the recommendation now carries the count of distinct sales dates instead.
+  it("reports the number of distinct sales dates, not a confidence score", () => {
     const fewSales = generateRows("2026-01-05", [100, 200, 300]);
     const result = applyForecastEnhancements(baseSingle, fewSales, {});
-    expect(result[0].confidence).toBe(0.5);
+    expect(result[0].salesDays).toBe(3);
+    expect(result[0]).not.toHaveProperty("confidence");
   });
 
-  it("sets confidence to 0.75 when between 7 and 29 sales rows (inclusive) are provided", () => {
-    const sales15 = generateRows("2026-01-05", Array(15).fill(500));
-    const result = applyForecastEnhancements(baseSingle, sales15, {});
-    expect(result[0].confidence).toBe(0.75);
+  it("counts a date once when two rows share it", () => {
+    const rows = [...generateRows("2026-01-05", [100, 200]), { date: "2026-01-05", revenue: 50, covers: null }];
+    const result = applyForecastEnhancements(baseSingle, rows, {});
+    expect(result[0].salesDays).toBe(2);
   });
 
   it("each output item always has reasons.length > 0", () => {

@@ -17,7 +17,7 @@
     "app/api/secure-proxy+api.ts": {
       "POST": 17,
       "adminGrantEntitlement": 20,
-      "dispatch": 48,
+      "dispatch": 32,
       "forecastHistory": 17,
       "listForecastSignals": 16,
       "updateOrInsert": 16,
@@ -27,7 +27,7 @@
       "SyncStatusBar": 31
     },
     "components/TeamInviteModal.tsx": {
-      "TeamInviteModal": 19
+      "TeamInviteModal": 18
     },
     "components/locations/LocationSetupCard.tsx": {
       "LocationSetupCard": 48
@@ -59,8 +59,8 @@
       "evaluateCompliance": 29
     },
     "hooks/useSchedulerHandlers.ts": {
-      "handleAddTemplate (useCallback)": 17,
-      "handleAddWorker (useCallback)": 17,
+      "handleAddTemplate (useCallback)": 16,
+      "handleAddWorker (useCallback)": 16,
       "handleFallbackSubmit (useCallback)": 17,
       "handleShiftSubmit (useCallback)": 35
     },
@@ -82,7 +82,7 @@
       "_flush": 24
     },
     "services/demandForecast.ts": {
-      "generateStatisticalForecast": 23
+      "generateStatisticalForecast": 19
     },
     "services/forecastEngine.ts": {
       "map callback": 31

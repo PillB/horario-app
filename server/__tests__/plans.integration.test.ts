@@ -121,6 +121,36 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     expect((await asOwner({ action: 'upsertWorker', worker: { id: workers[1].id, name: 'Renamed', role: 'Cook' } })).status).toBe(200);
   });
 
+  // CHG-110: a removed person who has worked is former staff: kept, not in the people limit.
+  it('leaves former staff out of the people limit, and refuses a restore over it (402)', async () => {
+    const team = (await asOwner({ action: 'listWorkers' })).body.workers as { id: string }[];
+    expect(team).toHaveLength(10);
+    const templates = (await asOwner({ action: 'listShiftTemplates' })).body.templates as { id: string }[];
+    const leaver = team[2].id;
+    const { error } = await db().from('roster').insert({ account_id: OWNER, date: '2020-01-06', worker_id: leaver, template_id: templates[0].id, status: 'Published' });
+    expect(error).toBeNull();
+
+    expect(await asOwner({ action: 'deleteWorker', id: leaver, withShifts: true })).toEqual({
+      status: 200,
+      body: { success: true, outcome: 'archived', removedShifts: 0, keptShifts: 1 },
+    });
+    expect(((await asOwner({ action: 'getSubscription' })).body.usage as { workers: number }).workers).toBe(9);
+    // 11 rows stored, 10 on the team: a 10th person fits on a 10-person plan.
+    expect((await addWorker(13)).status).toBe(200);
+    const full = await asOwner({ action: 'restoreWorker', id: leaver });
+    expect(full.status).toBe(402);
+    expect(String(full.body.error)).toMatch(/up to 10 people/);
+    const stored = await db().from('workers').select('archived_at').eq('id', leaver).single();
+    expect(stored.data?.archived_at).not.toBeNull();
+
+    // Room again: the restore works and the person is on the team.
+    const added = (await asOwner({ action: 'listWorkers' })).body.workers as { id: string; name: string }[];
+    expect((await asOwner({ action: 'deleteWorker', id: added.find((w) => w.name === 'Worker 13')?.id })).status).toBe(200);
+    const back = await asOwner({ action: 'restoreWorker', id: leaver });
+    expect(back.status).toBe(200);
+    expect(back.body.worker).toMatchObject({ id: leaver, archivedAt: null });
+  });
+
   it('keeps the forecast and the sales upload for Pro', async () => {
     for (const body of [
       { action: 'forecastHistory', from: '2026-01-01', to: '2026-02-01' },
@@ -150,18 +180,19 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
 
   it('counts 1 auto-filled week a month on Gratis, for the whole account (CHG-108)', async () => {
     expect((await asOwner({ action: 'getUsageLimit' })).body).toEqual({ count: 0, limit: 1, canAutoAssign: true });
-    const first = await asOwner({ action: 'incrementAutoAssign' });
-    expect(first.body).toMatchObject({ success: true, count: 1, canAutoAssign: false });
-    const second = await asOwner({ action: 'incrementAutoAssign' });
-    expect(second.status).toBe(402);
-    expect(String(second.body.error)).toMatch(/includes 1 auto-filled week a month, already used this month/);
+    // A run is counted only with its shifts (apply_auto_assign, next test); here the counter itself.
+    const consume = async () => (await db().rpc('consume_auto_assign', { p_user_id: OWNER, p_account_id: OWNER, p_limit: 1 })).data;
+    expect(await consume()).toBe(1);
+    expect(await consume()).toBe(-1);
     expect((await asOwner({ action: 'getUsageLimit' })).body).toEqual({ count: 1, limit: 1, canAutoAssign: false });
+    // The old count-only action is gone (CHG-110): counting without saving is not possible from the app.
+    expect((await asOwner({ action: 'incrementAutoAssign' })).status).toBe(400);
 
     // Last month's run does not count.
     const { error } = await db().from('usage_limits').update({ auto_assign_month: '2020-01' }).eq('account_id', OWNER);
     expect(error).toBeNull();
     expect((await asOwner({ action: 'getUsageLimit' })).body).toEqual({ count: 0, limit: 1, canAutoAssign: true });
-    expect((await asOwner({ action: 'incrementAutoAssign' })).body).toMatchObject({ count: 1 });
+    expect(await consume()).toBe(1);
   });
 
   it('counts an auto-schedule only when its shifts are saved, one week per run, nothing over the limit (CHG-101, CHG-108)', async () => {
@@ -269,9 +300,13 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     expect((await asLoc({ action: 'upsertRosterShift', shift: storedAtC })).status).toBe(200);
     await endTrial(LOC);
     const used = async () => ((await asLoc({ action: 'getUsageLimit' })).body as { count: number }).count;
+    const lockedIds = async () => ((await asLoc({ action: 'getSubscription' })).body.usage as { lockedLocationIds: string[] | null }).lockedLocationIds;
+    // The plan read names the same locations the gate refuses (CHG-110), so the app can say so first.
+    expect(await lockedIds()).toEqual([atB, atC]);
 
     // Shifts: the covered location and no location are writable, an extra location is not.
-    expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-02', atA) })).status).toBe(200);
+    const storedAtA = shift('2026-12-02', atA);
+    expect((await asLoc({ action: 'upsertRosterShift', shift: storedAtA })).status).toBe(200);
     expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-03', '') })).status).toBe(200);
     const atExtra = await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-04', atB) });
     expect({ status: atExtra.status, error: atExtra.body.error }).toEqual({
@@ -284,6 +319,13 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     expect(await used()).toBe(0);
     // A status change is judged by the stored shift's location.
     expect((await asLoc({ action: 'updateShiftStatus', id: storedAtC.id, status: 'Published' })).status).toBe(402);
+    // Publishing a week is judged by every listed shift's stored location (CHG-110): one at an
+    // extra location refuses the whole week, and the covered shift stays a draft.
+    const week = await asLoc({ action: 'setShiftsStatus', ids: [storedAtA.id, storedAtC.id], status: 'Published' });
+    expect({ status: week.status, error: week.body.error }).toEqual({ status: 402, error: expect.stringMatching(/^C is not covered/) });
+    const draftsAtA = (await asLoc({ action: 'listRoster', fromDate: '2026-12-02', toDate: '2026-12-02' })).body.shifts as { id: string; status: string }[];
+    expect(draftsAtA.filter((s) => s.id === storedAtA.id).map((s) => s.status)).toEqual(['Draft']);
+    expect((await asLoc({ action: 'setShiftsStatus', ids: [storedAtA.id], status: 'Published' })).status).toBe(200);
 
     // Locations: the covered one can be edited, an extra one cannot.
     expect((await asLoc({ action: 'upsertLocation', location: { ...place('A2'), id: atA } })).status).toBe(200);
@@ -298,6 +340,7 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
       action: 'adminGrantEntitlement', accountId: LOC, plan: 'esencial', source: 'comp', days: 30, reason: 'three branches', locationQuota: 3,
     });
     expect(granted.status).toBe(200);
+    expect(await lockedIds()).toEqual([]);
     expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-05', atB) })).status).toBe(200);
     expect((await asLoc({ action: 'upsertLocation', location: place('D') })).status).toBe(402);
     expect((await call(PLATFORM_ADMIN, { action: 'adminRevokeEntitlement', id: (granted.body.entitlement as { id: string }).id })).status).toBe(200);
@@ -305,6 +348,7 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
 
     // Removing an extra location is always allowed.
     expect((await asLoc({ action: 'deleteLocation', id: atC })).status).toBe(200);
+    expect(await lockedIds()).toEqual([atB]);
     expect((await asLoc({ action: 'upsertRosterShift', shift: shift('2026-12-07', atB) })).status).toBe(402);
     expect((await asLoc({ action: 'deleteLocation', id: atB })).status).toBe(200);
     expect((await asLoc({ action: 'upsertLocation', location: { ...place('A3'), id: atA } })).status).toBe(200);
@@ -349,6 +393,8 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     const people = await Promise.all([8, 9, 10, 11, 12, 13].map(add));
     expect(people.map((r) => r.status).sort()).toEqual([200, 200, 402, 402, 402, 402]);
     expect(String(people.find((r) => r.status === 402)?.body.error)).toMatch(/covers up to 10 people/);
+    // Through the route's PlanRefusal path: the code and params the app shows in Spanish (CHG-110).
+    expect(people.find((r) => r.status === 402)?.body).toMatchObject({ code: 'PLAN_PEOPLE_LIMIT', params: { plan: 'Gratis', max: '10' } });
     const { count } = await db().from('workers').select('id', { count: 'exact', head: true }).eq('account_id', RACER);
     expect(count).toBe(10);
     // At the limit, not over it: the schedule is still writable.

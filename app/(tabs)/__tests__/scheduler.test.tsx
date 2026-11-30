@@ -70,6 +70,7 @@ jest.mock('@/contexts/LocaleContext', () => {
 jest.mock('@/hooks/useWorkers', () => ({
   useWorkers: () => ({
     workers: [],
+    formerWorkers: [],
     loading: false,
     error: null,
     addAvailability: jest.fn().mockResolvedValue({ success: true, availability: {} }),

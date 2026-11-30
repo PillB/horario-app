@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 import { getSessionToken } from '@/services/authToken';
+import { proxyErrorText } from '@/services/serverErrorLocale';
 import type { PosSalesRow } from '@/services/forecastEngine';
 
 const SECURE_PROXY_URL =
   process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 type ProxyResponse = {
-  rows: Array<{ date: string; revenue: number; covers: number | null }>;
+  rows: { date: string; revenue: number; covers: number | null }[];
 };
 
 type UsePosDataResult = {
@@ -24,6 +26,12 @@ export const usePosData = (
   const [sales, setSales] = useState<PosSalesRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Read through a ref: a language change must not reload the sales (CHG-110).
+  const t = useOptionalT();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -45,11 +53,8 @@ export const usePosData = (
       });
 
       if (!response.ok) {
-        const payload = await response
-          .json()
-          .catch(() => ({ error: `Server error (${response.status})` }));
         const message =
-          (payload as { error?: string }).error ??
+          proxyErrorText(await response.json().catch(() => null)) ??
           `Proxy responded with ${response.status}`;
         setError(message);
         setSales([]);
@@ -68,7 +73,7 @@ export const usePosData = (
       const message =
         err instanceof Error ? err.message : 'Failed to load POS data';
       // Do not log the message itself — it may embed PII from response bodies
-      setError('Unable to load sales data. Please try again.');
+      setError(tRef.current('forecastMsg.posLoadFailed'));
       setSales([]);
       // Suppress — callers observe the error state
       void message;

@@ -112,6 +112,9 @@ test('SC-6 publishes the shift and marks the worker as told', async ({ page }) =
   await expect(publish).toBeVisible({ timeout: 60_000 });
   const published = proxyResponse(page, 'updateShiftStatus');
   await publish.click();
+  // This account has no location, so the labor rules cannot be checked: the app says so and asks first.
+  await expect(page.getByText(/could not be checked: they have no location with labor rules/)).toBeVisible();
+  await page.getByRole('button', { name: 'Publish anyway' }).click();
   expect((await published).status()).toBe(200);
   const told = proxyResponse(page, 'markShiftNotified');
   await page.getByRole('button', { name: `Mark this shift as told to the worker: ${ANA}, ${DATE}` }).click();

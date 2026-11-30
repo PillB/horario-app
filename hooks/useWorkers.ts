@@ -14,12 +14,14 @@ import {
   deleteWorker,
   fetchWorkerAvailability,
   fetchWorkers,
+  restoreWorker as restoreStoredWorker,
   upsertAvailability,
   upsertWorker,
   type DayOfWeek,
   type DbAvailability,
   type DbWorker,
   type MutationResult,
+  type RemoveWorkerResult,
   type UpsertAvailabilityResult,
   type UpsertWorkerResult,
 } from '@/services/rosterService';
@@ -51,6 +53,9 @@ export type WorkerWithAvailability = {
   updatedAt?: string;
 };
 
+/** A person removed after they had worked (CHG-110): kept so their past shifts keep a name. */
+export type FormerWorker = { id: string; name: string; role: string; archivedAt: string };
+
 export type WorkerChanges = { name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes>;
 
 /**
@@ -63,7 +68,7 @@ export type UpdateWorkerResult =
   | { success: true; alreadySaved?: boolean; error?: never }
   | { success: false; error: string; conflictUpdatedAt?: string };
 
-type StoredWorker = Omit<WorkerWithAvailability, 'displayId'>;
+type StoredWorker = Omit<WorkerWithAvailability, 'displayId'> & { archivedAt?: string | null };
 
 const toSlot = (av: DbAvailability): WorkerAvailabilitySlot => ({ id: av.id, day: av.dayOfWeek, from: av.fromTime, to: av.toTime });
 
@@ -78,10 +83,12 @@ const toStoredWorker = (db: DbWorker, availability: WorkerAvailabilitySlot[]): S
   noFixedHours: db.noFixedHours ?? false,
   availability,
   ...(db.updatedAt ? { updatedAt: db.updatedAt } : {}),
+  ...(db.archivedAt ? { archivedAt: db.archivedAt } : {}),
 });
 
 const loadWorkers = async (): Promise<LoadResult<StoredWorker>> => {
-  const [workers, availability] = await Promise.all([fetchWorkers(), fetchWorkerAvailability()]);
+  // Former staff too: their past shifts on the roster need a name (CHG-110).
+  const [workers, availability] = await Promise.all([fetchWorkers({ includeFormer: true }), fetchWorkerAvailability()]);
   if (!workers.ok) return workers;
   if (!availability.ok) return availability;
   const slots = new Map<string, WorkerAvailabilitySlot[]>();
@@ -102,8 +109,16 @@ export const useWorkers = (accountId: string) => {
   const list = usePersistedList<StoredWorker>(accountId, loadWorkers);
   const { items, write, refresh, getItems } = list;
 
+  // The team: the people who can be scheduled. Former staff are listed apart.
   const workers = useMemo<WorkerWithAvailability[]>(
-    () => items.map((w, i) => ({ ...w, displayId: `W-${i + 1}` })),
+    () => items.filter((w) => !w.archivedAt).map(({ archivedAt: _archived, ...w }, i) => ({ ...w, displayId: `W-${i + 1}` })),
+    [items],
+  );
+  const formerWorkers = useMemo<FormerWorker[]>(
+    () =>
+      items
+        .flatMap((w) => (w.archivedAt ? [{ id: w.id, name: w.name, role: w.role, archivedAt: w.archivedAt }] : []))
+        .sort((a, b) => a.name.localeCompare(b.name)),
     [items],
   );
 
@@ -160,10 +175,14 @@ export const useWorkers = (accountId: string) => {
     [accountId, getItems, items, refresh, write],
   );
 
-  /** Deleting a worker deletes their availability; the proxy refuses (409) while shifts reference them. */
+  /**
+   * Removes a person from the team. Without `withShifts` the proxy refuses
+   * (409) while shifts reference them. With it (the manager confirmed) their
+   * shifts from today on go and earlier ones stay; a person left with past
+   * shifts comes back as former staff, without availability (CHG-110).
+   */
   const removeWorker = useCallback(
-    /** `withShifts`: the manager confirmed that the worker's roster shifts go too (F-11). */
-    async (id: string, options: { withShifts?: boolean } = {}): Promise<MutationResult> => {
+    async (id: string, options: { withShifts?: boolean } = {}): Promise<RemoveWorkerResult> => {
       const index = items.findIndex((w) => w.id === id);
       if (index === -1) return { success: false, error: 'Worker not found' };
       const previous = items[index];
@@ -172,9 +191,31 @@ export const useWorkers = (accountId: string) => {
         apply: (prev) => removeById(prev, id),
         commit: () => deleteWorker(id, options),
         rollback: (prev) => restoreAt(prev, previous, index),
+        reconcile: (prev, r) =>
+          r.success && r.outcome === 'archived'
+            ? upsertById(prev, { ...previous, availability: [], archivedAt: new Date().toISOString() })
+            : prev,
       });
       if (!result.success) log.warn('WORKER', 'Worker delete rolled back', { workerId: id, reason: result.error });
       return result;
+    },
+    [items, write],
+  );
+
+  /** Brings a former person back to the team; refused (402) when the plan's people limit has no room. */
+  const restoreWorker = useCallback(
+    async (id: string): Promise<MutationResult> => {
+      const previous = items.find((w) => w.id === id);
+      if (!previous?.archivedAt) return { success: false, error: 'Worker not found' };
+      const result = await write({
+        id,
+        apply: (prev) => prev.map((w) => (w.id === id ? { ...w, archivedAt: null } : w)),
+        commit: () => restoreStoredWorker(id),
+        rollback: (prev) => prev.map((w) => (w.id === id ? previous : w)),
+        reconcile: (prev, r) => (r.success ? prev.map((w) => (w.id === id ? toStoredWorker(r.worker, w.availability) : w)) : prev),
+      });
+      if (!result.success) log.warn('WORKER', 'Worker restore rolled back', { workerId: id, reason: result.error });
+      return result.success ? { success: true } : { success: false, error: result.error, ...(result.status !== undefined ? { status: result.status } : {}) };
     },
     [items, write],
   );
@@ -263,6 +304,8 @@ export const useWorkers = (accountId: string) => {
 
   return {
     workers,
+    /** People removed after they had worked, by name (CHG-110). */
+    formerWorkers,
     loading: list.loading,
     /** True once a load has succeeded for this tenant. */
     loaded: list.loaded,
@@ -273,6 +316,7 @@ export const useWorkers = (accountId: string) => {
     addWorker,
     updateWorker,
     removeWorker,
+    restoreWorker,
     addAvailability,
     addAvailabilityDays,
     removeAvailability,

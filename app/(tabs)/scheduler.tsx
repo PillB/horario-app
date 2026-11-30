@@ -34,6 +34,7 @@ import { TeamTools } from '@/components/scheduler/TeamTools';
 import { LocationPicker } from '@/components/scheduler/LocationPicker';
 import { ShiftMessagesPanel } from '@/components/scheduler/ShiftMessagesPanel';
 import { usePosData } from '@/hooks/usePosData';
+import { useProLocks } from '@/hooks/useProLocks';
 import { useActivationMilestone } from '@/hooks/useActivationMilestone';
 import { useTimeToSchedule } from '@/hooks/useTimeToSchedule';
 import { useSchedulerHandlers } from '@/hooks/useSchedulerHandlers';
@@ -68,8 +69,9 @@ export default function SchedulerScreen() {
     syncStatus,
     retrySync,
     lastSyncedAt,
-    handleConstraintsChange,
-    handleImportPlaybookTemplate,
+    autoAssignLocation,
+    handleSaveBusinessLimits,
+    handleImportPlaybookTemplates,
     accountId,
     forecastError,
     forecastModels,
@@ -95,6 +97,8 @@ export default function SchedulerScreen() {
     workerRemoval,
     confirmWorkerRemoval,
     cancelWorkerRemoval,
+    formerWorkers,
+    handleRestoreWorker,
     publishCelebration,
     reduceMotionEnabled,
     availabilitySuccessPromptVisible,
@@ -151,6 +155,7 @@ export default function SchedulerScreen() {
     handleFallbackSubmit,
     handlePublishShift,
     handleUnpublishShift,
+    handleSetWeekStatus,
     handleNotifyShift,
     handleRemoveWorker,
     handleEditWorker,
@@ -218,6 +223,8 @@ export default function SchedulerScreen() {
 
   // Uploaded sales history, for the forecast adjustments card on the demand step.
   const { sales: posSales, refresh: refreshPosSales } = usePosData(accountId);
+  // Pro-only controls say so before the server refuses them (CHG-110); the plan is the server's.
+  const proLocks = useProLocks();
   useEffect(() => {
     if (!sampleDataOffered || !workersLoaded) return;
     if (!takeSampleDataOffer()) return;
@@ -297,6 +304,7 @@ export default function SchedulerScreen() {
           scheduleLocations={scheduleLocations}
           handlePublishShift={handlePublishShift}
           handleUnpublishShift={handleUnpublishShift}
+          onSetWeekStatus={handleSetWeekStatus}
           handleNotifyShift={handleNotifyShift}
           rowNotice={shiftRowNotice}
           onRemoveShift={handleRemoveShift}
@@ -401,6 +409,8 @@ export default function SchedulerScreen() {
             workerRemoval={workerRemoval}
             onConfirmRemoval={() => { void confirmWorkerRemoval(); }}
             onCancelRemoval={cancelWorkerRemoval}
+            formerWorkers={formerWorkers}
+            onRestoreWorker={(id) => { void handleRestoreWorker(id); }}
             onEditWorker={handleEditWorker}
             editingWorkerId={editingWorkerId}
             onCancelEdit={cancelWorkerEdit}
@@ -445,6 +455,7 @@ export default function SchedulerScreen() {
             forecastHelperText={forecastHelperText}
             forecastActionDisabled={forecastActionDisabled}
             runForecast={runForecast}
+            forecastLocked={proLocks.forecast}
             baselineTargetsRef={baselineTargetsRef}
             demandTargets={demandTargets}
             onRemoveOverride={handleRemoveOverride}
@@ -457,7 +468,10 @@ export default function SchedulerScreen() {
           />
           </TourStep>
           <ErrorBoundary>
-            <PosUploadSection accountId={accountId} onUploadComplete={() => { void refreshPosSales(); }} />
+            <PosUploadSection
+              onUploadComplete={() => { void refreshPosSales(); }}
+              locked={proLocks.pos}
+            />
           </ErrorBoundary>
           {posSales.length > 0 ? (
             <ErrorBoundary>
@@ -502,7 +516,7 @@ export default function SchedulerScreen() {
           />
           </TourStep>
           <ErrorBoundary>
-            <PlaybookLibrary onImportTemplate={(tpl) => { void handleImportPlaybookTemplate(tpl); }} />
+            <PlaybookLibrary onImportTemplates={handleImportPlaybookTemplates} />
           </ErrorBoundary>
         </View>
         ) : null}
@@ -513,7 +527,7 @@ export default function SchedulerScreen() {
             {roster.length > 0 ? <>{rosterPanel}{assignPanel}</> : <>{assignPanel}{rosterPanel}</>}
             {/* Business limits for auto-assign; the stricter of these and the law applies. */}
             <ErrorBoundary>
-              <AdvancedControls onConstraintsChange={handleConstraintsChange} />
+              <AdvancedControls location={autoAssignLocation} onSave={handleSaveBusinessLimits} />
             </ErrorBoundary>
           </>
         ) : null}

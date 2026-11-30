@@ -294,4 +294,69 @@ describe('useWorkers', () => {
     await flush();
     expect(hook.result.loaded).toBe(true);
   });
+
+  // ── CHG-110: former staff ──────────────────────────────────────────────────
+  describe('former staff', () => {
+    const W3 = '33333333-3333-4333-8333-333333333333';
+    const withFormer = (): ProxyReply => ({
+      body: { workers: [dbWorker(W1, 'Alice'), { ...dbWorker(W3, 'Zoe'), archivedAt: '2026-11-01T10:00:00.000Z' }, dbWorker(W2, 'Bruno')], hasMore: false },
+    });
+
+    it('asks for former staff and lists them apart from the team, which keeps its display ids', async () => {
+      const fetchMock = proxy({ listWorkers: withFormer });
+      const hook = await renderHook(useWorkers, 'acc-1');
+      expect(callsOf(fetchMock, 'listWorkers')[0]).toEqual({ action: 'listWorkers', includeFormer: true, page: 0 });
+      expect(hook.result.workers.map((w) => [w.displayId, w.name])).toEqual([['W-1', 'Alice'], ['W-2', 'Bruno']]);
+      expect(hook.result.formerWorkers).toEqual([{ id: W3, name: 'Zoe', role: 'Support', archivedAt: '2026-11-01T10:00:00.000Z' }]);
+    });
+
+    it('a person removed with past shifts moves to former staff, without availability', async () => {
+      proxy({ deleteWorker: { body: { success: true, outcome: 'archived', removedShifts: 1, keptShifts: 4 } } });
+      const hook = await renderHook(useWorkers, 'acc-1');
+      let result!: Awaited<ReturnType<typeof hook.result.removeWorker>>;
+      await act(async () => {
+        result = await hook.result.removeWorker(W1, { withShifts: true });
+      });
+      expect(result).toEqual({ success: true, outcome: 'archived', removedShifts: 1, keptShifts: 4 });
+      expect(hook.result.workers.map((w) => w.id)).toEqual([W2]);
+      expect(hook.result.formerWorkers.map((w) => w.name)).toEqual(['Alice']);
+    });
+
+    it('a person removed with no history is gone from both lists', async () => {
+      proxy({ deleteWorker: { body: { success: true, outcome: 'deleted', removedShifts: 2, keptShifts: 0 } } });
+      const hook = await renderHook(useWorkers, 'acc-1');
+      await act(async () => {
+        await hook.result.removeWorker(W1, { withShifts: true });
+      });
+      expect(hook.result.workers.map((w) => w.id)).toEqual([W2]);
+      expect(hook.result.formerWorkers).toEqual([]);
+    });
+
+    it('restores a former person to the team', async () => {
+      const fetchMock = proxy({ listWorkers: withFormer, restoreWorker: { body: { success: true, worker: { ...dbWorker(W3, 'Zoe'), archivedAt: null } } } });
+      const hook = await renderHook(useWorkers, 'acc-1');
+      let result!: Awaited<ReturnType<typeof hook.result.restoreWorker>>;
+      await act(async () => {
+        result = await hook.result.restoreWorker(W3);
+      });
+      expect(result).toEqual({ success: true });
+      expect(callsOf(fetchMock, 'restoreWorker')).toEqual([{ action: 'restoreWorker', id: W3 }]);
+      expect(hook.result.workers.map((w) => w.name)).toEqual(['Alice', 'Zoe', 'Bruno']);
+      expect(hook.result.formerWorkers).toEqual([]);
+    });
+
+    it('keeps a person in former staff and returns the 402 when the plan has no room', async () => {
+      const full = 'The Gratis plan covers up to 10 people. Upgrade to add more';
+      proxy({ listWorkers: withFormer, restoreWorker: { status: 402, body: { error: full } } });
+      const hook = await renderHook(useWorkers, 'acc-1');
+      let result!: Awaited<ReturnType<typeof hook.result.restoreWorker>>;
+      await act(async () => {
+        result = await hook.result.restoreWorker(W3);
+      });
+      await flush();
+      expect(result).toEqual({ success: false, error: full, status: 402 });
+      expect(hook.result.workers.map((w) => w.name)).toEqual(['Alice', 'Bruno']);
+      expect(hook.result.formerWorkers.map((w) => w.name)).toEqual(['Zoe']);
+    });
+  });
 });

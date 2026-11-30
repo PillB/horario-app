@@ -15,6 +15,7 @@
 
 import { getSessionToken } from '@/services/authToken';
 import { reportPlanRefusal } from '@/services/planSignal';
+import { proxyErrorText } from '@/services/serverErrorLocale';
 
 const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
@@ -36,6 +37,8 @@ export type DbWorker = {
   nightWorker?: boolean;
   weeklyLimitOptOut?: boolean;
   noFixedHours?: boolean;
+  /** Set: former staff since then (CHG-110), kept for their past shifts. Absent on rows from an older proxy. */
+  archivedAt?: string | null;
   createdAt?: string;
   /** As the server sent it; passed back unchanged as `ifUpdatedAt` by an edit. */
   updatedAt?: string;
@@ -136,8 +139,9 @@ const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
   if (!response.ok) {
     // The plan refused it (a trial that ended, a limit reached): the plan readers reload (F-3, F-10).
     if (response.status === 402) reportPlanRefusal();
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-    if (payload?.error) throw new ProxyError(payload.error, response.status);
+    // A coded refusal is shown in the user's language (CHG-110); else the server's own sentence.
+    const message = proxyErrorText(await response.json().catch(() => null));
+    if (message) throw new ProxyError(message, response.status);
     // No JSON body: the route itself is missing (not deployed, or no migrations).
     if (response.status === 404) {
       throw new ProxyError('Service unavailable. Please check your connection or run database migrations.', 404);
@@ -211,7 +215,12 @@ const orEmpty = <T>(result: ListResult<T>): T[] => (result.ok ? result.data : []
 
 // ─── Workers ─────────────────────────────────────────────────────────────────
 
-export const fetchWorkers = (): Promise<ListResult<DbWorker>> => fetchAllPages<DbWorker>('listWorkers', 'workers');
+/**
+ * The team. `includeFormer`: former staff too (CHG-110), with `archivedAt` set,
+ * for screens that name people in past shifts.
+ */
+export const fetchWorkers = (options: { includeFormer?: boolean } = {}): Promise<ListResult<DbWorker>> =>
+  fetchAllPages<DbWorker>('listWorkers', 'workers', options.includeFormer ? { includeFormer: true } : {});
 
 /** @deprecated returns [] on failure; use fetchWorkers. */
 export const listWorkers = async (_accountId?: string): Promise<DbWorker[]> => orEmpty(await fetchWorkers());
@@ -243,15 +252,37 @@ export const importWorkers = async (
 };
 
 /**
- * Removes a worker. A worker with roster shifts is refused (409) unless
- * `withShifts` is set: then their shifts are removed in the same transaction (F-11).
+ * What removing a person did (CHG-110): `archived` (former staff, their past
+ * shifts kept) or `deleted`, with the shifts removed (from today on) and kept.
  */
-export const deleteWorker = async (id: string, options: { withShifts?: boolean } = {}): Promise<MutationResult> => {
-  const result = await mutate(
+export type RemoveWorkerResult =
+  | { success: true; outcome: 'archived' | 'deleted'; removedShifts: number; keptShifts: number; error?: never }
+  | { success: false; error: string; status?: number };
+
+/**
+ * Removes a worker. A worker with roster shifts is refused (409) unless
+ * `withShifts` is set (the manager confirmed): then, in one transaction, their
+ * shifts from today on are removed and earlier ones kept; a person left with
+ * past shifts becomes former staff instead of being deleted (CHG-110).
+ */
+export const deleteWorker = async (id: string, options: { withShifts?: boolean } = {}): Promise<RemoveWorkerResult> => {
+  const result = await mutate<{ outcome?: string; removedShifts?: number; keptShifts?: number }>(
     { action: 'deleteWorker', id, ...(options.withShifts ? { withShifts: true } : {}) },
     'Unable to delete worker',
   );
-  return result.success ? { success: true } : result;
+  if (!result.success) return result;
+  return {
+    success: true,
+    outcome: result.outcome === 'archived' ? 'archived' : 'deleted',
+    removedShifts: result.removedShifts ?? 0,
+    keptShifts: result.keptShifts ?? 0,
+  };
+};
+
+/** Brings a former person back to the team; 402 when the plan's people limit has no room (CHG-110). */
+export const restoreWorker = async (id: string): Promise<UpsertWorkerResult> => {
+  const result = await mutate<{ worker: DbWorker }>({ action: 'restoreWorker', id }, 'Unable to restore this person');
+  return result.success ? { success: true, worker: result.worker } : result;
 };
 
 // ─── Worker Availability ──────────────────────────────────────────────────────
@@ -309,10 +340,23 @@ export type UpsertTimeOffResult =
 export const fetchTimeOff = (date?: string): Promise<ListResult<DbTimeOff>> =>
   fetchAllPages<DbTimeOff>('listTimeOff', 'timeOff', date ? { date } : {});
 
-export const upsertTimeOff = async (timeOff: { workerId: string; date: string; reason: string }): Promise<UpsertTimeOffResult> => {
+/**
+ * `id` is the client's id for a new day off, kept until the save succeeds: a retry
+ * after a lost answer is the same row. One day off per worker and date, so saving
+ * the same day again replaces its reason and answers with the stored id.
+ */
+export const upsertTimeOff = async (timeOff: { id: string; workerId: string; date: string; reason: string }): Promise<UpsertTimeOffResult> => {
   const result = await mutate<{ timeOff?: DbTimeOff }>({ action: 'upsertTimeOff', timeOff }, 'Unable to save the day off');
   if (!result.success) return result;
   return result.timeOff ? { success: true, timeOff: result.timeOff } : { success: false, error: 'Unable to save the day off' };
+};
+
+/** Several days off in one request: all of them or none (CHG-110). Each carries its client id. */
+export const importTimeOff = async (
+  timeOff: { id: string; workerId: string; date: string; reason: string }[],
+): Promise<{ success: true; timeOff: DbTimeOff[] } | { success: false; error: string }> => {
+  const result = await mutate<{ timeOff?: DbTimeOff[] }>({ action: 'importTimeOff', timeOff }, 'Unable to save the days off');
+  return result.success ? { success: true, timeOff: result.timeOff ?? [] } : result;
 };
 
 export const deleteTimeOff = async (id: string): Promise<MutationResult> => {
@@ -328,6 +372,33 @@ export const fetchShiftTemplates = (): Promise<ListResult<DbShiftTemplate>> =>
 /** @deprecated returns [] on failure; use fetchShiftTemplates. */
 export const listShiftTemplates = async (_accountId?: string): Promise<DbShiftTemplate[]> =>
   orEmpty(await fetchShiftTemplates());
+
+/** What the server did with one template of a batch (see addShiftTemplates). */
+export type TemplateBatchOutcome = {
+  id: string;
+  /** added: stored now; already_saved: this id was stored before (a retry); duplicate: an equal template exists, answered instead. */
+  outcome: 'added' | 'already_saved' | 'duplicate';
+  template: DbShiftTemplate;
+};
+
+/**
+ * Adds several templates (a playbook) in one request: all or none (CHG-110).
+ * Each carries its client id, kept by the caller until the save succeeds, so a
+ * retry after a lost answer is the same rows. The server skips a template equal
+ * to one already stored and answers with the stored one.
+ */
+export const addShiftTemplates = async (
+  templates: (Omit<DbShiftTemplate, 'accountId' | 'createdAt' | 'updatedAt'>)[],
+): Promise<{ success: true; results: TemplateBatchOutcome[] } | { success: false; error: string; status?: number }> => {
+  const result = await mutate<{ results?: TemplateBatchOutcome[] }>(
+    {
+      action: 'addShiftTemplates',
+      templates: templates.map(({ id, name, role, startTime, endTime, coverage }) => ({ id, name, role, startTime, endTime, coverage })),
+    },
+    'Unable to save the templates',
+  );
+  return result.success ? { success: true, results: result.results ?? [] } : result;
+};
 
 export const upsertShiftTemplate = async (
   template: Omit<DbShiftTemplate, 'accountId' | 'id'> & { id?: string; accountId?: string },
@@ -398,6 +469,19 @@ export const updateShiftStatus = async (id: string, status: 'Draft' | 'Published
   return result.success ? { success: true, shift: result.shift } : result;
 };
 
+/**
+ * Publishes or unpublishes several shifts in one request, all or none (CHG-110):
+ * one id that is no longer on the roster refuses the whole request (404) and
+ * nothing changes. Returns every listed shift as stored.
+ */
+export const setShiftsStatus = async (
+  ids: string[],
+  status: 'Draft' | 'Published',
+): Promise<{ success: true; shifts: DbRosterShift[] } | { success: false; error: string; status?: number }> => {
+  const result = await mutate<{ shifts?: DbRosterShift[] }>({ action: 'setShiftsStatus', ids, status }, 'Unable to update the shifts');
+  return result.success ? { success: true, shifts: result.shifts ?? [] } : result;
+};
+
 /** Refused (409) unless the shift is published. */
 export const markShiftNotified = async (id: string): Promise<ShiftUpdateResult> => {
   const result = await mutate<{ shift?: DbRosterShift }>({ action: 'markShiftNotified', id }, 'Unable to mark shift notified');
@@ -421,6 +505,30 @@ export type DbShiftMessage = {
   status: 'pending' | 'sent' | 'failed' | 'delivered';
   sentAt: string | null;
   createdAt: string;
+};
+
+// ─── Sales (POS) upload ───────────────────────────────────────────────────────
+
+export type PosSaleUploadRow = { date: string; revenue: number; covers: number | null; notes: string | null; source: 'upload' };
+
+export type UploadPosSalesResult = { success: true; inserted: number } | { success: false; error: string; status?: number };
+
+/**
+ * Saves sales rows through the secure proxy (`uploadPosSales`, Pro only, one
+ * upsert per request). Uses the shared proxy helper, so EXPO_PUBLIC_SECURE_PROXY_URL
+ * is respected and a refusal comes back as its message, not the raw JSON body (CHG-110).
+ */
+export const uploadPosSales = async (rows: PosSaleUploadRow[]): Promise<UploadPosSalesResult> => {
+  try {
+    const result = await proxyPost<{ inserted?: number }>({ action: 'uploadPosSales', rows });
+    return { success: true, inserted: typeof result.inserted === 'number' ? result.inserted : rows.length };
+  } catch (err) {
+    return {
+      success: false,
+      error: messageOf(err, 'Unable to upload the sales'),
+      ...(err instanceof ProxyError ? { status: err.status } : {}),
+    };
+  }
 };
 
 export type SaveShiftMessageResult = { success: true; message: DbShiftMessage } | { success: false; error: string };

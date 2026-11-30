@@ -197,6 +197,70 @@ describe('useRoster', () => {
     expect(hook.result.roster[0].notified).toBe(false);
   });
 
+  it('publishes several shifts in ONE request, optimistically, and keeps the stored rows (CHG-110)', async () => {
+    const save = deferred<ProxyReply>();
+    const fetchMock = proxy({ setShiftsStatus: () => save.promise });
+    const hook = await renderHook(useRosterProps, { accountId: 'acc-1' });
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.setShiftsStatus([S1, S2], 'Published');
+    });
+    await flush();
+    // Shown at once; S2 was already published and keeps "told".
+    expect(hook.result.roster.map((s) => [s.id, s.status, s.notified])).toEqual([
+      [S1, 'Published', false],
+      [S2, 'Published', true],
+    ]);
+    await act(async () => {
+      save.resolve({
+        body: {
+          success: true,
+          shifts: [dbShift(S1, { status: 'Published', publishedAt: '2026-11-01T10:00:00Z' }), dbShift(S2, { status: 'Published', notified: true, date: '2026-11-03' })],
+        },
+      });
+      await pending;
+    });
+    expect(callsOf(fetchMock, 'setShiftsStatus')).toEqual([{ action: 'setShiftsStatus', ids: [S1, S2], status: 'Published' }]);
+    expect(callsOf(fetchMock, 'updateShiftStatus')).toEqual([]);
+    expect(hook.result.roster.map((s) => s.status)).toEqual(['Published', 'Published']);
+  });
+
+  it('rolls every shift of a refused batch back and reloads (CHG-110)', async () => {
+    let lists = 0;
+    const fetchMock = proxy({
+      setShiftsStatus: { status: 404, body: { error: 'One of these shifts is no longer on the roster. Nothing was changed. Reload and try again' } },
+      // The reload after the refusal fails, so what shows is the rollback's work, not the reload's.
+      listRoster: () =>
+        (lists += 1) === 1
+          ? { body: { shifts: [dbShift(S1), dbShift(S2, { status: 'Published', notified: true, date: '2026-11-03' })], hasMore: false } }
+          : { status: 503, body: { error: 'Database is not configured' } },
+    });
+    const hook = await renderHook(useRosterProps, { accountId: 'acc-1' });
+    let result!: Awaited<ReturnType<Hook['setShiftsStatus']>>;
+    await act(async () => {
+      result = await hook.result.setShiftsStatus([S1, S2], 'Draft');
+    });
+    expect(result).toEqual({ success: false, error: 'One of these shifts is no longer on the roster. Nothing was changed. Reload and try again', status: 404 });
+    // S2 had been published and told: both come back exactly as they were.
+    expect(hook.result.roster.map((s) => [s.id, s.status, s.notified])).toEqual([
+      [S1, 'Draft', false],
+      [S2, 'Published', true],
+    ]);
+    expect(callsOf(fetchMock, 'listRoster')).toHaveLength(2);
+  });
+
+  it('sends only ids that are on the list, and nothing when none is (CHG-110)', async () => {
+    const fetchMock = proxy({ setShiftsStatus: { body: { success: true, shifts: [] } } });
+    const hook = await renderHook(useRosterProps, { accountId: 'acc-1' });
+    let none!: Awaited<ReturnType<Hook['setShiftsStatus']>>;
+    await act(async () => {
+      none = await hook.result.setShiftsStatus(['99999999-9999-4999-8999-999999999999'], 'Published');
+      await hook.result.setShiftsStatus([S1, '99999999-9999-4999-8999-999999999999'], 'Published');
+    });
+    expect(none).toEqual({ success: false, error: 'Shift not found' });
+    expect(callsOf(fetchMock, 'setShiftsStatus').map((c) => c.ids)).toEqual([[S1]]);
+  });
+
   it('marks a published shift notified', async () => {
     const fetchMock = proxy();
     const hook = await renderHook(useRosterProps, { accountId: 'acc-1' });

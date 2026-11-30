@@ -27,6 +27,7 @@ import {
   tierRank,
   type SubscriptionTier,
 } from '@/constants/pricing';
+import { codedError, type ServerErrorCode, type ServerErrorParams } from '@/utils/serverErrors';
 
 export type EntitlementSource = 'paddle' | 'comp' | 'tester' | 'trial';
 export const ENTITLEMENT_SOURCES: EntitlementSource[] = ['paddle', 'comp', 'tester', 'trial'];
@@ -235,38 +236,45 @@ export async function resolvePlan(
 /** Actions only Pro includes: the demand forecast and the sales feed behind it. */
 export const PRO_ACTIONS = new Set(['forecast', 'forecastHistory', 'listForecastSignals', 'uploadPosSales']);
 
-export type GateRefusal = { status: 402 | 500 | 503; error: string };
+/** `code` and `params` let the app say it in the user's language (CHG-110, utils/serverErrors.ts). */
+export type GateRefusal = { status: 402 | 500 | 503; error: string; code?: ServerErrorCode; params?: ServerErrorParams };
+
+const refusal = (status: 402 | 503, code: ServerErrorCode, params?: ServerErrorParams): GateRefusal => ({ status, ...codedError(code, params) });
 
 /** A gated action never runs on a plan nobody could read: fail closed (CHG-109). */
-export const PLAN_UNREADABLE: GateRefusal = { status: 503, error: 'Could not check your plan; try again' };
+export const PLAN_UNREADABLE: GateRefusal = refusal(503, 'PLAN_UNREADABLE');
+
+/** The limit lock (insert_within_limit) is not in the database: a deployment fault, never a reason to skip the limit. */
+export const LIMIT_LOCK_MISSING: GateRefusal = refusal(503, 'PLAN_LIMIT_UNREADABLE');
 
 const DB_FAILED: GateRefusal = { status: 500, error: 'Database request failed' };
 
 const label = (plan: SubscriptionTier) => TIER_META[plan].label;
 
-const workerLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal => ({
-  status: 402,
-  error: `The ${label(plan)} plan covers up to ${max} people. Upgrade to add more`,
-});
+const workerLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal =>
+  refusal(402, 'PLAN_PEOPLE_LIMIT', { plan: label(plan), max: String(max) });
 
-const locationLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal => ({
-  status: 402,
-  // Paid plans are per location: on Pro, or on Esencial with a quota, another location is one more on the subscription.
-  error: `Your ${label(plan)} plan covers ${max} location${max === 1 ? '' : 's'}. Add a location to your plan in Plans to open another`,
-});
+// Paid plans are per location: on Pro, or on Esencial with a quota, another location is one more on the subscription.
+const locationLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal =>
+  max === 1
+    ? refusal(402, 'PLAN_LOCATION_LIMIT_ONE', { plan: label(plan) })
+    : refusal(402, 'PLAN_LOCATION_LIMIT', { plan: label(plan), max: String(max) });
 
-const proOnlyRefusal = (plan: SubscriptionTier): GateRefusal => ({
-  status: 402,
-  error: `The demand forecast and sales upload are part of the Pro plan. You are on ${label(plan)}. Manual demand targets still work`,
-});
+const proOnlyRefusal = (plan: SubscriptionTier): GateRefusal => refusal(402, 'PLAN_PRO_ONLY', { plan: label(plan) });
 
-const uncoveredLocation = (name: string, plan: SubscriptionTier, max: number): GateRefusal => ({
-  status: 402,
-  error: `${name} is not covered by your ${label(plan)} plan, which covers ${max} location${max === 1 ? '' : 's'}. Shifts there are read-only until you add it to your plan or remove a location`,
-});
+const uncoveredLocation = (name: string, plan: SubscriptionTier, max: number): GateRefusal =>
+  max === 1
+    ? refusal(402, 'PLAN_LOCATION_LOCKED_ONE', { name, plan: label(plan) })
+    : refusal(402, 'PLAN_LOCATION_LOCKED', { name, plan: label(plan), max: String(max) });
 
 async function countRows(client: SupabaseClient, table: string, accountId: string): Promise<number | null> {
   const { count, error } = await client.from(table).select('id', { count: 'exact', head: true }).eq('account_id', accountId);
+  return error || typeof count !== 'number' ? null : count;
+}
+
+/** The people on the team: former staff (archived_at set, CHG-110) are not in the people limit. */
+async function countTeam(client: SupabaseClient, accountId: string): Promise<number | null> {
+  const { count, error } = await client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', accountId).is('archived_at', null);
   return error || typeof count !== 'number' ? null : count;
 }
 
@@ -300,8 +308,36 @@ async function extraLocations(client: SupabaseClient, accountId: string, max: nu
   return { count, extras: (data ?? []) as LocationRef[] };
 }
 
+/**
+ * The ids of the locations beyond the plan, by the same rule as the gate (the oldest `max` by
+ * created_at, then id, are covered), so the client can say so before a write is refused
+ * (getSubscription, CHG-110). [] with no limit or no extras; null when the database cannot be read.
+ */
+export async function lockedLocationIds(client: SupabaseClient, accountId: string, max: number | null): Promise<string[] | null> {
+  if (max === null) return [];
+  const stored = await extraLocations(client, accountId, max);
+  return stored === null ? null : stored.extras.map((location) => location.id);
+}
+
 /** Roster writes, which belong to one location each: refused at a location beyond the plan. */
-const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'markShiftNotified']);
+const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'setShiftsStatus', 'markShiftNotified']);
+
+/** Ids per read of stored locations: keeps each request's URL short (a uuid is 36 characters). */
+const STORED_LOCATIONS_CHUNK = 150;
+
+/**
+ * The stored locations of the caller's roster rows `ids` (a week published at once, CHG-110),
+ * read in chunks; ids of no row of the account add nothing (the write refuses them). Null on a
+ * database error.
+ */
+async function storedShiftLocations(client: SupabaseClient, accountId: string, ids: unknown): Promise<string[] | null> {
+  const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id !== '') : [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < wanted.length; i += STORED_LOCATIONS_CHUNK) chunks.push(wanted.slice(i, i + STORED_LOCATIONS_CHUNK));
+  const reads = await Promise.all(chunks.map((chunk) => client.from('roster').select('location').eq('account_id', accountId).in('id', chunk)));
+  if (reads.some((r) => r.error)) return null;
+  return reads.flatMap((r) => ((r.data ?? []) as unknown[]).map(locationOf));
+}
 
 const idOf = (value: unknown): string | null => {
   const id = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value;
@@ -328,6 +364,7 @@ async function storedShiftLocation(client: SupabaseClient, accountId: string, id
  */
 async function rosterWriteLocations(client: SupabaseClient, accountId: string, payload: Record<string, unknown>): Promise<string[] | null> {
   if (payload.action === 'addRosterShifts') return Array.isArray(payload.shifts) ? payload.shifts.map(locationOf) : [];
+  if (payload.action === 'setShiftsStatus') return storedShiftLocations(client, accountId, payload.ids);
   const shift = payload.action === 'upsertRosterShift' ? payload.shift : undefined;
   const stored = await storedShiftLocation(client, accountId, idOf(shift ?? payload.id));
   if (stored === null) return null;
@@ -371,13 +408,10 @@ async function locationRefusal(args: GateArgs): Promise<GateRefusal | null> {
 async function workerRefusal({ client, accountId, payload, plan, limits }: GateArgs): Promise<GateRefusal | null> {
   const max = limits.maxWorkers;
   if (max === null) return null;
-  const count = await countRows(client, 'workers', accountId);
+  const count = await countTeam(client, accountId);
   if (count === null) return DB_FAILED;
   if (count > max) {
-    return {
-      status: 402,
-      error: `Your team has ${count} people and the ${label(plan)} plan covers ${max}. The schedule is read-only until you upgrade or remove people`,
-    };
+    return refusal(402, 'PLAN_TEAM_OVER', { count: String(count), plan: label(plan), max: String(max) });
   }
   if (payload.action === 'upsertWorker' && count >= max && (await isNewRow(client, 'workers', accountId, payload.worker))) {
     return workerLimitRefusal(plan, max);
@@ -510,9 +544,9 @@ type InsertAnswer = { data: unknown; error: { message?: string; code?: string } 
  * the second of two simultaneous requests counts the first one's row and is
  * refused with PlanRefusal.
  *
- * Returns null when there is nothing to enforce (a plan without this limit, a
- * client that is not gated, or a database without the function yet); the
- * caller then inserts directly. A plan that cannot be read refuses with 503.
+ * Returns null when there is nothing to enforce (a plan without this limit, or
+ * a client that is not gated); the caller then inserts directly. A plan that
+ * cannot be read, or a database without the function, refuses with 503.
  */
 export async function insertWithinLimit(
   client: SupabaseClient,
@@ -536,10 +570,14 @@ export async function insertWithinLimit(
     p_rows: rows,
   });
   if (error) {
-    // PGRST202 / 42883: the function is not there yet (migration pending).
+    // PGRST202 / 42883: the function is not there (migration 20261111000101 not applied).
+    // Every migration is required, so this is a broken deployment: refuse rather than
+    // insert without the lock, which would let two simultaneous adds pass the limit (CHG-110).
     if (error.code === 'PGRST202' || error.code === '42883') {
-      console.error('[plans] insert_within_limit is missing; apply migration 20261111000101. Inserting without the lock.');
-      return null;
+      console.error(
+        `[plans] insert_within_limit is missing (${error.code}); apply migration 20261111000101. Refused the ${table} insert for account ${accountId} with 503 instead of inserting without the limit lock.`,
+      );
+      throw new PlanRefusal(LIMIT_LOCK_MISSING);
     }
     return { data: null, error };
   }
@@ -549,4 +587,24 @@ export async function insertWithinLimit(
   }
   const stored = answer?.rows ?? [];
   return { data: Array.isArray(rows) ? stored : (stored[0] ?? null), error: null };
+}
+
+/**
+ * Brings a former person back to the team (CHG-110) when the plan has room.
+ * restore_worker counts the team and un-archives in one transaction, behind
+ * the lock insert_within_limit takes for people, so a restore and an add at
+ * the same moment cannot both take the last place. No room: PlanRefusal (402).
+ * A plan that cannot be read refuses with 503; a client that is not gated (no
+ * plan read) restores without a limit, as insertWithinLimit inserts.
+ */
+export async function restoreWithinLimit(client: SupabaseClient, accountId: string, workerId: string): Promise<InsertAnswer> {
+  const readPlan = planReaders.get(client);
+  const resolved = readPlan ? await readPlan() : null;
+  if (resolved && !resolved.ok) throw new PlanRefusal(PLAN_UNREADABLE);
+  const max = resolved?.ok ? resolved.plan.limits.maxWorkers : null;
+  const { data, error } = await client.rpc('restore_worker', { p_account_id: accountId, p_worker_id: workerId, p_limit: max });
+  if (error) return { data: null, error };
+  const answer = data as { worker?: unknown; limited?: boolean } | null;
+  if (answer?.limited && resolved?.ok && max !== null) throw new PlanRefusal(workerLimitRefusal(resolved.plan.plan, max));
+  return { data: answer?.worker ?? null, error: null };
 }

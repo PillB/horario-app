@@ -18,6 +18,7 @@ import { SectionCard } from './SectionCard';
 import { InputField } from './InputField';
 import { LostRevenueSummary } from './LostRevenueSummary';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
+import { ProOnlyNotice } from '@/components/ProOnlyNotice';
 import { schedulerStyles as styles } from '@/styles/scheduler.styles';
 import { useT } from '@/contexts/LocaleContext';
 import { type TFunction } from '@/hooks/useLocale';
@@ -71,6 +72,11 @@ type Props = {
   forecastHelperText: string;
   forecastActionDisabled: boolean;
   runForecast: () => void;
+  /**
+   * The plan, as the server computed it, leaves out the forecast (Pro only):
+   * the button is disabled and a notice says why (CHG-110). Undefined = not known.
+   */
+  forecastLocked?: { planLabel: string } | null;
 
   baselineTargetsRef: React.RefObject<DemandForecast[] | null>;
   demandTargets: DemandForecast[];
@@ -280,6 +286,45 @@ const getSourceLabel = (source: string | undefined, t: TFunction): string => {
   return map[source ?? 'model'] ?? t('scheduler.demand.sourceLabelModel');
 };
 
+type ForecastRunButtonProps = {
+  label: string;
+  helperText: string;
+  disabled: boolean;
+  locked: { planLabel: string } | null;
+  onRun: () => void;
+  local: ReturnType<typeof makeLocalStyles>;
+};
+
+/** "Run forecast", disabled with the reason when the plan leaves the forecast out (Pro only). */
+export const ForecastRunButton = ({ label, helperText, disabled, locked, onRun, local }: ForecastRunButtonProps) => {
+  const { t } = useT();
+  const off = disabled || locked !== null;
+  return (
+    <>
+      {locked ? (
+        <ProOnlyNotice text={t('scheduler.demand.forecastProOnly', { plan: locked.planLabel })} testID="forecast-pro-only" />
+      ) : null}
+      <View style={styles.inlineActions}>
+        {/* [4][7] disabled state: accessibilityState + semantic disabled prop + AA-safe disabledButton */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={locked ? t('scheduler.demand.forecastProOnlyHint') : t('scheduler.demand.runForecastHint')}
+          accessibilityState={{ disabled: off }}
+          aria-disabled={off}
+          disabled={off}
+          onPress={() => { if (!off) onRun(); }}
+          style={[local.secondaryButton, styles.actionButton, off && local.disabledButton]}
+          testID="run-forecast"
+        >
+          <ThemedText style={local.secondaryButtonText}>{label}</ThemedText>
+        </Pressable>
+        <ThemedText style={[styles.mutedText, styles.helperText]}>{helperText}</ThemedText>
+      </View>
+    </>
+  );
+};
+
 export const DemandSection = ({
   fallbackMode,
   setFallbackMode,
@@ -296,6 +341,7 @@ export const DemandSection = ({
   forecastHelperText,
   forecastActionDisabled,
   runForecast,
+  forecastLocked,
   baselineTargetsRef,
   demandTargets,
   onRemoveOverride,
@@ -368,12 +414,12 @@ export const DemandSection = ({
   const parsePosPreview = useCallback((text: string): { rows: { date: string; revenue: number; covers: number | null; notes: string | null }[]; errors: string[] } => {
     const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const lines = rawLines.filter(l => l.trim() !== '');
-    if (lines.length < 2) return { rows: [], errors: ['CSV must have a header row and at least one data row.'] };
+    if (lines.length < 2) return { rows: [], errors: [t('csvErrors.needsHeader')] };
     const headerCells = splitCsvLine(lines[0]).map(h => h.trim().toLowerCase());
     const dateIdx = headerCells.indexOf('date');
     const revenueIdx = headerCells.indexOf('revenue');
-    if (dateIdx === -1) return { rows: [], errors: ['Missing required column: "date"'] };
-    if (revenueIdx === -1) return { rows: [], errors: ['Missing required column: "revenue"'] };
+    if (dateIdx === -1) return { rows: [], errors: [t('csvErrors.missingColumn', { column: 'date' })] };
+    if (revenueIdx === -1) return { rows: [], errors: [t('csvErrors.missingColumn', { column: 'revenue' })] };
     const coversIdx = headerCells.indexOf('covers');
     const notesIdx = headerCells.indexOf('notes');
     const dataLines = lines.slice(1);
@@ -383,15 +429,15 @@ export const DemandSection = ({
       const cells = splitCsvLine(dataLines[i]);
       // Real calendar days only: 2026-02-31 is rejected, not rolled over (CHG-089).
       const normDate = normaliseDateInput((cells[dateIdx] ?? '').trim());
-      if (!normDate) { errors.push(`Row ${i + 1}: invalid date`); continue; }
+      if (!normDate) { errors.push(t('csvErrors.invalidDate', { row: String(i + 1) })); continue; }
       const revenue = parseRevenueFn((cells[revenueIdx] ?? '').trim());
-      if (revenue === null || revenue < 0) { errors.push(`Row ${i + 1}: invalid revenue`); continue; }
+      if (revenue === null || revenue < 0) { errors.push(t('csvErrors.invalidRevenue', { row: String(i + 1) })); continue; }
       const covers = coversIdx !== -1 ? (parseInt((cells[coversIdx] ?? '').trim(), 10) || null) : null;
       const notes = notesIdx !== -1 ? ((cells[notesIdx] ?? '').trim() || null) : null;
       rows.push({ date: normDate, revenue, covers, notes });
     }
     return { rows, errors };
-  }, [splitCsvLine, parseRevenueFn]);
+  }, [splitCsvLine, parseRevenueFn, t]);
 
   const handlePosPreview = useCallback(() => {
     const { rows, errors } = parsePosPreview(pasteText);
@@ -997,23 +1043,14 @@ export const DemandSection = ({
         <ThemedText style={local.errorText}>{targetError}</ThemedText>
       ) : null}
 
-      <View style={styles.inlineActions}>
-        {/* [4][7] disabled state: accessibilityState + semantic disabled prop + AA-safe disabledButton */}
-        <Pressable
-          accessibilityLabel={forecastButtonLabel}
-          accessibilityState={{ disabled: forecastActionDisabled }}
-          disabled={forecastActionDisabled}
-          onPress={() => { if (!forecastActionDisabled) runForecast(); }}
-          style={[
-            local.secondaryButton,
-            styles.actionButton,
-            forecastActionDisabled && local.disabledButton,
-          ]}
-        >
-          <ThemedText style={local.secondaryButtonText}>{forecastButtonLabel}</ThemedText>
-        </Pressable>
-        <ThemedText style={[styles.mutedText, styles.helperText]}>{forecastHelperText}</ThemedText>
-      </View>
+      <ForecastRunButton
+        label={forecastButtonLabel}
+        helperText={forecastHelperText}
+        disabled={forecastActionDisabled}
+        locked={forecastLocked ?? null}
+        onRun={runForecast}
+        local={local}
+      />
 
       {forecastModels.length ? (
         <View style={local.modelSummary}>

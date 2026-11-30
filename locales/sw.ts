@@ -172,12 +172,6 @@ export const sw = {
       scheduled: 'Zamu zilizopangwa',
       gaps: 'Majukumu ya kujaza',
     },
-    invite: {
-      title: 'Jenga timu yako',
-      desc: 'Ongeza wafanyakazi ili uweze kutumia ugawaji wa kiotomatiki na ufuatiliaji wa mahudhurio. Kila mfanyakazi anayeongezwa humaanisha pengo chache zaidi kwenye ratiba.',
-      cta: 'Alika mwanachama wa timu →',
-      ctaA11y: 'Alika mwanachama wa timu kwenye orodha yako',
-    },
         personalizedActions: {
       title: 'Vitendo vilivyobinafsishwa',
     },
@@ -360,7 +354,6 @@ export const sw = {
       confidence: 'Uhakika wa {pct}%',
       source: 'Chanzo: {src}',
       requiredLabel: '{n} inahitajika',
-      tooltip: '📈 Malengo ya mahitaji yanaambia ratiba unahitaji wafanyakazi wangapi kwa jukumu kwa kila siku. Anza na "Usanidi wa haraka" kupanda wiki moja ya mahitaji ya msingi, kisha endesha utabiri kupata malengo yanayoendeshwa na AI kulingana na zamu za kihistoria na ishara za nje.',
       forecastRunning: 'Inafanya kazi…',
       forecastWaiting: 'Inasubiri mabadiliko…',
       forecastNeedInput: 'Weka tarehe na jukumu ili kutabiri',
@@ -370,7 +363,6 @@ export const sw = {
       forecastHelperPending: 'Inasubiri uingizaji wa data kukamilika kabla ya kutabiri…',
       forecastHelperRunning: 'Inafanya utabiri...',
       forecastHelperReady: 'Iko tayari kufanya utabiri kwa kutumia ishara za leo.',
-      sourceLabelModel: 'Utabiri wa AI',
       sourceLabelOverride: 'Uingizaji wa mikono',
       sourceLabelPos: 'Uagizaji wa POS',
       sourceLabelFallback: 'Usanidi wa haraka',
@@ -494,7 +486,6 @@ export const sw = {
   analytics: {
     title: 'Uchambuzi',
     subtitle: 'Utendaji wa ratiba kwa mtazamo mmoja.',
-    tooltip: '📊 Vipimo vya ratiba vya wakati halisi. Kiwango cha ufunikaji kinaonyesha kiasi cha mahitaji unayokidhi. Mapato hatarini yanakadiri gharama ya nafasi zisizofunikwa. Masaa ya wafanyakazi yanafuatilia usawa katika timu yako. Angalia kichupo hiki baada ya kuchapisha zamu.',
     coverageLabel: 'Ufunikaji',
     coverageSub: 'ya mahitaji yamefunikwa',
     draftsPending: 'Rasimu zinazosubiri',
@@ -558,7 +549,6 @@ export const sw = {
       hasAccount: 'Je, tayari una akaunti?',
       signInLink: 'Ingia',
       signInLinkA11y: 'Ingia',
-      trustText: 'Hakuna kadi · Ukiacha kulipa, data yako inabaki na unahamia mpango wa bure',
       verify: {
         title: 'Angalia barua pepe yako',
         emoji: '📬',
@@ -636,80 +626,6 @@ export const sw = {
     startWorker: 'Anza Ziara ya Mwanachama wa Timu',
     goToTab: 'Nenda kwa {tab} →',
   },
-  manager: {
-    step1: {
-      title: 'Karibu kwenye Kituo Chako cha Udhibiti',
-      desc: 'Hii ni dashibodi yako ya Nyumbani — picha ya moja kwa moja ya mahudhurio ya leo, idhini zinazosubiri, na shughuli za timu mara tu unapoingia.',
-      why: 'Wasimamizi wanaokagua dashibodi yao kila siku hugundua mipango mibaya ya mahudhurio kabla haijawa sababu ya kutokuhudhuria kwa gharama kubwa. Kuanza hapa hukuweka operesheni yako yote wazi kwa mtazamo mmoja.',
-    },
-    step2: {
-      title: 'Jenga Mfululizo Wako wa Kupanga Ratiba',
-      desc: 'Mfululizo wako hufuatilia jinsi unavyochapisha ratiba kwa wakati mara kwa mara, ukiwapa timu yako taarifa za mapema wanazohitaji ili kupanga maisha yao.',
-      why: 'Utafiti kutoka 7shifts unaonyesha kwamba timu zinazopewa ratiba angalau wiki moja mapema hupata hadi 40% chini ya kutokuhudhuria — mfululizo wako unafanya tabia hiyo iendelee.',
-    },
-    step3: {
-      title: 'Fahamu Kipanga Ratiba',
-      desc: 'Kichupo cha Kipanga Ratiba ndicho mahali unapobuni, kuhariri, na kuchapisha ratiba za kila wiki ukitumia mstari wa muda wa kuburuta na kudondosha kwa kila jukumu na eneo.',
-      why: 'Kipanga ratiba cha kuona kinachofaa kinaondoa miadi mara mbili na kupunguza barua pepe za kurudi na kurudi ambazo zinaiba masaa kutoka wiki yako.',
-    },
-    step4: {
-      title: 'Ongeza Mwanachama Wako wa Kwanza wa Timu',
-      desc: 'Alika mfanyakazi kwa kuingiza jina lake na maelezo ya mawasiliano ili Horario iweze kumwoanisha na zamu na kutuma arifa za kiotomatiki.',
-      why: 'Kupata orodha yako kwenye mfumo kunafungua upangaji ratiba wa kiotomatiki, ugunduzi wa migogoro, na arifa za mahudhurio za wakati halisi ambazo zinawaokoa wasimamizi wastani wa masaa 5 kwa wiki.',
-      action: 'Ongeza mfanyakazi wako wa kwanza hapo juu ↑',
-    },
-    step5: {
-      title: 'Rekodi Upatikanaji wa Timu',
-      desc: 'Weka au kagua nyakati za upatikanaji kwa wanachama wa timu yako ili kipanga ratiba kitoe tu zamu wanazoweza kweli kweli kufanya kazi.',
-      why: 'Kupanga ratiba kulingana na upatikanaji ulioidhinishwa ndio kiendeshaji kikubwa zaidi cha viwango vya ukubaliaji wa zamu — timu zinazotumia Horario zinaona hadi 35% chini ya maombi ya kubadilishana wakati upatikanaji umewekwa mapema.',
-      action: 'Weka upatikanaji kwa mwanachama wa timu hapo juu ↑',
-    },
-    step6: {
-      title: 'Unda Kiolezo cha Zamu',
-      desc: 'Hifadhi kiolezo cha zamu kinachoweza kutumika tena — jina, jukumu, wakati wa kuanza, na muda — ili uweze kuweka zamu thabiti kwenye kalenda kwa sekunde chache.',
-      why: 'Violezo hupunguza muda wa kujenga ratiba kwa hadi 60% kwa kuondoa uingizaji wa data unaojirudia, kukuruhusu kuzingatia kuboresha mahudhurio badala ya kuandika upya zamu zile zile kila wiki.',
-      action: 'Unda kiolezo chako cha kwanza cha zamu hapo juu ↑',
-    },
-    step7: {
-      title: 'Gawanya Zamu Yako ya Kwanza',
-      desc: 'Buruta kiolezo chako kipya kwenye mstari wa muda au gusa seli ili ugawanye zamu kwa mwanachama wa timu kwa siku inayokuja.',
-      why: 'Kuchapisha hata zamu moja iliyogawiwa kunawasha mfumo wa arifa wa Horario, hivyo timu yako hupata uzoefu wa uaminifu unaosababisha ushiriki na uhifadhi wa juu zaidi mara moja.',
-      action: 'Gawanya zamu kwa mwanachama wa timu hapo juu ↑',
-    },
-    step8: {
-      title: 'Tabiri Mahitaji kama Mtaalamu',
-      desc: 'Horario inachambua data ya kihistoria ya msongamano, mauzo, na idadi ya wafanyakazi ili kupendekeza viwango bora vya uajiri kabla hata ya kufungua kipanga ratiba.',
-      why: 'Upangaji ratiba unaozingatia mahitaji husaidia waendeshaji kupunguza gharama za ziada za kazi kwa wastani wa 15% huku wakidumisha ubora wa huduma — sasa una kila kitu unachohitaji kupanga ratiba kwa busara zaidi kuanzia siku ya kwanza.',
-    },
-  },
-  worker: {
-    step1: {
-      title: 'Karibu kwenye Kitovu Chako cha Ratiba',
-      desc: 'Hii ni skrini yako ya Nyumbani — ona zamu yako inayofuata, ujumbe wowote uliowazi kutoka kwa msimamizi wako, na orodha ya timu yako ya wakati halisi mara tu unapofungua programu.',
-      why: 'Kuwa na ratiba yako na mawasiliano mahali pamoja kunamaanisha hakuna zamu zilizokosekana tena kutokana na nyuzi za maandishi zilizopotea au machapisho ya karatasi yaliyosahauliwa.',
-    },
-    step2: {
-      title: 'Kukuza Mfululizo Wako wa Uaminifu',
-      desc: 'Mfululizo wako unaonyesha jinsi unavyoweka upatikanaji wako ukiwa wa kisasa mara kwa mara, ukisaidia msimamizi wako kukupanga ratiba kwa zamu zinazokufaa kweli kweli maishani mwako.',
-      why: 'Wafanyakazi wenye wasifu wa upatikanaji kamili na wa sasa wanapata zamu wanazozipenda zaidi na wako wa kwanza kwenye foleni wakati masaa ya ziada yanapatikana.',
-    },
-    step3: {
-      title: 'Ona Ratiba Kamili ya Timu',
-      desc: 'Kichupo cha Kipanga Ratiba kinaonyesha orodha iliyochapishwa ya eneo lako ili uweze kujua daima unafanya kazi na nani na kupanga kulingana na zamu za wenzako.',
-      why: 'Uwezo wa kuona ratiba kamili ya timu hufanya ubadilishaji wa zamu kuwa wa haraka zaidi na kupunguza mkanganyiko unaosababisha siku zenye wafanyakazi wachache na mshangao wenye msongo.',
-    },
-    step4: {
-      title: 'Weka Upatikanaji Wako Sasa',
-      desc: 'Mwambie msimamizi wako wakati hasa unapopatikana kufanya kazi ili kila zamu unayopendekezwa iwe moja unayoweza kukubali kweli kweli.',
-      why: 'Timu zinazotumia Horario zinaripoti 35% chini ya migogoro ya mwisho wa dakika wakati wanachama wote wanaweka upatikanaji wao mapema — mchango wako unaboresha moja kwa moja ubora wa ratiba ya timu nzima.',
-      action: 'Weka upatikanaji wako wa kila wiki hapo juu ↑',
-    },
-    step5: {
-      title: 'Uko Tayari Kuanza',
-      desc: 'Umechunguza dashibodi yako, umejifunza kuhusu mifululizo, umeona ratiba ya timu, na umeweka upatikanaji wako — uzoefu wako wa kupanga ratiba unaanza kwa nguvu kuanzia hapa.',
-      why: 'Wafanyakazi wanaokamilisha usajili wana ujasiri mkubwa zaidi katika kusimamia mabadiliko ya zamu, kuomba likizo, na kuwasiliana na timu yao ndani ya Horario peke yake.',
-    },
-  },
   mode: {
     pickTitle: 'Chagua mwongozo wako',
     pickDesc: 'Chagua ziara ili kuchunguza sehemu tofauti za programu.',
@@ -730,112 +646,61 @@ export const sw = {
     step1: {
       title: 'Karibu Horario',
       desc: 'Hii ni dashibodi yako ya Nyumbani — angalia hali yako ya ratiba, zamu zinazokuja, na mapengo ya wafanyakazi kwa mtazamo mmoja.',
-      why: 'Ukaguzi wa kila siku wa dashibodi hukuweka mbele ya mapengo kabla hayajawa kutokuhudhuria.',
     },
     step2: {
       title: 'Mfululizo Wako wa Ratiba',
       desc: 'Mfululizo wako unafuatilia jinsi unavyoweka ratiba ya timu yako kuwa ya kisasa. Mfululizo wa juu zaidi, orodha yako inakuwa ya kuaminika zaidi.',
-      why: 'Timu zenye ratiba thabiti zinaona hadi asilimia 40 chini ya ubadilishaji wa zamu wa dakika ya mwisho.',
     },
     step3: {
       title: 'Kichupo cha Msimamizi',
       desc: 'Msimamizi ndipo unapojenga timu yako, kuweka upatikanaji, kuunda violezo vya zamu, na kuchapisha orodha.',
-      why: 'Ratiba iliyokusanyikwa inaondoa uhifadhi mara mbili na kutoa timu yako nzima chanzo kimoja cha ukweli.',
     },
     step4: {
       title: 'Utabiri wa Mahitaji',
       desc: 'Tumia data ya kihistoria na uagizaji wa POS kutabiri wafanyakazi wangapi unahitaji siku yoyote.',
-      why: 'Ratiba inayojua mahitaji inapunguza gharama za kazi nyingi huku ikidumisha ubora wa huduma.',
     },
     step5: {
       title: 'Dashibodi ya Uchambuzi',
-      desc: 'Fuatilia kiwango cha ufunikaji, mapato yanayohatariana, ugawaji wa masaa, na alama ya usawa — yote kwa wakati halisi.',
-      why: 'Kinachopimwa kinaboreshwa. Waendeshaji wanaofuatilia KPI hizi wapunguza zamu zisizofunikwa kwa asilimia 30 ndani ya mwezi.',
-    },
-  },
-  home: {
-    step1: {
-      title: 'Kituo Chako cha Amri',
-      desc: 'Kichupo cha Nyumbani hukupa ukaguzi wa haraka wa afya: zamu zilizopangwa wiki hii, mapengo wazi, na mfululizo wako wa kuaminika wa orodha.',
-      why: 'Wasimamizi wanaokagua dashibodi hii kila siku hugundua mapengo kabla hayajawa mgawanyiko.',
-    },
-    step2: {
-      title: 'Wiki kwa Mtazamo',
-      desc: 'Kadi ya takwimu za wiki inaonyesha ni zamu ngapi zimepangwa na ni majukumu mangapi bado yanahitaji kujazwa.',
-      why: 'Nambari moja kwa mapengo dhidi ya zamu zilizopangwa ni rahisi kutenda kuliko kutetemeka kupitia orodha nzima.',
-    },
-    step3: {
-      title: 'Mfululizo wa Uaminifu',
-      desc: 'Mfululizo wako unahesabu siku za mfululizo ambazo umeweka ratiba kuwa ya kisasa. Gonga "Rekodi maendeleo ya leo" kuendelea.',
-      why: 'Timu zenye mfululizo wa siku 7 zinaona asilimia 40 chini ya kutokuhudhuria shukrani kwa mwonekano wa mapema.',
-    },
-    step4: {
-      title: 'Zamu Zinazokuja',
-      desc: 'Angalia kila zamu iliyopangwa kwa siku zijazo — jina la mfanyakazi, kiolezo, na wakati — kwa mtazamo mmoja.',
-      why: 'Kujua kinachokuja kukuruhusu kugundua ufunikaji mwembamba kabla zamu hazijaanza.',
-    },
-    step5: {
-      title: 'Mapengo ya Wafanyakazi',
-      desc: 'Jukumu lolote lenye wafanyakazi wachache waliowekwa kuliko wanaohitajika linaonekana hapa kama pengo wazi.',
-      why: 'Kila pengo lisilofunikwa ni mapato yanayopotea. Kuyafunga mapema kunabaki huduma inayoendelea vizuri.',
-    },
-    step6: {
-      title: 'Vitendo vya Haraka',
-      desc: 'Ruka moja kwa moja kwenda Ongeza Upatikanaji, Jenga Zamu, au Chapisha Orodha — kazi tatu za kawaida za ratiba.',
-      why: 'Gonga moja kwenye skrini sahihi huokoa muda wa kusogea na kuteleza, na kufanya ratiba ya kila siku iwe haraka kwa asilimia 30.',
     },
   },
   scheduler: {
     step1: {
       title: 'Ongeza Mwanachama wa Timu',
       desc: 'Ingiza jina la mfanyakazi, jukumu (mfano Barista, Mhudumu), na ujuzi uliotenganishwa kwa koma.',
-      why: 'Kila mtu kwenye orodha yako anahitaji wasifu ili injini ya mgawanyo wa kiotomatiki iweze kumfananya na zamu sahihi.',
-      action: 'Jaza fomu ya mfanyakazi hapo juu na gonga "Ongeza mfanyakazi" kuendelea ↑',
     },
     step2: {
       title: 'Weka Upatikanaji',
       desc: 'Mwambie Horario wanachama wako wa timu wanapatikana lini — siku ya wiki, wakati wa kuanza, na wakati wa kumaliza.',
-      why: 'Ratiba dhidi ya upatikanaji uliothibitishwa ni kiendeshaji kikubwa zaidi cha ukubaliaji wa zamu — timu zinaona maombi ya kubadilishana machache kwa asilimia 35.',
-      action: 'Ongeza dirisha la upatikanaji hapo juu na gonga "Ongeza upatikanaji" kuendelea ↑',
     },
     step3: {
       title: 'Unda Kiolezo cha Zamu',
       desc: 'Kiolezo ni ufafanuzi wa zamu unaoweza kutumika tena — jina, jukumu, wakati wa kuanza, wakati wa kumaliza, na idadi ya chini ya wafanyakazi wanaohitajika.',
-      why: 'Violezo hupunguza muda wa ujenzi wa ratiba kwa asilimia 60 kwa kuondoa uingizaji wa data wa kurudia kila wiki.',
-      action: 'Jaza fomu ya kiolezo hapo juu na gonga "Ongeza kiolezo" kuendelea ↑',
     },
     step4: {
       title: 'Gawanya Zamu Yako ya Kwanza',
       desc: 'Chagua mfanyakazi, chagua kiolezo, ingiza tarehe, na uchapisha. Horario hukagua upatikanaji na ulinganifu wa jukumu kiotomatiki.',
-      why: 'Kuchapisha hata zamu moja iliyowekwa kunasha njia ya arifa, ili timu yako ipate uaminifu kuanzia siku ya kwanza.',
-      action: 'Gawanya zamu hapo juu na gonga "Hifadhi na arifa timu" kuendelea ↑',
     },
     step5: {
       title: 'Tabiri Mahitaji',
       desc: 'Weka wafanyakazi wangapi unahitaji kwa kila jukumu kwa kila siku. Tumia hali ya Homogeneous kwa wiki za sawa, Mwongozo kwa tarehe mahususi, au uagizaji wa POS CSV kwa utabiri unaotegemea data.',
-      why: 'Ratiba inayojua mahitaji husaidia waendeshaji kupunguza gharama nyingi za kazi kwa wastani wa asilimia 15 huku wakidumisha ubora wa huduma.',
     },
   },
   analytics: {
     step1: {
       title: 'KPI za Ufunikaji',
       desc: 'Kiwango cha Ufunikaji kinaonyesha asilimia ya zamu zinazohitajika ambazo zimejazwa. Zamu za rasimu zinasubiri kuchapishwa.',
-      why: 'Kudumisha ufunikaji zaidi ya asilimia 80 ni kizingiti ambapo ubora wa huduma unadumishwa kwa uaminifu.',
     },
     step2: {
       title: 'Mapato Yanayohatariana',
       desc: 'Kila pengo lisilofunikwa lina gharama. Takwimu hii inakadiri mapato yanayopotea kutoka kwa zamu zenye wafanyakazi wachache.',
-      why: 'Waendeshaji wanaofuatilia mapato yanayohatariana hufunga mapengo mara 2 haraka kuliko wasio nayo.',
     },
     step3: {
       title: 'Ugawaji wa Masaa',
       desc: 'Angalia jinsi masaa ya jumla ya ratiba yanavyosambazwa kwenye timu yako. Mipako isiyo sawa inaonyesha mfanyakazi mmoja anabeba mzigo zaidi.',
-      why: 'Masaa ya usawa huboresha ari ya timu na kupunguza uchovu — viendeshaji vikubwa viwili vya kutokuhudhuria bila matarajio.',
     },
     step4: {
       title: 'Alama ya Usawa',
       desc: 'Kipimo cha usawa kinapima jinsi masaa yanavyosambazwa kwa usawa. Alama ya chini (ya kijani zaidi) inamaanisha ratiba ya haki zaidi.',
-      why: 'Timu zenye alama ya usawa chini ya 4 zinaripoti viwango vya ukubaliaji wa zamu vya juu kwa asilimia 25.',
     },
   },
   completed: {
@@ -845,58 +710,7 @@ export const sw = {
   },
 },
 
-  teamInvite: {
-    managerTitle: 'Alika Mwanachama wa Timu',
-    workerTitle: 'Jiunge na Timu ya Meneja Wako',
-    managerSubtitle: 'Shiriki nambari hii na mfanyakazi wako ili aweze kujiunga na timu yako.',
-    workerSubtitle: 'Ingiza nambari ya mwaliko ambayo meneja wako amekushirikisha.',
-    inviteCodeLabel: 'Nambari ya Mwaliko',
-    workerEmailLabel: 'Barua pepe ya mfanyakazi (si lazima)',
-    workerEmailPlaceholder: 'mfanyakazi@mfano.com',
-    emailNote: 'Kwa matumizi yako tu — hakuna barua pepe itakayotumwa.',
-    copyCode: 'Nakili Nambari',
-    codeShared: '✓ Nambari imeshirikiwa!',
-    regenerate: 'Zalisha Upya',
-    joinTeam: 'Jiunge na Timu',
-    joinedTitle: 'Umejiunga na timu!',
-    joinedSub: 'Umejiunga! Karibu kwenye timu.',
-    invalidCode: 'Nambari si sahihi. Omba meneja wako nambari sahihi.',
-    close: 'Funga',
-    closeA11y: 'Funga kidirisha',
-    inviteCodeInputA11y: 'Ingiza nambari ya mwaliko',
-    copyA11y: 'Nakili nambari ya mwaliko',
-    regenerateA11y: 'Zalisha upya nambari ya mwaliko',
-    joinA11y: 'Jiunge na timu kwa kutumia nambari ya mwaliko',
-    emailInputA11y: 'Ingizo la anwani ya barua pepe ya mfanyakazi',
-    errorRegenerate: 'Imeshindwa kuzalisha upya nambari. Tafadhali jaribu tena.',
-    errorShare: 'Imeshindwa kushiriki nambari. Tafadhali inakili mwenyewe.',
-  },
 
-  capability: {
-    header: {
-      feature: 'Kipengele',
-      free: 'Bure',
-      pro: 'Pro',
-    },
-    unlimitedWorkers: 'Wafanyakazi wasio na kikomo',
-    shiftTemplates: 'Violezo vya zamu',
-    availabilityTracking: 'Ufuatiliaji wa upatikanaji',
-    rosterAssignment: 'Ugawaji wa zamu',
-    demandTargets: 'Malengo ya mahitaji',
-    posCsvImport: 'Uingizaji wa CSV ya POS',
-    autoAssign: 'Upangaji otomatiki bila kikomo',
-    advancedAnalytics: 'Uchambuzi wa hali ya juu',
-    multiLocation: 'Maeneo mengi',
-    messaging: 'Ujumbe na mawasiliano',
-    prioritySupport: 'Msaada wa kipaumbele',
-    upgrade: {
-      title: 'Fungua vipengele vya Pro',
-      body: 'Ondoa vikwazo na ufikie zana za hali ya juu.',
-      cta: 'Panda daraja hadi Pro',
-      ctaHint: 'Inafungua ukurasa wa malipo kuanza usajili wako wa Pro',
-      price: 'Mipango kuanzia US$19 kwa kila eneo kwa mwezi · Ghairi wakati wowote',
-    },
-  },
   advancedControls: {
     title: 'Vidhibiti vya hali ya juu',
     constraints: {

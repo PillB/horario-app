@@ -113,4 +113,66 @@ describe('useShiftTemplates', () => {
     expect(result).toEqual({ success: false, error: 'Record is still referenced' , status: 409 });
     expect(hook.result.shiftTemplates.map((t) => t.id)).toEqual([T1]);
   });
+
+  describe('addShiftTemplates (CHG-110: a playbook is one request, all or none)', () => {
+    const playbook = [
+      { name: 'Morning Prep', role: 'Kitchen', startTime: '06:00', endTime: '09:00', coverage: 2 },
+      { name: 'Floor Open', role: 'Server', startTime: '09:00', endTime: '14:00', coverage: 3 },
+    ];
+    const stored = (t: Record<string, unknown>) => ({ accountId: 'acc-1', ...t });
+
+    it('sends every template with its client id in one request and shows the stored rows after a reload', async () => {
+      let listed = [dbTemplate];
+      const fetchMock = proxy({
+        addShiftTemplates: { body: { success: true, results: [] } },
+      });
+      fetchMock.mockImplementation(async (_url: string, options: RequestInit) => {
+        const body = JSON.parse(options.body as string) as { action: string; templates?: Record<string, unknown>[] };
+        if (body.action === 'listShiftTemplates') return { ok: true, status: 200, json: async () => ({ templates: listed, hasMore: false }) };
+        listed = [dbTemplate, ...(body.templates ?? []).map(stored) as typeof listed];
+        const results = (body.templates ?? []).map((t) => ({ id: t.id, outcome: 'added', template: stored(t) }));
+        return { ok: true, status: 200, json: async () => ({ success: true, results }) };
+      });
+      const hook = await renderHook(useShiftTemplates, 'acc-1');
+      let result!: Awaited<ReturnType<typeof hook.result.addShiftTemplates>>;
+      await act(async () => { result = await hook.result.addShiftTemplates(playbook); });
+      expect(result.success).toBe(true);
+      const sent = callsOf(fetchMock, 'addShiftTemplates');
+      expect(sent).toHaveLength(1);
+      expect(sent[0].templates).toEqual(playbook.map((t) => ({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), ...t })));
+      expect(callsOf(fetchMock, 'upsertShiftTemplate')).toEqual([]);
+      expect(hook.result.shiftTemplates.map((t) => t.name)).toEqual(['Morning', 'Morning Prep', 'Floor Open']);
+    });
+
+    it('sends the same ids again after a failed save, so a retry is the same rows; new ids once it succeeded', async () => {
+      let fail = true;
+      const fetchMock = proxy();
+      fetchMock.mockImplementation(async (_url: string, options: RequestInit) => {
+        const body = JSON.parse(options.body as string) as { action: string; templates?: Record<string, unknown>[] };
+        if (body.action === 'listShiftTemplates') return { ok: true, status: 200, json: async () => ({ templates: [dbTemplate], hasMore: false }) };
+        if (fail) return { ok: false, status: 503, json: async () => ({ error: 'Service unavailable' }) };
+        const results = (body.templates ?? []).map((t) => ({ id: t.id, outcome: 'added', template: stored(t) }));
+        return { ok: true, status: 200, json: async () => ({ success: true, results }) };
+      });
+      const hook = await renderHook(useShiftTemplates, 'acc-1');
+      let first!: Awaited<ReturnType<typeof hook.result.addShiftTemplates>>;
+      await act(async () => { first = await hook.result.addShiftTemplates(playbook); });
+      expect(first).toEqual({ success: false, error: 'Service unavailable' });
+      fail = false;
+      await act(async () => { await hook.result.addShiftTemplates(playbook); });
+      await act(async () => { await hook.result.addShiftTemplates(playbook); });
+      const ids = callsOf(fetchMock, 'addShiftTemplates').map((b) => (b.templates as { id: string }[]).map((t) => t.id));
+      expect(ids[1]).toEqual(ids[0]);
+      expect(ids[2][0]).not.toBe(ids[0][0]);
+    });
+
+    it('refuses an invalid template before any request', async () => {
+      const fetchMock = proxy();
+      const hook = await renderHook(useShiftTemplates, 'acc-1');
+      let result!: Awaited<ReturnType<typeof hook.result.addShiftTemplates>>;
+      await act(async () => { result = await hook.result.addShiftTemplates([{ ...playbook[0], endTime: '06:00' }]); });
+      expect(result).toEqual({ success: false, error: 'startTime and endTime must differ' });
+      expect(callsOf(fetchMock, 'addShiftTemplates')).toEqual([]);
+    });
+  });
 });

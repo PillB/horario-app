@@ -63,6 +63,9 @@ export const WorkerLaborFields = ({ workerForm, updateWorkerField }: Props) => {
             accessibilityLabel={t(`workerLabor.${key}.label`)}
             accessibilityHint={t(`workerLabor.${key}.hint`)}
             accessibilityState={{ checked: workerForm[key] }}
+            // react-native-web drops accessibilityState and the label on Switch; pass them as aria-* (CLAUDE.md).
+            aria-checked={workerForm[key]}
+            aria-label={t(`workerLabor.${key}.label`)}
             testID={`worker-${key}-switch`}
           />
         </View>

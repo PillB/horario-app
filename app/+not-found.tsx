@@ -4,16 +4,18 @@ import { StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { PageTitle } from '@/components/PageTitle';
+import { useT } from '@/contexts/LocaleContext';
 
 export default function NotFoundScreen() {
+  const { t } = useT();
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <PageTitle title="Page not found" />
+      <Stack.Screen options={{ title: t('notFound.title') }} />
+      <PageTitle title={t('notFound.title')} />
       <ThemedView style={styles.container}>
-        <ThemedText type="title">This screen does not exist.</ThemedText>
-        <Link href="/" style={styles.link}>
-          <ThemedText type="link">Go to home screen!</ThemedText>
+        <ThemedText type="title">{t('notFound.body')}</ThemedText>
+        <Link href="/" style={styles.link} accessibilityHint={t('notFound.homeHint')}>
+          <ThemedText type="link">{t('notFound.home')}</ThemedText>
         </Link>
       </ThemedView>
     </>

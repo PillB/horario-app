@@ -1,6 +1,8 @@
 /**
  * Every literal t('a.b.c') key used in the app must exist in the English
- * master locale. t() returns '' for a missing key (useLocale.ts), so a missing
+ * master locale, and in Spanish (Peru is the launch market): a key missing in
+ * es.ts falls back to English, so a Spanish screen showed English text
+ * (CHG-110: 143 keys of en.ts were missing in es.ts). t() returns '' for a missing key (useLocale.ts), so a missing
  * key renders as an empty, unnamed control instead of failing loudly (QA U1:
  * the Profile tab had no label because nav.profile was missing).
  */
@@ -48,6 +50,27 @@ function resolve(obj: unknown, keyPath: string): unknown {
   return current;
 }
 
+/** Every string leaf of a locale, by dotted path. */
+function leaves(obj: unknown, prefix = '', out: Record<string, string> = {}): Record<string, string> {
+  if (obj === null || typeof obj !== 'object') return out;
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    const keyPath = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === 'string') out[keyPath] = value;
+    else leaves(value, keyPath, out);
+  }
+  return out;
+}
+
+/** The distinct {name} placeholders of a string, sorted, as one comparable string. */
+const placeholders = (text: string): string =>
+  [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort().join(',');
+
+/**
+ * English keys Spanish may leave to the English fallback. Empty on purpose: a
+ * key added here shows English on a Spanish screen, so it needs a reason.
+ */
+const ES_MAY_FALL_BACK = new Set<string>([]);
+
 function usedKeys(): Map<string, string> {
   const keys = new Map<string, string>();
   for (const dir of SOURCE_DIRS) {
@@ -78,6 +101,35 @@ describe('locale keys', () => {
       .filter(([key]) => typeof resolve(en, key) !== 'string')
       .map(([key, file]) => `${key} (${file})`);
     expect(missing).toEqual([]);
+  });
+
+  it('every literal t() key exists as a string in the Spanish locale', () => {
+    const missing = [...usedKeys()]
+      .filter(([key]) => typeof resolve(es, key) !== 'string')
+      .map(([key, file]) => `${key} (${file})`);
+    expect(missing).toEqual([]);
+  });
+
+  it('Spanish has every key of English (no allowed exceptions)', () => {
+    const spanish = leaves(es);
+    const missing = Object.entries(leaves(en))
+      .filter(([key]) => !(key in spanish) && !ES_MAY_FALL_BACK.has(key))
+      .map(([key, english]) => `${key}: ${JSON.stringify(english)}`);
+    expect(missing).toEqual([]);
+  });
+
+  it('Spanish has no key that English lacks (a typo would never be shown)', () => {
+    const english = leaves(en);
+    expect(Object.keys(leaves(es)).filter((key) => !(key in english))).toEqual([]);
+  });
+
+  it('Spanish keeps the {placeholders} of every English string', () => {
+    const spanish = leaves(es);
+    const differ = Object.entries(leaves(en))
+      .filter(([key]) => key in spanish)
+      .filter(([key, english]) => placeholders(english) !== placeholders(spanish[key] as string))
+      .map(([key, english]) => `${key}: en ${placeholders(english) || '(none)'} / es ${placeholders(spanish[key] as string) || '(none)'}`);
+    expect(differ).toEqual([]);
   });
 
   it.each(Object.keys(TRANSLATIONS))('%s translates the tab bar labels', (code) => {

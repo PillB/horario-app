@@ -8,6 +8,8 @@
  * All functions are pure (no I/O, no side effects).
  */
 import { isDateKey } from '@/utils/dateKeys';
+import { en } from '@/locales/en';
+import { formatMessage } from '@/utils/serverErrors';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -35,13 +37,32 @@ export type TrendResult = {
 };
 
 /** Enhanced staffing recommendation produced by applyForecastEnhancements(). */
+/** One reason as a key of `forecastReasons` in the locales and its params. */
+export type ForecastReason = { key: string; params?: Record<string, string> };
+
+type ForecastReasonKey = keyof typeof en.forecastReasons;
+
+/** Adds a reason to both lists: the English text and its locale key. */
+const reasonWriter = (reasons: string[], reasonKeys: ForecastReason[]) => (key: ForecastReasonKey, params?: Record<string, string>): void => {
+  reasons.push(formatMessage(en.forecastReasons[key], params));
+  reasonKeys.push({ key: `forecastReasons.${key}`, ...(params ? { params } : {}) });
+};
+
+const WEEKDAY_CODES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 export type DemandRecommendation = {
   date: string; // ISO-8601 date string
   role: string; // job role (e.g. "Server", "Cook")
   baseRequired: number; // original required headcount from base forecast
   adjustedRequired: number; // seasonality + trend adjusted headcount (rounded up)
-  confidence: number; // [0, 1] — higher means more historical data available
-  reasons: string[]; // human-readable explanation of adjustments applied
+  /**
+   * Distinct dates of sales history behind the adjustment. Shown as is: the old 0–1
+   * "confidence" was only this count bucketed (CHG-110), not a measured accuracy.
+   */
+  salesDays: number;
+  reasons: string[]; // human-readable explanation of adjustments applied (English, for logs and tests)
+  /** The same reasons as locale keys (forecastReasons.*) and params, for the screen (CHG-110). */
+  reasonKeys: ForecastReason[];
 };
 
 // ---------------------------------------------------------------------------
@@ -327,8 +348,11 @@ export function computeWMA(sales: PosSalesRow[], days = 7): number {
 // 4 & 5. Core enhancement engine
 // ---------------------------------------------------------------------------
 
-/** Minimum number of historical sales rows to give high confidence. */
-const HIGH_CONFIDENCE_THRESHOLD = 30;
+/**
+ * Below this many days of sales the card says the history is short. A display
+ * threshold (about one month of days), not a statistical guarantee.
+ */
+export const SHORT_SALES_HISTORY_DAYS = 30;
 
 /** Minimum rows for any meaningful statistical inference. */
 const MIN_ROWS_FOR_STATS = 7;
@@ -355,14 +379,13 @@ const EFFICIENCY_DEVIATION_THRESHOLD = 0.2;
  *    avg-revenue-per-worker-hour; if gap vs scheduled > 0.5 workers, append a
  *    capacity warning reason.
  *
- * ### Confidence score
- * - 0.0  → no sales data at all
- * - 0.5  → fewer than MIN_ROWS_FOR_STATS rows
- * - 0.75 → MIN_ROWS_FOR_STATS ≤ rows < HIGH_CONFIDENCE_THRESHOLD
- * - 1.0  → ≥ HIGH_CONFIDENCE_THRESHOLD rows
+ * ### Sales history
+ * `salesDays` is the number of distinct dates in `sales`. No accuracy score is
+ * given: nothing here is backtested (the statistical forecaster in
+ * services/forecasting/ is the one compared against seasonal naive).
  *
  * ### Edge cases
- * - Empty sales array → returns base forecast unchanged with confidence 0.
+ * - Empty sales array → returns base forecast unchanged with salesDays 0.
  * - Empty baseForecast → returns [].
  * - Missing scheduledHours for a date → treated as 0 (efficiency n/a).
  * - Division by zero guarded throughout.
@@ -380,17 +403,7 @@ export function applyForecastEnhancements(
   // --- No base forecast ---
   if (baseForecast.length === 0) return [];
 
-  // --- Confidence score based on available data volume ---
-  let confidence: number;
-  if (sales.length === 0) {
-    confidence = 0;
-  } else if (sales.length < MIN_ROWS_FOR_STATS) {
-    confidence = 0.5;
-  } else if (sales.length < HIGH_CONFIDENCE_THRESHOLD) {
-    confidence = 0.75;
-  } else {
-    confidence = 1.0;
-  }
+  const salesDays = new Set(sales.map((row) => row.date)).size;
 
   // --- No sales data: return base forecast unchanged ---
   if (sales.length === 0) {
@@ -399,8 +412,9 @@ export function applyForecastEnhancements(
       role: item.role,
       baseRequired: item.required,
       adjustedRequired: item.required,
-      confidence: 0,
-      reasons: ["No historical sales data available; using base forecast only."],
+      salesDays: 0,
+      reasons: [en.forecastReasons.noSales],
+      reasonKeys: [{ key: 'forecastReasons.noSales' }],
     }));
   }
 
@@ -428,6 +442,8 @@ export function applyForecastEnhancements(
   // --- Process each base forecast item ---
   return baseForecast.map((item) => {
     const reasons: string[] = [];
+    const reasonKeys: ForecastReason[] = [];
+    const say = reasonWriter(reasons, reasonKeys);
     let adjusted = item.required; // start from base
 
     // ------------------------------------------------------------------ //
@@ -439,33 +455,28 @@ export function applyForecastEnhancements(
       if (multiplier !== 1) {
         const prev = adjusted;
         adjusted = adjusted * multiplier;
-        reasons.push(
-          `Seasonality (${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][wd]}): ` +
-          `×${multiplier.toFixed(2)} (${multiplier > 1 ? "above" : "below"} average traffic day); ` +
-          `${prev.toFixed(2)} → ${adjusted.toFixed(2)} workers.`
-        );
+        say(multiplier > 1 ? 'seasonalityAbove' : 'seasonalityBelow', {
+          day: WEEKDAY_CODES[wd],
+          mult: multiplier.toFixed(2),
+          prev: prev.toFixed(2),
+          next: adjusted.toFixed(2),
+        });
       } else {
-        reasons.push(
-          `Seasonality (${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][wd]}): ×1.00 (average day).`
-        );
+        say('seasonalityAverage', { day: WEEKDAY_CODES[wd] });
       }
     } else {
-      reasons.push("Seasonality: skipped (unparseable date).");
+      say('seasonalitySkipped');
     }
 
     // ------------------------------------------------------------------ //
     // Step 2: Trend-based scaling
     // ------------------------------------------------------------------ //
     if (sales.length < MIN_ROWS_FOR_STATS) {
-      reasons.push("Trend: skipped (insufficient historical data — need ≥7 days).");
+      say('trendShort');
     } else if (trend.r2 < 0.3) {
-      reasons.push(
-        `Trend: not applied (R²=${trend.r2.toFixed(2)} < 0.30 — relationship too weak).`
-      );
+      say('trendWeak', { r2: trend.r2.toFixed(2) });
     } else if (trend.direction === "flat" || Math.abs(trend.slope) < FLAT_SLOPE_THRESHOLD) {
-      reasons.push(
-        `Trend: flat (slope=${trend.slope.toFixed(2)} $/day, R²=${trend.r2.toFixed(2)}).`
-      );
+      say('trendFlat', { slope: trend.slope.toFixed(2), r2: trend.r2.toFixed(2) });
     } else {
       // Project revenue on the target date using OLS
       const targetDate = parseDate(item.date);
@@ -481,13 +492,17 @@ export function applyForecastEnhancements(
 
         const prev = adjusted;
         adjusted = adjusted * clampedRatio;
-        reasons.push(
-          `Trend: ${trend.direction} (slope=${trend.slope.toFixed(2)} $/day, R²=${trend.r2.toFixed(2)}); ` +
-          `projected revenue $${projectedRevenue.toFixed(0)} vs WMA $${wmaRevenue.toFixed(0)}; ` +
-          `scale ×${clampedRatio.toFixed(2)}; ${prev.toFixed(2)} → ${adjusted.toFixed(2)} workers.`
-        );
+        say(trend.direction === "growing" ? 'trendGrowing' : 'trendDeclining', {
+          slope: trend.slope.toFixed(2),
+          r2: trend.r2.toFixed(2),
+          projected: projectedRevenue.toFixed(0),
+          wma: wmaRevenue.toFixed(0),
+          ratio: clampedRatio.toFixed(2),
+          prev: prev.toFixed(2),
+          next: adjusted.toFixed(2),
+        });
       } else {
-        reasons.push("Trend: skipped (unparseable date or zero WMA baseline).");
+        say('trendSkipped');
       }
     }
 
@@ -503,17 +518,16 @@ export function applyForecastEnhancements(
 
       if (Math.abs(deviation) > EFFICIENCY_DEVIATION_THRESHOLD) {
         const pct = (deviation * 100).toFixed(1);
-        const direction = deviation > 0 ? "above" : "below";
-        reasons.push(
-          `Efficiency alert: $${dayEfficiency.toFixed(2)}/hr is ${Math.abs(parseFloat(pct)).toFixed(1)}% ` +
-          `${direction} average $${avgEfficiency.toFixed(2)}/hr — ` +
-          `${deviation > 0 ? "strong revenue day, consider extra coverage" : "low revenue day, review staffing levels"}.`
-        );
+        say(deviation > 0 ? 'efficiencyHigh' : 'efficiencyLow', {
+          rate: dayEfficiency.toFixed(2),
+          pct: Math.abs(parseFloat(pct)).toFixed(1),
+          avg: avgEfficiency.toFixed(2),
+        });
       }
     } else if (scheduledHours === 0) {
-      reasons.push("Efficiency: no scheduled hours recorded for this date.");
+      say('efficiencyNoHours');
     } else {
-      reasons.push("Efficiency: insufficient data for efficiency calculation.");
+      say('efficiencyNoData');
     }
 
     // ------------------------------------------------------------------ //
@@ -547,33 +561,25 @@ export function applyForecastEnhancements(
 
       const gap = workersNeeded - scheduledWorkers;
       if (gap > 0.5) {
-        reasons.push(
-          `Capacity gap: projected revenue $${seasonalProjected.toFixed(0)} ` +
-          `needs ~${workersNeeded.toFixed(1)} workers but only ` +
-          `${scheduledWorkers.toFixed(1)} scheduled — ` +
-          `consider adding ${Math.ceil(gap)} worker(s).`
-        );
+        say('capacityGap', {
+          projected: seasonalProjected.toFixed(0),
+          needed: workersNeeded.toFixed(1),
+          scheduled: scheduledWorkers.toFixed(1),
+          add: String(Math.ceil(gap)),
+        });
         // Nudge adjusted upward if capacity model suggests more than current adjusted
         if (Math.ceil(workersNeeded) > adjusted) {
           const prev = adjusted;
           adjusted = Math.ceil(workersNeeded);
-          reasons.push(
-            `Capacity model raised requirement: ${prev.toFixed(2)} → ${adjusted} workers.`
-          );
+          say('capacityRaised', { prev: prev.toFixed(2), next: String(adjusted) });
         }
       } else if (gap < -0.5) {
-        reasons.push(
-          `Capacity surplus: projected revenue suggests ` +
-          `~${workersNeeded.toFixed(1)} workers needed; ` +
-          `${scheduledWorkers.toFixed(1)} scheduled — possible over-staffing.`
-        );
+        say('capacitySurplus', { needed: workersNeeded.toFixed(1), scheduled: scheduledWorkers.toFixed(1) });
       } else {
-        reasons.push(
-          `Capacity: staffing looks balanced (gap=${gap.toFixed(2)} workers).`
-        );
+        say('capacityBalanced', { gap: gap.toFixed(2) });
       }
     } else {
-      reasons.push("Capacity gap: skipped (insufficient revenue or efficiency data).");
+      say('capacitySkipped');
     }
 
     // ------------------------------------------------------------------ //
@@ -586,8 +592,9 @@ export function applyForecastEnhancements(
       role: item.role,
       baseRequired: item.required,
       adjustedRequired,
-      confidence,
+      salesDays,
       reasons,
+      reasonKeys,
     };
   });
 }

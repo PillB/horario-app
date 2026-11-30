@@ -164,12 +164,6 @@ export const zh = {
       scheduled: '已排班次',
       gaps: '待补岗位',
     },
-    invite: {
-      title: '组建您的团队',
-      desc: '添加员工以启用自动分配和排班覆盖追踪。每新增一名员工，都能减少排班空缺。',
-      cta: '邀请团队成员 →',
-      ctaA11y: '邀请团队成员加入您的排班表',
-    },
         personalizedActions: {
       title: '个性化操作',
     },
@@ -352,7 +346,7 @@ export const zh = {
       confidence: '{pct}% 置信度',
       source: '来源：{src}',
       requiredLabel: '需要 {n} 人',
-      tooltip: '📈 需求目标告知排班器每个职位每天需要多少员工。从"快速设置"开始，填充一周的基准需求，然后运行预测，获取基于历史班次和外部信号的AI驱动目标。', posMixRatioMode: '按', posMixCovers: '客数', posMixRevenue: '营收', posMixPerWorker: '/员工', posMixMin: '最低', posMixAddRole: '+ 添加职位', posMixRemoveRole: '删除 {role} 行', posNoRoles: '请至少添加一个职位以生成预测。', posCoversWarning: 'CSV 中无客数数据 — 按客数比例的职位将使用营收估算。', posTargetsSavedMulti: '已保存 {n} 个目标，共涉及 {roles} 个职位。', posPreviewHeaderDate: '日期', posPreviewHeaderRevenue: '营收', posPreviewHeaderCovers: '客数', posCsvA11yHint: '粘贴包含以下列的 CSV：date、revenue、covers、notes', posPreviewCount: '显示第 {n} / 共 {total} 行', posRevenuePerHour: '营收 / 工时（$）', posRevenuePerHourPlaceholder: '50', posShiftHours: '平均班次时长', posShiftHoursPlaceholder: '8', posSmoothing: '平滑处理（天）', posText: '粘贴 CSV（日期、营收、客流量、备注）', posPreviewBtn: '预览 CSV', posGenerateBtn: '生成 {n} 个需求目标', posGenerating: '生成中…', posDone: '已从 POS 数据保存 {n} 个目标', posError: '错误：{msg}', posTooltip: '上传 POS 销售 CSV 文件，自动计算每日所需员工人数。系统采用滚动平均值对营收数据进行平滑处理，并根据您设定的每工时营收目标换算出所需人力。', posPresetFine: '精致餐饮', posPresetCasual: '休闲餐饮', posPresetBar: '酒吧 / 咖啡馆', posPresetQSR: '快速服务', posPresetCustom: '自定义', posMixTitle: '岗位人员配比', posMixDesc: '根据预期客流量或营收，设置各岗位所需的员工人数。', posMixRole: '岗位', posMixRolePlaceholder: '例如：服务员',
+      posMixRatioMode: '按', posMixCovers: '客数', posMixRevenue: '营收', posMixPerWorker: '/员工', posMixMin: '最低', posMixAddRole: '+ 添加职位', posMixRemoveRole: '删除 {role} 行', posNoRoles: '请至少添加一个职位以生成预测。', posCoversWarning: 'CSV 中无客数数据 — 按客数比例的职位将使用营收估算。', posTargetsSavedMulti: '已保存 {n} 个目标，共涉及 {roles} 个职位。', posPreviewHeaderDate: '日期', posPreviewHeaderRevenue: '营收', posPreviewHeaderCovers: '客数', posCsvA11yHint: '粘贴包含以下列的 CSV：date、revenue、covers、notes', posPreviewCount: '显示第 {n} / 共 {total} 行', posRevenuePerHour: '营收 / 工时（$）', posRevenuePerHourPlaceholder: '50', posShiftHours: '平均班次时长', posShiftHoursPlaceholder: '8', posSmoothing: '平滑处理（天）', posText: '粘贴 CSV（日期、营收、客流量、备注）', posPreviewBtn: '预览 CSV', posGenerateBtn: '生成 {n} 个需求目标', posGenerating: '生成中…', posDone: '已从 POS 数据保存 {n} 个目标', posError: '错误：{msg}', posTooltip: '上传 POS 销售 CSV 文件，自动计算每日所需员工人数。系统采用滚动平均值对营收数据进行平滑处理，并根据您设定的每工时营收目标换算出所需人力。', posPresetFine: '精致餐饮', posPresetCasual: '休闲餐饮', posPresetBar: '酒吧 / 咖啡馆', posPresetQSR: '快速服务', posPresetCustom: '自定义', posMixTitle: '岗位人员配比', posMixDesc: '根据预期客流量或营收，设置各岗位所需的员工人数。', posMixRole: '岗位', posMixRolePlaceholder: '例如：服务员',
       forecastNeedInput: '添加日期和职位以生成预测',
       forecastHelperInvalid: '请输入有效的 YYYY-MM-DD 日期和职位以生成预测。',
       forecastHelperNoData: '未找到历史班次或外部信号。请使用快速设置来初始化需求目标。',
@@ -362,7 +356,6 @@ export const zh = {
       forecastHelperReady: '已准备好使用今日信号运行预测。',
       beforeForecast: '预测前',
       afterForecast: '预测后', modelHeading: 'Forecast model', modelSeasonalNaive: 'Seasonal naive (same day last week)', modelDowProfile: 'Weekday profile (recent weeks count more)', modelHoltWinters: 'Holt-Winters (weekly pattern, damped trend)', modelRole: '{role}: {model}', modelAccuracy: 'MASE {mase} over {n} backtests (below 1.00 beats repeating last week)', modelShortHistory: 'Only {days} days of history, too few to compare models: repeating last week.', planAtServiceLevel: 'Plans for the {pct}th percentile (expected {mean})', intervalRange: '{pct}% range: {low} – {high}', historyEndsNote: 'Shift history ends {days} days ago; the days since count as no demand. Log recent shifts for a better forecast.', signalsTruncatedNote: 'Too many demand signals to load: the oldest past signals were left out.',
-      sourceLabelModel: 'AI预测',
       sourceLabelOverride: '手动输入',
       sourceLabelPos: 'POS导入',
       sourceLabelFallback: '快速设置',
@@ -438,7 +431,6 @@ export const zh = {
   analytics: {
     title: '分析',
     subtitle: '一览排班绩效。',
-    tooltip: '📊 实时排班指标。覆盖率显示您满足需求的比例。收入风险估算未覆盖时段的成本。工时追踪团队公平性。发布班次后查看此页面。',
     coverageLabel: '覆盖率',
     coverageSub: '需求满足比例',
     draftsPending: '待处理草稿',
@@ -502,7 +494,6 @@ export const zh = {
       hasAccount: '已有账户？',
       signInLink: '登录',
       signInLinkA11y: '登录',
-      trustText: '无需银行卡 · 停止付费后，您的数据会保留，并转为免费方案',
       verify: {
         title: '查看您的邮箱',
         emoji: '📬',
@@ -580,80 +571,6 @@ export const zh = {
     startWorker: '开始团队成员导览',
     goToTab: '前往{tab} →',
   },
-  manager: {
-    step1: {
-      title: '欢迎来到您的指挥中心',
-      desc: '这是您的主页仪表盘 — 登录后即可实时查看今日排班覆盖情况、待审批事项和团队动态。',
-      why: '每日查看仪表盘的管理员能在空缺演变为高代价缺勤前及时发现问题。从这里开始，让您的整体运营尽在掌握。',
-    },
-    step2: {
-      title: '建立您的排班连击',
-      desc: '连击记录您按时发布排班的一致性，让团队获得提前规划生活所需的通知。',
-      why: '来自 7shifts 的研究表明，提前至少一周收到排班的团队缺勤率最高降低 40% — 连击机制帮助您养成这一习惯。',
-    },
-    step3: {
-      title: '认识排班工具',
-      desc: '排班选项卡是您为每个岗位和地点使用拖放式可视化时间轴创建、编辑和发布每周排班表的地方。',
-      why: '集中式可视化排班工具可消除重复排班，并减少每周耗费大量时间的往复邮件沟通。',
-    },
-    step4: {
-      title: '添加您的第一位团队成员',
-      desc: '输入员工姓名和联系方式以邀请他们，Horario 将自动为其匹配班次并发送通知。',
-      why: '将排班表录入系统可解锁自动排班、冲突检测和实时覆盖提醒功能，平均每周为管理员节省 5 小时。',
-      action: '请在上方添加第一位员工 ↑',
-    },
-    step5: {
-      title: '记录团队可用时间',
-      desc: '设置或查看团队成员的可用时间段，确保排班工具只分配他们实际可以上班的班次。',
-      why: '依据确认的可用时间排班是提升班次接受率的最关键因素 — 提前设置可用时间后，使用 Horario 的团队换班请求最多减少 35%。',
-      action: '请在上方为团队成员设置可用时间 ↑',
-    },
-    step6: {
-      title: '创建班次模板',
-      desc: '保存可复用的班次模板（包含名称、岗位、开始时间和时长），以便在几秒内将固定班次添加到日历中。',
-      why: '模板通过减少重复数据录入，最多可将排班构建时间缩短 60%，让您专注于优化覆盖，而非每周重复输入相同班次。',
-      action: '请在上方创建第一个班次模板 ↑',
-    },
-    step7: {
-      title: '分配您的第一个班次',
-      desc: '将新模板拖到时间轴上，或点击单元格为团队成员分配即将到来的某天的班次。',
-      why: '发布哪怕一个已分配的班次，都会激活 Horario 的通知流程，让您的团队立即体验到能提升参与度和留存率的可靠性。',
-      action: '请在上方为团队成员分配班次 ↑',
-    },
-    step8: {
-      title: '像专家一样预测需求',
-      desc: 'Horario 分析历史客流量、销售额和人员数据，在您打开排班工具前就推荐最优人员配置方案。',
-      why: '基于需求的排班帮助运营者在保持服务质量的同时，平均削减 15% 的多余人力成本 — 从第一天起，您就拥有了更智能排班所需的一切。',
-    },
-  },
-  worker: {
-    step1: {
-      title: '欢迎来到您的排班中心',
-      desc: '这是您的主页 — 打开应用即可查看下一个班次、管理员的最新消息以及团队的实时排班表。',
-      why: '将排班和沟通集中在一处，彻底告别因消息丢失或忘记纸质打印而错过班次的烦恼。',
-    },
-    step2: {
-      title: '积累您的可靠性连击',
-      desc: '连击反映您保持可用时间最新状态的一致性，帮助管理员为您安排真正适合您生活的班次。',
-      why: '可用时间信息完整且最新的员工能获得更多优选班次，并在有额外工时时优先获得安排。',
-    },
-    step3: {
-      title: '查看完整团队排班',
-      desc: '排班选项卡显示您所在地点的已发布排班表，让您随时了解同事安排，便于协调规划。',
-      why: '了解完整团队排班可加快换班速度，减少因信息不透明导致的人手不足和突发混乱。',
-    },
-    step4: {
-      title: '立即设置您的可用时间',
-      desc: '告知管理员您确切的可用时间，确保每次分配给您的班次都是您真正能接受的。',
-      why: '当所有成员提前设置可用时间后，使用 Horario 的团队临时冲突减少 35% — 您的参与直接提升整个团队的排班质量。',
-      action: '请在上方设置您的每周可用时间 ↑',
-    },
-    step5: {
-      title: '您已准备就绪',
-      desc: '您已探索仪表盘、了解连击机制、查看团队排班并确认了可用时间 — 您的排班体验从这里稳健起步。',
-      why: '完成新手引导的员工在管理班次变动、申请休假以及在 Horario 内与团队沟通方面明显更加得心应手。',
-    },
-  },
   mode: {
     pickTitle: '选择您的指南',
     pickDesc: '选择一个导览，探索应用的不同部分。',
@@ -674,112 +591,61 @@ export const zh = {
     step1: {
       title: '欢迎使用 Horario',
       desc: '这是您的主页仪表盘 — 一目了然查看排班状态、即将到来的班次和人员缺口。',
-      why: '每日检查仪表盘可让您在缺口演变为缺勤之前提前应对。',
     },
     step2: {
       title: '您的排班连胜',
       desc: '连胜追踪您保持团队排班表最新状态的一致性。连胜越高，您的排班表就越可靠。',
-      why: '保持稳定排班的团队可减少多达40%的临时换班请求。',
     },
     step3: {
       title: '排班标签页',
       desc: '排班页是您构建团队、设置可用性、创建班次模板和发布排班表的地方。',
-      why: '集中化排班消除了重复预订，并为整个团队提供唯一的信息来源。',
     },
     step4: {
       title: '需求预测',
       desc: '利用历史数据和POS导入预测任意日期所需的员工数量。',
-      why: '基于需求的排班可在保持服务质量的同时削减过剩人力成本。',
     },
     step5: {
       title: '分析仪表盘',
-      desc: '实时跟踪覆盖率、风险收入、工时分配和公平性评分。',
-      why: '量化才能改善。追踪这些KPI的运营者可在一个月内将未覆盖班次减少30%。',
-    },
-  },
-  home: {
-    step1: {
-      title: '您的指挥中心',
-      desc: '主页标签为您提供即时健康检查：本周已排班次、开放缺口和您的排班可靠性连胜。',
-      why: '每日查看此仪表盘的管理员能在缺口演变为危机之前发现问题。',
-    },
-    step2: {
-      title: '一周概览',
-      desc: '周统计卡显示已排班次数量以及还需填补的岗位数量。',
-      why: '用一个数字表示缺口与已排班次，比滚动查看完整排班表更便于采取行动。',
-    },
-    step3: {
-      title: '可靠性连胜',
-      desc: '您的连胜计算您保持排班表更新的连续天数。点击"记录今日进度"来推进它。',
-      why: '拥有7天连胜的团队因提前可见性而减少40%的缺勤。',
-    },
-    step4: {
-      title: '即将到来的班次',
-      desc: '一目了然查看未来几天的每个已排班次 — 员工姓名、模板和时间。',
-      why: '了解未来安排让您在班次开始前发现人手不足的情况。',
-    },
-    step5: {
-      title: '人员缺口',
-      desc: '任何已分配员工少于所需人数的岗位都会在此显示为开放缺口。',
-      why: '每个未覆盖的缺口都是潜在的收入损失。及早弥补可保持服务顺畅运行。',
-    },
-    step6: {
-      title: '快速操作',
-      desc: '直接跳转到添加可用性、创建班次或发布排班表 — 三项最常见的排班任务。',
-      why: '一键到达正确页面节省了导航和滚动时间，使每日排班速度提升30%。',
     },
   },
   scheduler: {
     step1: {
       title: '添加团队成员',
       desc: '输入员工姓名、角色（例如咖啡师、服务员）和以逗号分隔的技能。',
-      why: '排班表中的每个人都需要一个档案，这样自动分配引擎才能将其与正确的班次匹配。',
-      action: '填写上方员工表单并点击"添加员工"以继续 ↑',
     },
     step2: {
       title: '设置可用性',
       desc: '告知Horario您的团队成员何时可用 — 一周中的某天、开始时间和结束时间。',
-      why: '根据已确认可用性进行排班是提高班次接受率的最重要因素 — 团队可减少35%的换班请求。',
-      action: '在上方添加可用性窗口并点击"添加可用性"以继续 ↑',
     },
     step3: {
       title: '创建班次模板',
       desc: '模板是可重用的班次定义 — 名称、角色、开始时间、结束时间和最少所需员工数。',
-      why: '模板通过消除每周重复的数据输入，将排班创建时间缩短60%。',
-      action: '填写上方模板表单并点击"添加模板"以继续 ↑',
     },
     step4: {
       title: '分配您的第一个班次',
       desc: '选择员工、选择模板、输入日期并发布。Horario自动验证可用性和角色匹配。',
-      why: '即使发布一个已分配的班次也会激活通知流程，让您的团队从第一天起就体验到可靠性。',
-      action: '在上方分配班次并点击"保存并通知团队"以继续 ↑',
     },
     step5: {
       title: '预测需求',
       desc: '设置每个角色每天需要多少员工。使用均匀模式处理统一周次，手动模式处理特定日期，或使用POS CSV导入进行数据驱动预测。',
-      why: '基于需求的排班帮助运营者在保持服务质量的同时平均降低15%的过剩人力成本。',
     },
   },
   analytics: {
     step1: {
       title: '覆盖率KPI',
       desc: '覆盖率显示已填补的所需班次百分比。草稿班次等待发布。',
-      why: '将覆盖率保持在80%以上是可靠维持服务质量的门槛。',
     },
     step2: {
       title: '风险收入',
       desc: '每个未覆盖的缺口都有成本。此数字估算因人手不足班次造成的潜在收入损失。',
-      why: '追踪风险收入的运营者比不追踪的人快2倍弥补缺口。',
     },
     step3: {
       title: '工时分配',
       desc: '查看总排班工时如何分配到团队中。不均匀的条形图表明某个员工承担了更多负荷。',
-      why: '均衡的工时提升团队士气并减少倦怠 — 这是意外缺勤的两大主要驱动因素。',
     },
     step4: {
       title: '公平性评分',
       desc: '公平性仪表衡量工时分配的均匀程度。评分越低（越绿）意味着排班越公平。',
-      why: '公平性评分低于4的团队报告班次接受率高25%。',
     },
   },
   completed: {
@@ -789,58 +655,7 @@ export const zh = {
   },
 },
 
-  teamInvite: {
-    managerTitle: '邀请团队成员',
-    workerTitle: '加入管理员的团队',
-    managerSubtitle: '将此邀请码分享给员工，让他们加入您的团队。',
-    workerSubtitle: '输入管理员分享给您的邀请码。',
-    inviteCodeLabel: '邀请码',
-    workerEmailLabel: '员工邮箱（可选）',
-    workerEmailPlaceholder: 'worker@example.com',
-    emailNote: '仅供您参考 — 不会发送任何邮件。',
-    copyCode: '复制邀请码',
-    codeShared: '✓ 邀请码已分享！',
-    regenerate: '重新生成',
-    joinTeam: '加入团队',
-    joinedTitle: '您已成功加入团队！',
-    joinedSub: '已加入！欢迎来到团队。',
-    invalidCode: '邀请码无效，请向管理员索取正确的邀请码。',
-    close: '关闭',
-    closeA11y: '关闭弹窗',
-    inviteCodeInputA11y: '输入邀请码',
-    copyA11y: '复制邀请码',
-    regenerateA11y: '重新生成邀请码',
-    joinA11y: '使用邀请码加入团队',
-    emailInputA11y: '员工邮箱地址输入框',
-    errorRegenerate: '无法重新生成邀请码，请重试。',
-    errorShare: '无法分享邀请码，请手动复制。',
-  },
 
-  capability: {
-    header: {
-      feature: '功能',
-      free: '免费',
-      pro: '专业版',
-    },
-    unlimitedWorkers: '无限员工',
-    shiftTemplates: '班次模板',
-    availabilityTracking: '可用性追踪',
-    rosterAssignment: '班次分配',
-    demandTargets: '需求目标',
-    posCsvImport: 'POS CSV导入',
-    autoAssign: '无限次自动排班',
-    advancedAnalytics: '高级分析',
-    multiLocation: '多地点',
-    messaging: '消息与沟通',
-    prioritySupport: '优先支持',
-    upgrade: {
-      title: '解锁专业版功能',
-      body: '移除限制，使用高级工具。',
-      cta: '升级到专业版',
-      ctaHint: '打开账单页面开始您的专业版订阅',
-      price: '方案每个门店每月 19 美元起 · 随时取消',
-    },
-  },
   advancedControls: {
     title: '高级控制',
     constraints: {

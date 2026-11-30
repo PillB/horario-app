@@ -182,12 +182,6 @@ export const it = {
       scheduled: 'Turni pianificati',
       gaps: 'Ruoli da coprire',
     },
-    invite: {
-      title: 'Crei il suo team',
-      desc: 'Aggiunga lavoratori per sbloccare l\'assegnazione automatica e il monitoraggio della copertura. Ogni lavoratore aggiunto significa meno lacune nella pianificazione.',
-      cta: 'Invita un membro del team →',
-      ctaA11y: 'Inviti un membro del team nel suo registro',
-    },
         personalizedActions: {
       title: 'Azioni personalizzate',
     },
@@ -371,7 +365,6 @@ export const it = {
       confidence: '{pct}% di confidenza',
       source: 'Fonte: {src}',
       requiredLabel: '{n} necessari',
-      tooltip: '📈 Gli obiettivi di domanda indicano al pianificatore quanti lavoratori hai bisogno per ruolo al giorno. Inizia con "Configurazione rapida" per inserire una settimana di domanda di base, poi esegui una previsione per ottenere obiettivi basati sull\'AI dai tuoi turni storici e segnali esterni.',
       forecastRunning: 'In esecuzione…',
       forecastWaiting: 'In attesa di modifiche…',
       forecastNeedInput: 'Aggiungere data e ruolo per la previsione',
@@ -381,7 +374,6 @@ export const it = {
       forecastHelperPending: 'In attesa che i dati si stabilizzino prima di avviare la previsione…',
       forecastHelperRunning: 'Previsione in corso...',
       forecastHelperReady: 'Pronto per eseguire la previsione con i segnali odierni.',
-      sourceLabelModel: 'Previsione AI',
       sourceLabelOverride: 'Inserimento manuale',
       sourceLabelPos: 'Importazione POS',
       sourceLabelFallback: 'Configurazione rapida',
@@ -506,7 +498,6 @@ export const it = {
   analytics: {
     title: 'Analisi',
     subtitle: 'Prestazioni di pianificazione a colpo d\'occhio.',
-    tooltip: '📊 Metriche di pianificazione in tempo reale. Il tasso di copertura mostra quanto stai soddisfacendo la domanda. I ricavi a rischio stimano il costo degli slot non coperti. Le ore dei lavoratori traccia l\'equità nel tuo team. Controlla questa scheda dopo aver pubblicato i turni.',
     coverageLabel: 'Copertura',
     coverageSub: 'della domanda soddisfatta',
     draftsPending: 'Bozze in sospeso',
@@ -571,7 +562,6 @@ export const it = {
       hasAccount: 'Hai già un account?',
       signInLink: 'Accedi',
       signInLinkA11y: 'Accedi',
-      trustText: 'Senza carta · Se smetti di pagare, conservi i tuoi dati e passi al piano gratuito',
       verify: {
         title: 'Controlla la tua email',
         emoji: '📬',
@@ -652,80 +642,6 @@ export const it = {
     startWorker: 'Avvia il tour per membri del team',
     goToTab: 'Vai a {tab} →',
   },
-  manager: {
-    step1: {
-      title: 'Benvenuto nel suo centro di controllo',
-      desc: 'Questa è la sua dashboard Home — una panoramica in tempo reale della copertura odierna, delle approvazioni in sospeso e dell\'attività del team non appena effettua l\'accesso.',
-      why: 'I responsabili che controllano la dashboard quotidianamente individuano le lacune di copertura prima che diventino assenze costose. Partire da qui mantiene l\'intera operazione sotto controllo a colpo d\'occhio.',
-    },
-    step2: {
-      title: 'Costruisca la sua serie di pianificazioni',
-      desc: 'La sua serie tiene traccia della costanza con cui pubblica i turni in tempo, dando al suo team il preavviso necessario per organizzare la propria vita.',
-      why: 'Le ricerche di 7shifts mostrano che i team che ricevono i turni con almeno una settimana di anticipo registrano fino al 40% in meno di assenze improvvise — la sua serie consolida questa abitudine.',
-    },
-    step3: {
-      title: 'Scopra il pianificatore',
-      desc: 'La scheda Pianificatore è dove crea, modifica e pubblica i turni settimanali utilizzando una sequenza temporale visiva con trascinamento per ogni ruolo e sede.',
-      why: 'Un pianificatore visivo centralizzato elimina le doppie prenotazioni e riduce le email di andirivieni che le sottraggono ore preziose ogni settimana.',
-    },
-    step4: {
-      title: 'Aggiunga il suo primo membro del team',
-      desc: 'Inviti un lavoratore inserendo il suo nome e i recapiti, così Horario potrà abbinarlo ai turni e inviare notifiche automatiche.',
-      why: 'Inserire il registro nel sistema sblocca la pianificazione automatica, il rilevamento dei conflitti e gli avvisi di copertura in tempo reale, che fanno risparmiare ai responsabili una media di 5 ore a settimana.',
-      action: 'Aggiunga il suo primo lavoratore sopra ↑',
-    },
-    step5: {
-      title: 'Raccolga la disponibilità del team',
-      desc: 'Imposti o verifichi le finestre di disponibilità dei suoi membri del team affinché il pianificatore proponga solo i turni che possono effettivamente svolgere.',
-      why: 'Pianificare in base alla disponibilità confermata è il principale fattore che determina i tassi di accettazione dei turni — i team che usano Horario registrano fino al 35% in meno di richieste di scambio quando la disponibilità viene impostata in anticipo.',
-      action: 'Imposti la disponibilità per un membro del team sopra ↑',
-    },
-    step6: {
-      title: 'Crei un modello di turno',
-      desc: 'Salvi un modello di turno riutilizzabile — nome, ruolo, orario di inizio e durata — per poter inserire turni coerenti nel calendario in pochi secondi.',
-      why: 'I modelli riducono il tempo di creazione del piano fino al 60% eliminando l\'inserimento ripetitivo dei dati, permettendole di concentrarsi sull\'ottimizzazione della copertura invece di digitare ogni volta gli stessi turni.',
-      action: 'Crei il suo primo modello di turno sopra ↑',
-    },
-    step7: {
-      title: 'Assegni il suo primo turno',
-      desc: 'Trascini il nuovo modello sulla sequenza temporale o tocchi una cella per assegnare un turno a un membro del team per un giorno futuro.',
-      why: 'Pubblicare anche un solo turno assegnato attiva il sistema di notifiche di Horario, così il suo team sperimenta immediatamente l\'affidabilità che favorisce un maggiore coinvolgimento e fidelizzazione.',
-      action: 'Assegni un turno a un membro del team sopra ↑',
-    },
-    step8: {
-      title: 'Preveda la domanda come un professionista',
-      desc: 'Horario analizza i dati storici di traffico, vendite e organico per raccomandare i livelli ottimali di personale ancora prima che apra il pianificatore.',
-      why: 'Una pianificazione basata sulla domanda aiuta gli operatori a ridurre i costi eccessivi del personale di una media del 15% mantenendo la qualità del servizio — ora ha tutto il necessario per pianificare in modo più intelligente fin dal primo giorno.',
-    },
-  },
-  worker: {
-    step1: {
-      title: 'Benvenuto nel suo hub dei turni',
-      desc: 'Questa è la sua schermata Home — visualizzi il prossimo turno, eventuali messaggi dal responsabile e il registro in tempo reale del team non appena apre l\'app.',
-      why: 'Avere turni e comunicazioni in un unico posto significa non perdere più turni a causa di conversazioni via messaggio smarrite o promemoria cartacei dimenticati.',
-    },
-    step2: {
-      title: 'Aumenti la sua serie di affidabilità',
-      desc: 'La sua serie riflette la costanza con cui mantiene aggiornata la sua disponibilità, aiutando il responsabile ad assegnarle turni che si adattano realmente alla sua vita.',
-      why: 'I lavoratori con profili di disponibilità completi e aggiornati ricevono più turni preferiti e sono i primi in lista quando si rendono disponibili ore extra.',
-    },
-    step3: {
-      title: 'Visualizzi il piano completo del team',
-      desc: 'La scheda Pianificatore mostra il registro pubblicato per la sua sede, così sa sempre con chi lavora e può organizzarsi in base ai turni dei suoi colleghi.',
-      why: 'La visibilità sul piano completo del team velocizza gli scambi di turno e riduce la confusione che porta a giornate con personale insufficiente e sorprese stressanti.',
-    },
-    step4: {
-      title: 'Imposti subito la sua disponibilità',
-      desc: 'Comunichi al responsabile esattamente quando è disponibile a lavorare, così ogni turno che le viene offerto è uno che può genuinamente accettare.',
-      why: 'I team che usano Horario registrano il 35% in meno di conflitti dell\'ultimo minuto quando tutti i membri impostano la disponibilità in anticipo — il suo contributo migliora direttamente la qualità del piano dell\'intero team.',
-      action: 'Imposti la sua disponibilità settimanale sopra ↑',
-    },
-    step5: {
-      title: 'È pronto a partire',
-      desc: 'Ha esplorato la sua dashboard, appreso le serie, visualizzato il piano del team e confermato la sua disponibilità — la sua esperienza di pianificazione inizia nel migliore dei modi.',
-      why: 'I lavoratori che completano l\'inserimento si sentono significativamente più sicuri nel gestire i cambi di turno, richiedere permessi e comunicare con il proprio team interamente all\'interno di Horario.',
-    },
-  },
   mode: {
     pickTitle: 'Scegli la tua guida',
     pickDesc: 'Seleziona un tour per esplorare diverse parti dell\'app.',
@@ -746,112 +662,61 @@ export const it = {
     step1: {
       title: 'Benvenuto su Horario',
       desc: 'Questa è la tua dashboard Home — consulta d\'un colpo d\'occhio lo stato della tua pianificazione, i turni imminenti e le carenze di personale.',
-      why: 'Un controllo quotidiano della dashboard ti mantiene un passo avanti rispetto alle carenze prima che diventino assenze.',
     },
     step2: {
       title: 'La tua serie di pianificazione',
       desc: 'La tua serie misura quanto regolarmente mantieni aggiornato il piano del team. Più alta è la serie, più affidabile diventa il tuo roster.',
-      why: 'I team con pianificazione costante registrano fino al 40% di scambi turni dell\'ultimo minuto in meno.',
     },
     step3: {
       title: 'La scheda Pianificatore',
       desc: 'Il Pianificatore è dove costruisci il team, imposti le disponibilità, crei modelli di turno e pubblichi il roster.',
-      why: 'La pianificazione centralizzata elimina le doppie prenotazioni e fornisce a tutto il team un\'unica fonte di verità.',
     },
     step4: {
       title: 'Previsione della domanda',
       desc: 'Usa i dati storici e le importazioni POS per prevedere di quanti dipendenti hai bisogno in un determinato giorno.',
-      why: 'La pianificazione basata sulla domanda riduce i costi di manodopera eccessivi mantenendo alta la qualità del servizio.',
     },
     step5: {
       title: 'Dashboard Analisi',
-      desc: 'Monitora tasso di copertura, ricavi a rischio, distribuzione delle ore e punteggio di equità — tutto in tempo reale.',
-      why: 'Ciò che viene misurato viene migliorato. Gli operatori che monitorano questi KPI riducono i turni non coperti del 30% in un mese.',
-    },
-  },
-  home: {
-    step1: {
-      title: 'Il tuo centro di comando',
-      desc: 'La scheda Home ti fornisce un controllo immediato: turni pianificati questa settimana, carenze aperte e la tua serie di affidabilità del roster.',
-      why: 'I responsabili che controllano questa dashboard quotidianamente individuano le carenze prima che diventino una crisi.',
-    },
-    step2: {
-      title: 'La settimana in un colpo d\'occhio',
-      desc: 'La scheda delle statistiche settimanali mostra quanti turni sono pianificati e quanti ruoli devono ancora essere coperti.',
-      why: 'Un singolo numero per carenze vs. turni pianificati è più facile da gestire che scorrere un roster completo.',
-    },
-    step3: {
-      title: 'Serie di affidabilità',
-      desc: 'La tua serie conta i giorni consecutivi in cui hai mantenuto il piano aggiornato. Tocca "Registra il progresso di oggi" per farla avanzare.',
-      why: 'I team con una serie di 7 giorni registrano il 40% di assenze in meno grazie alla visibilità anticipata.',
-    },
-    step4: {
-      title: 'Turni imminenti',
-      desc: 'Visualizza d\'un colpo d\'occhio ogni turno pianificato per i prossimi giorni — nome del lavoratore, modello e orario.',
-      why: 'Sapere cosa c\'è avanti ti permette di individuare una copertura ridotta prima che il turno inizi.',
-    },
-    step5: {
-      title: 'Carenze di personale',
-      desc: 'Qualsiasi ruolo con meno lavoratori assegnati del necessario appare qui come una carenza aperta.',
-      why: 'Ogni carenza non coperta è potenziale fatturato perso. Chiuderle presto mantiene il servizio senza intoppi.',
-    },
-    step6: {
-      title: 'Azioni rapide',
-      desc: 'Passa direttamente ad Aggiungi disponibilità, Crea turni o Pubblica roster — le tre attività di pianificazione più comuni.',
-      why: 'Un tocco alla schermata giusta risparmia il tempo di navigazione e scorrimento, rendendo la pianificazione quotidiana il 30% più veloce.',
     },
   },
   scheduler: {
     step1: {
       title: 'Aggiungi un membro del team',
       desc: 'Inserisci il nome del lavoratore, il ruolo (es. Barista, Cameriere) e le competenze separate da virgole.',
-      why: 'Ogni persona nel roster ha bisogno di un profilo affinché il motore di assegnazione automatica possa abbinarla ai turni giusti.',
-      action: 'Compila il modulo lavoratore sopra e tocca "Aggiungi lavoratore" per continuare ↑',
     },
     step2: {
       title: 'Imposta disponibilità',
       desc: 'Comunica a Horario quando i tuoi membri del team sono disponibili — giorno della settimana, orario di inizio e di fine.',
-      why: 'Pianificare in base alla disponibilità confermata è il principale fattore di accettazione dei turni — i team registrano il 35% di richieste di scambio in meno.',
-      action: 'Aggiungi una finestra di disponibilità sopra e tocca "Aggiungi disponibilità" per continuare ↑',
     },
     step3: {
       title: 'Crea un modello di turno',
       desc: 'Un modello è una definizione di turno riutilizzabile — nome, ruolo, orario di inizio, orario di fine e numero minimo di lavoratori richiesti.',
-      why: 'I modelli riducono il tempo di creazione del piano del 60% eliminando l\'inserimento dati ripetitivo ogni settimana.',
-      action: 'Compila il modulo del modello sopra e tocca "Aggiungi modello" per continuare ↑',
     },
     step4: {
       title: 'Assegna il tuo primo turno',
       desc: 'Scegli un lavoratore, scegli un modello, inserisci una data e pubblica. Horario convalida automaticamente disponibilità e corrispondenza del ruolo.',
-      why: 'Pubblicare anche un solo turno assegnato attiva la pipeline di notifiche, in modo che il team sperimenti affidabilità dal primo giorno.',
-      action: 'Assegna un turno sopra e tocca "Salva e notifica il team" per continuare ↑',
     },
     step5: {
       title: 'Prevedi la domanda',
       desc: 'Imposta quanti dipendenti hai bisogno per ruolo e per giorno. Usa la modalità Omogenea per settimane uniformi, Manuale per date specifiche o importazione CSV POS per previsioni basate sui dati.',
-      why: 'La pianificazione basata sulla domanda aiuta gli operatori a ridurre i costi di manodopera eccessivi del 15% in media mantenendo la qualità del servizio.',
     },
   },
   analytics: {
     step1: {
       title: 'KPI di copertura',
       desc: 'Il tasso di copertura mostra la percentuale di turni richiesti che sono coperti. I turni in bozza sono in attesa di pubblicazione.',
-      why: 'Mantenere la copertura sopra l\'80% è la soglia dove la qualità del servizio è mantenuta in modo affidabile.',
     },
     step2: {
       title: 'Ricavi a rischio',
       desc: 'Ogni carenza non coperta ha un costo. Questa cifra stima i potenziali ricavi persi dai turni con personale insufficiente.',
-      why: 'Gli operatori che monitorano i ricavi a rischio chiudono le carenze 2x più velocemente di chi non lo fa.',
     },
     step3: {
       title: 'Distribuzione delle ore',
       desc: 'Visualizza come le ore totali pianificate sono distribuite nel team. Barre diseguali indicano che un lavoratore porta più carico.',
-      why: 'Le ore bilanciate migliorano il morale del team e riducono il burnout — i due principali fattori di assenze inattese.',
     },
     step4: {
       title: 'Punteggio di equità',
       desc: 'Il misuratore di equità misura quanto uniformemente le ore sono distribuite. Un punteggio più basso (più verde) significa un piano più equo.',
-      why: 'I team con un punteggio di equità inferiore a 4 registrano tassi di accettazione dei turni del 25% più alti.',
     },
   },
   completed: {
@@ -861,58 +726,7 @@ export const it = {
   },
 },
 
-  teamInvite: {
-    managerTitle: 'Invita un membro del team',
-    workerTitle: 'Unisciti al team del tuo responsabile',
-    managerSubtitle: 'Condividi questo codice con il tuo lavoratore in modo che possa unirsi al team.',
-    workerSubtitle: 'Inserisci il codice di invito che ti ha condiviso il tuo responsabile.',
-    inviteCodeLabel: 'Codice di invito',
-    workerEmailLabel: 'Email del lavoratore (opzionale)',
-    workerEmailPlaceholder: 'lavoratore@esempio.com',
-    emailNote: 'Solo per tuo riferimento — nessuna email verrà inviata.',
-    copyCode: 'Copia codice',
-    codeShared: '✓ Codice condiviso!',
-    regenerate: 'Rigenera',
-    joinTeam: 'Unisciti al team',
-    joinedTitle: 'Sei entrato nel team!',
-    joinedSub: 'Unito! Benvenuto nel team.',
-    invalidCode: 'Codice non valido. Chiedi al tuo responsabile il codice corretto.',
-    close: 'Chiudi',
-    closeA11y: 'Chiudi finestra',
-    inviteCodeInputA11y: 'Inserisci il codice di invito',
-    copyA11y: 'Copia il codice di invito',
-    regenerateA11y: 'Rigenera il codice di invito',
-    joinA11y: 'Unisciti al team con il codice di invito',
-    emailInputA11y: 'Campo per l\'indirizzo email del lavoratore',
-    errorRegenerate: 'Impossibile rigenerare il codice. Riprova.',
-    errorShare: 'Impossibile condividere il codice. Copialo manualmente.',
-  },
 
-  capability: {
-    header: {
-      feature: 'Funzionalità',
-      free: 'Gratuito',
-      pro: 'Pro',
-    },
-    unlimitedWorkers: 'Dipendenti illimitati',
-    shiftTemplates: 'Modelli di turno',
-    availabilityTracking: 'Monitoraggio disponibilità',
-    rosterAssignment: 'Assegnazione turni',
-    demandTargets: 'Obiettivi di domanda',
-    posCsvImport: 'Importa CSV cassa',
-    autoAssign: 'Pianificazione automatica illimitata',
-    advancedAnalytics: 'Analisi avanzate',
-    multiLocation: 'Multi-sede',
-    messaging: 'Messaggi e comunicazioni',
-    prioritySupport: 'Supporto prioritario',
-    upgrade: {
-      title: 'Sblocca le funzioni Pro',
-      body: 'Rimuovi le restrizioni e accedi agli strumenti avanzati.',
-      cta: 'Passa a Pro',
-      ctaHint: 'Apre la pagina di fatturazione per avviare il tuo abbonamento Pro',
-      price: 'Piani da 19 US$ per sede al mese · Disdici quando vuoi',
-    },
-  },
   advancedControls: {
     title: 'Controlli avanzati',
     constraints: {

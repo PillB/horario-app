@@ -7,6 +7,7 @@ import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { DemandSection } from '../scheduler/DemandSection';
 import { parseCsv } from '../scheduler/PosUploadSection';
+import { englishText } from '@/utils/englishText';
 import { computeSeasonality, computeTrend } from '@/services/forecastEngine';
 import { useAvailabilityGrid, type AvailabilityGridHook } from '@/hooks/useAvailabilityGrid';
 import { parseIsoDate } from '@/hooks/useDemandAnalysis';
@@ -48,7 +49,7 @@ describe('normaliseDateInput (POS / demand CSV dates)', () => {
 
 describe('POS upload CSV', () => {
   it('reports an impossible date as an error and keeps the valid rows', () => {
-    const result = parseCsv('date,revenue\n2026-02-31,100\n2/30/2026,50\n2026-02-28,200');
+    const result = parseCsv('date,revenue\n2026-02-31,100\n2/30/2026,50\n2026-02-28,200', englishText);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.rows.map((r) => r.date)).toEqual(['2026-02-28']);

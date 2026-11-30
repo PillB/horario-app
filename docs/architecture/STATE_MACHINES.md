@@ -21,7 +21,7 @@ Map:
 | 13 | Demand target model vs override | trigger `demand_targets_keep_override` | database |
 | 14 | Shift messages | `shift_messages` | database |
 | 15 | Checkout and billing actions | `server/billing.ts`, `app/pay.tsx` | server + client |
-| 16 | Removing a person | `useSchedulerHandlers`, `WorkerRemovalConfirm`, proxy `deleteWorker`, `delete_worker_with_shifts()` | client + server + database |
+| 16 | Removing a person (team, former staff) | `useSchedulerHandlers`, `WorkerRemovalConfirm`, `FormerStaffList`, proxy `deleteWorker` / `restoreWorker`, `remove_worker()`, `restore_worker()`, `workers.archived_at` | client + server + database |
 | 17 | Adding availability | `useSchedulerHandlers.handleAvailabilitySubmit`, `useWorkers.addAvailabilityDays`, proxy `addAvailabilitySlots` | client + server |
 
 ---
@@ -174,6 +174,8 @@ stateDiagram-v2
 
 Guards: one row per (account, date, worker, template) (409); no overlapping shifts for one worker, per-account lock (409); worker and template must exist.
 
+Publish / unpublish a week (CHG-110): the same Draft ⇄ Published transitions for a list of shifts in one transaction (`set_roster_status()`, proxy `setShiftsStatus`, migration `20261130000114`). All or none: an id that is not one of the account's shifts refuses the whole list (404) and nothing changes; shifts that already have the status are left as they are (a retry keeps "told" and the first publish time). The plan gate judges every listed shift by its stored location. In the app, Publish week first runs the single Publish's readiness check on each draft (one failure stops the week), then asks before publishing when the week's labor-rule check found violations or could not check some shifts; the single Publish asks the same for its own shift. Both warn and confirm, never block.
+
 Fixed (CHG-109): a published shift moved to another day kept its first publish time, so a late change looked posted early; it now gets a new one, and the trigger clears "told" for every writer, since the person was told about the old shift. A CHECK constraint makes "told" impossible on a draft for every writer, not only the proxy.
 
 Open: the overlap check uses wall-clock times (no time zone or daylight saving); rest and hour limits are checked only in the browser; a shift on a stored day off is allowed when added by hand.
@@ -201,6 +203,8 @@ stateDiagram-v2
 ```
 
 Fixed (CHG-109): more locations than the plan covers (after a trial, a grant or a downgrade) was never enforced, so per-location pricing could be bypassed for good; now only the locations beyond the plan are locked. The oldest locations up to the plan's count (by `created_at`, then `id`) stay fully usable; an extra location cannot be edited and its shifts cannot be added, edited, moved, published or marked as told (402, "{name} is not covered by your {plan} plan…"). Workers, templates, time off, demand and every delete stay open. A roster edit is judged by both the new and the stored location, so a shift cannot be moved out of a locked location either. A plan that cannot be read now refuses gated actions with 503 instead of letting them through without limits; deletes need no plan read and stay open. An admin looking up an account id no longer starts that account's one trial.
+
+Up front (CHG-110): `getSubscription` returns `usage.lockedLocationIds` by the same rule, so the location picker and Profile mark those locations before a write is refused; the Pro-only forecast and sales upload are disabled with the reason on lower plans. Both only display the server's answer.
 
 Open: the location lock is checked in the proxy only (a read, then the write). A roster location must be '' or one of the account's locations (an edit may keep a value stored before that check), so a made-up value no longer passes the lock. The owner cannot choose which locations stay covered. An active subscription whose period ended long ago still counts if Paddle's cancel webhook was lost for good (needs a daily reconcile job, which Paddle recommends); a new Clerk organisation gets a new trial.
 
@@ -237,7 +241,7 @@ stateDiagram-v2
   UsedUp --> Under: UTC month changes
 ```
 
-Fixed (CHG-109): a retry after a lost answer was counted again or refused with "already used, nothing was added" although the first attempt had saved the week. A batch is a replay only when every row is already stored with the same id, date, worker and template; reused ids for other shifts fail with 409 (ids are fresh per run, so this only guards against a future change). A member could use up the manager's monthly run through `incrementAutoAssign`; it is manager-only now.
+Fixed (CHG-109): a retry after a lost answer was counted again or refused with "already used, nothing was added" although the first attempt had saved the week. A batch is a replay only when every row is already stored with the same id, date, worker and template; reused ids for other shifts fail with 409 (ids are fresh per run, so this only guards against a future change). A member could use up the manager's monthly run through `incrementAutoAssign`; it is manager-only now. Removed (CHG-110): `incrementAutoAssign` itself, a count in its own request with no caller; a run is now counted only by `apply_auto_assign` with its shifts.
 
 Open: the month boundary is UTC, not the business's time zone.
 
@@ -266,22 +270,40 @@ Open: if Paddle.js loads but never opens, `/pay` stays on loading with no way ba
 
 ## 16. Removing a person
 
+A person is on the team (`workers.archived_at` null), former staff (`archived_at` set: removed after they had worked, kept for their past shifts), or gone.
+
 ```mermaid
 stateDiagram-v2
-  [*] --> Listed
-  Listed --> Armed: first tap on Remove
-  Armed --> Removed: second tap, no shifts known (deleteWorker)
-  Armed --> Asking: second tap, shifts known (counts of upcoming and past shifts)
-  Removed --> Asking: 409, the roster reloads and shows shifts
-  Asking --> Listed: Cancel
-  Asking --> RemovedWithShifts: Confirm (deleteWorker withShifts, one transaction)
-  RemovedWithShifts --> [*]: roster reloads
-  Removed --> [*]
+  [*] --> OnTeam: add (insert_within_limit counts the team only)
+  OnTeam --> Armed: first tap on Remove
+  Armed --> OnTeam: tap elsewhere
+  Armed --> Gone: second tap, no shifts known (plain delete)
+  Armed --> Asking: second tap, shifts known (past and upcoming counted at today in the business zone)
+  Gone --> Asking: 409 (a shift was added elsewhere), the roster reloads
+  Asking --> OnTeam: Keep
+  Asking --> Removing: Confirm (deleteWorker withShifts)
+  state Removing {
+    [*] --> Locked: roster lock (the one roster_no_overlap takes)
+    Locked --> UpcomingRemoved: delete shifts dated today or later (today in the shift location's zone)
+    UpcomingRemoved --> [*]
+  }
+  Removing --> Former: past shifts remain (archived_at set, availability deleted, days off kept)
+  Removing --> Gone: no shift remains (deleted; availability and days off by cascade)
+  Former --> OnTeam: Restore (restore_worker under the people-limit lock)
+  Former --> Former: Restore refused, 402 (the team is full)
+  Former --> Gone: Remove again after its past shifts were deleted one by one
+  Gone --> [*]
 ```
 
-Fixed (CHG-109, F-11): a person with shifts could not be removed: the delete hit the roster's foreign key and the owner read "Record is still referenced", with no way forward but finding and removing each shift. The proxy now answers a foreign-key refusal with a plain 409 (`IN_USE_MESSAGES`, workers and templates), and `delete_worker_with_shifts()` removes the person and every one of their shifts under the account's roster lock, so a shift added meanwhile cannot be left without its person.
+While former, a person is not in the people limit (`insert_within_limit`, the gate's count, Profile's usage), not in the team list, the pickers or auto-assign, and trigger `roster_worker_active` refuses a new shift for them, or moving a shift onto them or to another date or template (23514, 409 in the proxy), under the same roster lock. Their past shifts stay on the roster (named "(former)"), in Analytics hours (`listWorkers` with `includeFormer`), in `forecast_shift_history` and in the posting habit.
 
-Trade-off: past shifts go too, so the hours history and the forecast lose them. Keeping them needs a "former staff" state on the worker (archive instead of delete), which is not built; the question states how many past shifts will go. A template in use is not removed with its shifts: the message says to remove or change them first.
+Fixed (CHG-109, F-11): a person with shifts could not be removed: the delete hit the roster's foreign key and the owner read "Record is still referenced". The proxy answers a foreign-key refusal with a plain 409 (`IN_USE_MESSAGES`) and asks first.
+
+Fixed (CHG-110): the confirm used to delete the person and every shift of theirs, past ones too (`delete_worker_with_shifts()`, now dropped). That erased the record of who worked (Peru, DS 004-2006-TR: attendance records are kept five years), rewrote the forecast history and the posting habit. `remove_worker()` keeps past shifts and archives the person; only a person without any past shift is deleted.
+
+Trade-offs: "today" on the server is per shift, in the zone of the shift's location, else the account's oldest location, else UTC; the question on screen counts with the screen's zone (the only location, else the device), so the counts can differ for a shift without a location in an account with several locations near midnight; the banner shows the server's counts. A shift dated today counts as upcoming and is removed even when it already started. Availability is deleted on archive (it has no use while former, and is personal data with no record-keeping purpose); a restored person needs it entered again, and the banner says so. Days off are kept with the history.
+
+Open: Analytics fairness still includes former staff who worked part of the period. Compliance names a former person "(former)" on their past shifts but does not say they left. There is no time-boxed purge of former staff after the retention period.
 
 ## 17. Adding availability
 

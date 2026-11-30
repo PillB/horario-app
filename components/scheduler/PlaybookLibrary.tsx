@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
@@ -29,7 +29,12 @@ type Playbook = {
 };
 
 export type PlaybookLibraryProps = {
-  onImportTemplate: (tpl: Omit<PlaybookTemplate, 'id' | 'businessType' | 'description'>) => void;
+  /**
+   * Saves the given templates in one request, all or none (CHG-110). The library
+   * disables every import button until the returned promise settles, so a second
+   * tap cannot send the set again while the first is saving.
+   */
+  onImportTemplates: (tpls: Omit<PlaybookTemplate, 'id' | 'businessType' | 'description'>[]) => Promise<void>;
   highlightCondition?: string;
 };
 
@@ -223,13 +228,29 @@ type FilterOption = BusinessType | 'all';
 
 const FILTER_OPTIONS: FilterOption[] = ['all', 'restaurant', 'retail', 'cafe', 'hotel', 'general'];
 
-const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
-  restaurant: 'Restaurant',
-  retail: 'Retail',
-  cafe: 'Café',
-  hotel: 'Hotel',
-  general: 'General',
-};
+/** The locale key of an id: 'restaurant-opening-tpl-1' → 'restaurantOpeningTpl1' (playbookContent.*). */
+const contentKey = (id: string): string => id.replace(/-(\w)/g, (_: string, c: string) => c.toUpperCase());
+
+/**
+ * The playbooks in the user's language (CHG-110): titles, descriptions, and the
+ * template names and roles an import saves. A key the locale lacks keeps the English.
+ */
+export function localizePlaybooks(playbooks: Playbook[], t: (key: string) => string): Playbook[] {
+  const say = (key: string, english: string): string => t(`playbookContent.${key}`) || english;
+  return playbooks.map((pb) => ({
+    ...pb,
+    title: say(`${contentKey(pb.id)}.title`, pb.title),
+    description: say(`${contentKey(pb.id)}.description`, pb.description),
+    templates: pb.templates.map((tpl) => ({
+      ...tpl,
+      name: say(`${contentKey(tpl.id)}.name`, tpl.name),
+      role: say(`${contentKey(tpl.id)}.role`, tpl.role),
+      description: say(`${contentKey(tpl.id)}.description`, tpl.description),
+    })),
+  }));
+}
+
+export { PLAYBOOKS };
 
 function toImportPayload(
   tpl: PlaybookTemplate,
@@ -244,7 +265,7 @@ function toImportPayload(
 }
 
 export function PlaybookLibrary({
-  onImportTemplate,
+  onImportTemplates,
   highlightCondition,
 }: PlaybookLibraryProps): React.ReactElement {
   const { t } = useT();
@@ -252,20 +273,35 @@ export function PlaybookLibrary({
   const theme: ThemeColors = Colors[colorScheme ?? 'light'];
 
   const [activeFilter, setActiveFilter] = useState<FilterOption>('all');
+  const playbooks = useMemo(() => localizePlaybooks(PLAYBOOKS, t), [t]);
 
   const filteredPlaybooks =
     activeFilter === 'all'
-      ? PLAYBOOKS
-      : PLAYBOOKS.filter((pb) => pb.businessType === activeFilter);
+      ? playbooks
+      : playbooks.filter((pb) => pb.businessType === activeFilter);
+
+  // A ref as well as state: two taps in one frame both see the first one's lock.
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+
+  async function importTemplates(tpls: PlaybookTemplate[]): Promise<void> {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await onImportTemplates(tpls.map(toImportPayload));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
 
   function handleImportAll(playbook: Playbook): void {
-    playbook.templates.forEach((tpl) => {
-      onImportTemplate(toImportPayload(tpl));
-    });
+    void importTemplates(playbook.templates);
   }
 
   function handleImportOne(tpl: PlaybookTemplate): void {
-    onImportTemplate(toImportPayload(tpl));
+    void importTemplates([tpl]);
   }
 
   const dynamicStyles = createDynamicStyles(theme);
@@ -294,7 +330,7 @@ export function PlaybookLibrary({
           const label =
             option === 'all'
               ? t('playbook.filterAll')
-              : BUSINESS_TYPE_LABELS[option as BusinessType];
+              : t(`playbookContent.types.${option}`);
           return (
             <Pressable
               key={option}
@@ -361,7 +397,7 @@ export function PlaybookLibrary({
                       <ThemedText
                         style={[styles.badgeChipText, { color: theme.textSecondary }]}
                       >
-                        {BUSINESS_TYPE_LABELS[playbook.businessType]}
+                        {t(`playbookContent.types.${playbook.businessType}`)}
                       </ThemedText>
                     </View>
                   </View>
@@ -421,11 +457,14 @@ export function PlaybookLibrary({
 
                       <Pressable
                         onPress={() => handleImportOne(tpl)}
+                        disabled={saving}
                         accessibilityRole="button"
-                        accessibilityLabel={t('playbook.importOne')}
+                        accessibilityLabel={`${t('playbook.importOne')} — ${tpl.name}`}
+                        accessibilityHint={t('playbook.importOneHint')}
+                        accessibilityState={{ disabled: saving, busy: saving }}
                         style={[
                           styles.importOneButton,
-                          { backgroundColor: brand.primary },
+                          { backgroundColor: brand.primary, opacity: saving ? 0.5 : 1 },
                         ]}
                       >
                         <ThemedText style={styles.importOneButtonText}>+</ThemedText>
@@ -436,17 +475,20 @@ export function PlaybookLibrary({
 
                 <Pressable
                   onPress={() => handleImportAll(playbook)}
+                  disabled={saving}
                   accessibilityRole="button"
                   accessibilityLabel={`${t('playbook.importAll', {
                     n: String(playbook.templates.length),
                   })} — ${playbook.title}`}
+                  accessibilityHint={t('playbook.importAllHint')}
+                  accessibilityState={{ disabled: saving, busy: saving }}
                   style={({ pressed }) => [
                     styles.importAllButton,
-                    { backgroundColor: brand.primary, opacity: pressed ? 0.8 : 1 },
+                    { backgroundColor: brand.primary, opacity: saving ? 0.5 : pressed ? 0.8 : 1 },
                   ]}
                 >
                   <ThemedText style={styles.importAllButtonText}>
-                    {t('playbook.importAll', { n: String(playbook.templates.length) })}
+                    {saving ? t('playbook.saving') : t('playbook.importAll', { n: String(playbook.templates.length) })}
                   </ThemedText>
                 </Pressable>
               </View>

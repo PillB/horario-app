@@ -21,7 +21,7 @@ import {
 } from '@/constants/pricing';
 import { en } from '@/locales/en';
 import { es } from '@/locales/es';
-import { effectivePlanFrom, gatedClient, insertWithinLimit, PAST_DUE_GRACE_DAYS, PLAN_UNREADABLE, PlanRefusal, planGate, resolvePlan, type EntitlementRow } from '@/server/plans';
+import { effectivePlanFrom, gatedClient, insertWithinLimit, restoreWithinLimit, PAST_DUE_GRACE_DAYS, PLAN_UNREADABLE, PlanRefusal, planGate, resolvePlan, type EntitlementRow } from '@/server/plans';
 
 const NOW = new Date('2026-11-11T12:00:00Z');
 const day = (offset: number) => new Date(NOW.getTime() + offset * 86_400_000).toISOString();
@@ -221,7 +221,12 @@ describe('gatedClient', () => {
     const builder = (table: string): Record<string, unknown> => {
       const b: Record<string, unknown> = {};
       let key = table;
-      for (const m of ['select', 'eq', 'is', 'order', 'limit', 'update', 'delete', 'maybeSingle', 'single']) b[m] = () => b;
+      for (const m of ['select', 'eq', 'order', 'limit', 'update', 'delete', 'maybeSingle', 'single']) b[m] = () => b;
+      // A read of the team only (former staff left out, CHG-110) answers from `${table}:team` when the test gives one.
+      b.is = (column: string, value: unknown) => {
+        if (column === 'archived_at' && value === null && answers[`${table}:team`]) key = `${table}:team`;
+        return b;
+      };
       b.insert = () => {
         log.push(`insert:${table}`);
         return b;
@@ -230,6 +235,12 @@ describe('gatedClient', () => {
       b.range = (from: number, to: number) => {
         log.push(`range:${table}:${from}-${to}`);
         key = `${table}:range`;
+        return b;
+      };
+      // A read by a list of ids answers from `${table}:in` and logs how many ids it asked for.
+      b.in = (_column: string, values: unknown[]) => {
+        log.push(`in:${table}:${values.length}`);
+        key = `${table}:in`;
         return b;
       };
       b.then = (resolve: (r: Reply) => unknown, reject: (e: unknown) => unknown) => {
@@ -291,6 +302,18 @@ describe('gatedClient', () => {
     await expect(del.from('workers').delete().eq('id', 'w')).resolves.toBeDefined();
   });
 
+  // CHG-110: former staff keep their past shifts but are not in the people limit.
+  it('counts the team only: 12 stored people of whom 3 are former staff is within a limit of 10', async () => {
+    const answers = {
+      account_entitlements: { data: [expiredTrial], error: null },
+      workers: { data: null, error: null, count: 12 },
+      'workers:team': { data: null, error: null, count: 9 },
+      locations: { data: null, error: null, count: 1 },
+    };
+    const write = gatedClient(fakeClient(answers, []), 'acct', { action: 'upsertShiftTemplate', template: {} }, WRITES);
+    await expect(write.from('shift_templates').insert({})).resolves.toBeDefined();
+  });
+
   // CHG-109: before, a plan read that failed let the action run with no limit at all (fail open).
   it.each([
     ['a scheduling write', { action: 'upsertShiftTemplate', template: {} }, 'shift_templates'],
@@ -333,6 +356,8 @@ describe('gatedClient', () => {
       'locations:range': { data: [EXTRA_B, EXTRA_C], error: null },
     };
     const B_LOCKED = 'Branch B is not covered by your Gratis plan, which covers 1 location. Shifts there are read-only until you add it to your plan or remove a location';
+    // The English sentence stays the server's error; code and params let the app say it in Spanish (CHG-110).
+    const B_LOCKED_REFUSAL = { status: 402, error: B_LOCKED, code: 'PLAN_LOCATION_LOCKED_ONE', params: { name: 'Branch B', plan: 'Gratis' } };
     const gate = (payload: Record<string, unknown>, answers: Record<string, Reply> = overQuota, log: string[] = []) =>
       planGate(fakeClient(answers, log), 'acct', payload, WRITES);
     const WRITES_WITH_ROSTER = new Set([...WRITES, 'upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'markShiftNotified', 'upsertTimeOff']);
@@ -341,13 +366,13 @@ describe('gatedClient', () => {
 
     it('locks only the extra locations: their edit and their shifts', async () => {
       const log: string[] = [];
-      expect(await gate({ action: 'upsertLocation', location: { id: 'loc-b', name: 'B2' } }, overQuota, log)).toEqual({ status: 402, error: B_LOCKED });
+      expect(await gate({ action: 'upsertLocation', location: { id: 'loc-b', name: 'B2' } }, overQuota, log)).toEqual(B_LOCKED_REFUSAL);
       // The extras are rows from offset max (1) to count - 1 (2), in created_at, id order.
       expect(log).toContain('range:locations:1-2');
       // HQ is stored (the row read finds it) and covered: its edit goes through.
       const hqStored = { ...overQuota, locations: { data: { id: 'loc-hq' }, error: null, count: 3 } };
       expect(await gate({ action: 'upsertLocation', location: { id: 'loc-hq', name: 'HQ' } }, hqStored)).toBeNull();
-      expect(await rosterGate({ action: 'upsertRosterShift', shift: { location: ' loc-b ' } })).toEqual({ status: 402, error: B_LOCKED });
+      expect(await rosterGate({ action: 'upsertRosterShift', shift: { location: ' loc-b ' } })).toEqual(B_LOCKED_REFUSAL);
       expect(await rosterGate({ action: 'addRosterShifts', countAutoAssign: true, shifts: [{ location: 'loc-hq' }, { location: 'loc-c' }] })).toMatchObject({
         status: 402, error: expect.stringMatching(/^Branch C is not covered/),
       });
@@ -355,9 +380,9 @@ describe('gatedClient', () => {
 
     it('uses the stored row for a status change or a notify, and for an edit that moves a shift away', async () => {
       const storedAtB = { ...overQuota, roster: { data: { location: 'loc-b' }, error: null } };
-      expect(await rosterGate({ action: 'updateShiftStatus', id: 's1', status: 'Published' }, storedAtB)).toEqual({ status: 402, error: B_LOCKED });
-      expect(await rosterGate({ action: 'markShiftNotified', id: 's1' }, storedAtB)).toEqual({ status: 402, error: B_LOCKED });
-      expect(await rosterGate({ action: 'upsertRosterShift', shift: { id: 's1', location: 'loc-hq' } }, storedAtB)).toEqual({ status: 402, error: B_LOCKED });
+      expect(await rosterGate({ action: 'updateShiftStatus', id: 's1', status: 'Published' }, storedAtB)).toEqual(B_LOCKED_REFUSAL);
+      expect(await rosterGate({ action: 'markShiftNotified', id: 's1' }, storedAtB)).toEqual(B_LOCKED_REFUSAL);
+      expect(await rosterGate({ action: 'upsertRosterShift', shift: { id: 's1', location: 'loc-hq' } }, storedAtB)).toEqual(B_LOCKED_REFUSAL);
       const storedAtHq = { ...overQuota, roster: { data: { location: 'loc-hq' }, error: null } };
       expect(await rosterGate({ action: 'updateShiftStatus', id: 's1', status: 'Published' }, storedAtHq)).toBeNull();
     });
@@ -369,6 +394,22 @@ describe('gatedClient', () => {
       expect(await rosterGate({ action: 'upsertShiftTemplate', template: {} })).toBeNull();
       expect(await rosterGate({ action: 'upsertTimeOff', timeOff: {} })).toBeNull();
       expect(await gate({ action: 'upsertWorker', worker: { id: 'w1' } })).toBeNull();
+    });
+
+    // CHG-110: publishing a week judges every listed shift by its stored location.
+    it('locks a week publish that touches one shift at an extra location', async () => {
+      const gateWeek = (answers: Record<string, Reply>, ids: string[] = ['s1', 's2'], log: string[] = []) =>
+        planGate(fakeClient(answers, log), 'acct', { action: 'setShiftsStatus', ids, status: 'Published' }, new Set([...WRITES_WITH_ROSTER, 'setShiftsStatus']));
+      const oneAtB = { ...overQuota, 'roster:in': { data: [{ location: 'loc-hq' }, { location: 'loc-b' }], error: null } };
+      expect(await gateWeek(oneAtB)).toEqual(B_LOCKED_REFUSAL);
+      const allCovered = { ...overQuota, 'roster:in': { data: [{ location: 'loc-hq' }, { location: '' }, { location: 'Main Floor' }], error: null } };
+      expect(await gateWeek(allCovered)).toBeNull();
+      // 400 ids are read 150 at a time, so no request carries a URL of 400 uuids.
+      const log: string[] = [];
+      await gateWeek(allCovered, Array.from({ length: 400 }, (_, i) => `s${i}`), log);
+      expect(log.filter((l) => l.startsWith('in:roster'))).toEqual(['in:roster:150', 'in:roster:150', 'in:roster:100']);
+      const rosterDown = { ...overQuota, 'roster:in': { data: null, error: { message: 'down' } as never } };
+      expect(await gateWeek(rosterDown)).toEqual({ status: 500, error: 'Database request failed' });
     });
 
     it('fails closed when the extras or the stored shift cannot be read', async () => {
@@ -438,18 +479,28 @@ describe('gatedClient', () => {
       });
     });
 
-    it('leaves the insert to the caller when the plan has no limit, the client is not gated, or the function is missing', async () => {
+    it('leaves the insert to the caller when the plan has no limit or the client is not gated', async () => {
       const log: string[] = [];
       const pro = gated({ account_entitlements: { data: [row({})], error: null } }, log);
       await expect(insertWithinLimit(pro, 'workers', 'acct', {})).resolves.toBeNull();
       await expect(insertWithinLimit(fakeClient(gratis as never, log), 'workers', 'acct', {})).resolves.toBeNull();
       expect(log).not.toContain('rpc:insert_within_limit');
-
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-      const old = gated({ ...gratis, 'rpc:insert_within_limit': { data: null, error: { code: 'PGRST202', message: 'no function' } } });
-      await expect(insertWithinLimit(old, 'workers', 'acct', {})).resolves.toBeNull();
-      errorSpy.mockRestore();
     });
+
+    it.each(['PGRST202', '42883'])(
+      'refuses with 503 and logs the missing migration when insert_within_limit is missing (%s), never inserting without the lock (CHG-110)',
+      async (code) => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const log: string[] = [];
+        const old = gated({ ...gratis, 'rpc:insert_within_limit': { data: null, error: { code, message: 'no function' } } }, log);
+        await expect(insertWithinLimit(old, 'locations', 'acct', { name: 'x' })).rejects.toMatchObject({
+          refusal: { status: 503, error: expect.stringMatching(/Nothing was saved/) },
+        });
+        expect(log).not.toContain('insert:locations');
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/insert_within_limit is missing.*20261111000101.*locations/));
+        errorSpy.mockRestore();
+      },
+    );
 
     it('refuses with 503 instead of inserting without the limit when the plan cannot be read (CHG-109)', async () => {
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -463,6 +514,50 @@ describe('gatedClient', () => {
     it('passes a database error on', async () => {
       const client = gated({ ...gratis, 'rpc:insert_within_limit': { data: null, error: { code: '23505', message: 'dup' } } });
       await expect(insertWithinLimit(client, 'workers', 'acct', {})).resolves.toEqual({ data: null, error: { code: '23505', message: 'dup' } });
+    });
+  });
+
+  describe('restoreWithinLimit (CHG-110)', () => {
+    const gratis = {
+      account_entitlements: { data: [expiredTrial], error: null },
+      workers: { data: null, error: null, count: 9 },
+      locations: { data: null, error: null, count: 1 },
+    };
+    /** A gated client whose rpc arguments are kept. */
+    const gated = (answers: Record<string, unknown>, calls: unknown[][] = []) => {
+      const base = fakeClient(answers as Record<string, Reply>, []) as unknown as { from: unknown; rpc: (n: string) => unknown };
+      const client = { from: base.from, rpc: (name: string, args: unknown) => { calls.push([name, args]); return base.rpc(name); } };
+      return gatedClient(client as never, 'acct', { action: 'restoreWorker', id: 'w1' }, new Set([...WRITES, 'restoreWorker']));
+    };
+
+    it('passes the plan\'s people limit to restore_worker and answers with the restored row', async () => {
+      const calls: unknown[][] = [];
+      const client = gated({ ...gratis, 'rpc:restore_worker': { data: { worker: { id: 'w1', archived_at: null } }, error: null } }, calls);
+      await expect(restoreWithinLimit(client, 'acct', 'w1')).resolves.toEqual({ data: { id: 'w1', archived_at: null }, error: null });
+      expect(calls).toEqual([['restore_worker', { p_account_id: 'acct', p_worker_id: 'w1', p_limit: 10 }]]);
+    });
+
+    it('refuses with the plan sentence (402) when the team is full', async () => {
+      const client = gated({ ...gratis, 'rpc:restore_worker': { data: { limited: true, count: 10 }, error: null } });
+      await expect(restoreWithinLimit(client, 'acct', 'w1')).rejects.toMatchObject({
+        refusal: { status: 402, error: expect.stringMatching(/covers up to 10 people/) },
+      });
+    });
+
+    it('sends no limit on a plan without one (Pro)', async () => {
+      const calls: unknown[][] = [];
+      const client = gated({ account_entitlements: { data: [row({})], error: null }, 'rpc:restore_worker': { data: { worker: { id: 'w1' } }, error: null } }, calls);
+      await restoreWithinLimit(client, 'acct', 'w1');
+      expect(calls).toEqual([['restore_worker', { p_account_id: 'acct', p_worker_id: 'w1', p_limit: null }]]);
+    });
+
+    it('refuses with 503, restoring nothing, when the plan cannot be read', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const calls: unknown[][] = [];
+      const client = gated({ account_entitlements: { data: null, error: { message: 'down', code: '08006' } } }, calls);
+      await expect(restoreWithinLimit(client, 'acct', 'w1')).rejects.toMatchObject({ refusal: { status: 503 } });
+      expect(calls).toEqual([]);
+      errorSpy.mockRestore();
     });
   });
 });

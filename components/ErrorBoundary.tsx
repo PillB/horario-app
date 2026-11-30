@@ -20,6 +20,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -48,6 +49,8 @@ function DefaultFallback({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const styles = makeStyles(colors);
+  // The boundary may sit above the locale provider: English then (CHG-110).
+  const t = useOptionalT();
 
   return (
     <ThemedView
@@ -59,7 +62,7 @@ function DefaultFallback({
         testID="error-boundary-title"
         style={styles.title}
       >
-        Something went wrong
+        {t('errors.somethingWentWrong')}
       </ThemedText>
       {error ? (
         <ThemedText testID="error-boundary-message" style={styles.message}>
@@ -68,13 +71,13 @@ function DefaultFallback({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Retry"
-        accessibilityHint="Attempt to reload the section that failed"
+        accessibilityLabel={t('common.retry')}
+        accessibilityHint={t('errors.retryHint')}
         testID="error-boundary-retry"
         onPress={onRetry}
         style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
       >
-        <ThemedText style={styles.buttonText}>Try again</ThemedText>
+        <ThemedText style={styles.buttonText}>{t('common.tryAgain')}</ThemedText>
       </Pressable>
     </ThemedView>
   );

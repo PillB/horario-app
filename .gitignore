@@ -53,3 +53,6 @@ test-results/
 
 # Complexity gate test fixtures (left behind only if a test run is killed)
 scripts/complexity/tmp-fixture-*/
+
+# Screenshots written by e2e/flows.spec.ts on each run
+sim-shots/

@@ -156,8 +156,8 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
           style={styles.overlay}
           onPress={() => setOpen(false)}
           accessibilityRole="button"
-          accessibilityLabel="Close language selector"
-          accessibilityHint="Closes the list without changing the language"
+          accessibilityLabel={locale.ui.closeLanguageA11y}
+          accessibilityHint={locale.ui.closeLanguageHint}
         >
           <ThemedView style={styles.sheet}>
             <ThemedText type="defaultSemiBold" style={styles.sheetTitle}>

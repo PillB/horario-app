@@ -76,7 +76,8 @@ const truth = () => {
   const monday = mondayOf(today);
   const sunday = addDays(monday, 6);
   return {
-    workers: num(`select count(*) from workers where account_id=${acc()}`),
+    // The team: former staff (CHG-110) keep their past shifts but are not counted anywhere as people.
+    workers: num(`select count(*) from workers where account_id=${acc()} and archived_at is null`),
     templates: num(`select count(*) from shift_templates where account_id=${acc()}`),
     rosterAll: num(`select count(*) from roster where account_id=${acc()}`),
     draftsAll: num(`select count(*) from roster where account_id=${acc()} and status='Draft'`),
@@ -821,13 +822,17 @@ test('FL-14 phone width 390: Home, Scheduler, Analytics and Profile show the sam
 
 /**
  * Removes a person the way an owner would: two taps on Remove. A person with
- * shifts is not refused (F-11): the app asks whether to remove them together
- * with their shifts, and the confirm removes both in one transaction.
+ * shifts is not refused (F-11): the app asks first. On confirm their shifts from
+ * today on go; a person who has worked keeps their past shifts and becomes
+ * former staff (CHG-110), one who has not is deleted.
  */
 async function removePerson(name: string) {
   await goStep(page, 'workers');
-  const id = sql(`select id from workers where account_id=${acc()} and name='${name}'`);
+  const id = sql(`select id from workers where account_id=${acc()} and name='${name}' and archived_at is null`);
   const hasShifts = num(`select count(*) from roster where account_id=${acc()} and worker_id='${id}'`) > 0;
+  // "Today" as the server decides it: the shift's location's zone (private.business_today).
+  const pastShifts = `select count(*) from roster r where r.account_id=${acc()} and r.worker_id='${id}' and r.date < private.business_today(r.account_id, r.location)`;
+  const past = num(pastShifts);
   const btn = page.getByTestId(`remove-worker-${id}`);
   await btn.click();
   if (!hasShifts) {
@@ -839,7 +844,9 @@ async function removePerson(name: string) {
   await expect(confirm, `the app asks before removing ${name} with their shifts`).toBeVisible({ timeout: 15_000 });
   expect.soft(await screenText(page), 'the question says what happens').not.toMatch(/Record is still referenced/);
   expect(await proxyResponses(page, 'deleteWorker', 1, () => confirm.click()), `remove ${name} with their shifts`).toEqual([200]);
-  expect(num(`select count(*) from roster where account_id=${acc()} and worker_id='${id}'`), `${name}'s shifts are gone`).toBe(0);
+  expect(num(`select count(*) from roster where account_id=${acc()} and worker_id='${id}'`), `${name}'s past shifts stay, upcoming ones are gone`).toBe(past);
+  expect(num(`select count(*) from workers where id='${id}' and archived_at is not null`), past > 0 ? `${name} is former staff` : `${name} is deleted`).toBe(past > 0 ? 1 : 0);
+  expect(num(`select count(*) from workers where id='${id}'`), `${name} is kept only with past shifts`).toBe(past > 0 ? 1 : 0);
 }
 
 /** Starts a guide from the header's tour button and walks it to the end. */
@@ -860,7 +867,7 @@ const finishGuide = async (guide: string) => {
 test('FL-15 everyone deleted: Home checklist and every tab agree; the tour adds no sample rows after a failed load', async () => {
   await startSession();
   await goStep(page, 'workers');
-  const names = sql(`select string_agg(name, '|') from workers where account_id=${acc()}`).split('|').filter(Boolean);
+  const names = sql(`select string_agg(name, '|') from workers where account_id=${acc()} and archived_at is null`).split('|').filter(Boolean);
   for (const name of names) await removePerson(name);
   expect(truth().workers).toBe(0);
   const seen = await tour(page, '15a-no-workers');
@@ -887,5 +894,5 @@ test('FL-15 everyone deleted: Home checklist and every tab agree; the tour adds 
   await page.waitForTimeout(5_000);
   await shot(page, '15c-after-retry');
   // Guards the coordinator's case (g); passes today (no sample rows after a failed load or after the retry).
-  expect.soft(sql(`select coalesce(string_agg(name, ','), '') from workers where account_id=${acc()}`), 'no sample people in an account with templates and shifts').toBe('');
+  expect.soft(sql(`select coalesce(string_agg(name, ','), '') from workers where account_id=${acc()} and archived_at is null`), 'no sample people in an account with templates and shifts').toBe('');
 });

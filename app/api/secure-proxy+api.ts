@@ -21,6 +21,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
 import { TIER_META, isSubscriptionTier, tierFromLegacy } from '@/constants/pricing';
+import { codedError, type ServerErrorCode, type ServerErrorParams } from '@/utils/serverErrors';
 import {
   ENTITLEMENT_COLUMNS,
   GRANTABLE_SOURCES,
@@ -28,6 +29,8 @@ import {
   PlanRefusal,
   gatedClient,
   insertWithinLimit,
+  restoreWithinLimit,
+  lockedLocationIds,
   resolvePlan,
   type EntitlementRow,
   type EntitlementSource,
@@ -75,6 +78,12 @@ type Result = { status: number; body: unknown };
 
 const ok = (body: unknown): Result => ({ status: 200, body });
 const fail = (status: number, error: string): Result => ({ status, body: { error } });
+/**
+ * A refusal the app can show in the user's language (CHG-110): `error` is the
+ * English sentence (en.serverErrors[code]), `code` and `params` let the client
+ * pick its own (utils/serverErrors.ts).
+ */
+const failCoded = (status: number, code: ServerErrorCode, params?: ServerErrorParams): Result => ({ status, body: codedError(code, params) });
 const badRequest = (error: string) => fail(400, error);
 const notFound = () => fail(404, 'Not found');
 
@@ -88,17 +97,22 @@ const notFound = () => fail(404, 'Not found');
 const SCHEDULING_WRITE_ACTIONS = new Set([
   'upsertWorker', // includes the labor attributes (birth date, night worker, weekly-limit opt-out, no fixed hours)
   'deleteWorker',
+  // Un-archives a former person: counted against the people limit like an add (CHG-110).
+  'restoreWorker',
   'importWorkers',
   'upsertAvailability',
   'addAvailabilitySlots',
   'deleteAvailability',
   'upsertTimeOff',
+  'importTimeOff',
   'deleteTimeOff',
   'upsertShiftTemplate',
+  'addShiftTemplates',
   'deleteShiftTemplate',
   'upsertRosterShift',
   'addRosterShifts',
   'updateShiftStatus',
+  'setShiftsStatus', // publish / unpublish a week in one request (CHG-110)
   'markShiftNotified',
   'deleteRosterShift',
   'sendShiftMessage',
@@ -119,9 +133,6 @@ const MANAGER_ACTIONS = new Set([
   // A location decides which labor rules apply, so only admins set it (QA, CHG-080).
   'upsertLocation',
   'deleteLocation',
-  // Uses up the account's monthly auto-schedule allowance without saving anything; a member
-  // could spend it for the whole business (CHG-109). Applying a run is addRosterShifts.
-  'incrementAutoAssign',
   'cancelSubscription',
   'createCheckoutSession',
   'changeSubscription',
@@ -131,22 +142,43 @@ const MANAGER_ACTIONS = new Set([
 /** Writes open to members (their own data); they share the write rate limit. */
 const MEMBER_WRITE_ACTIONS = new Set(['upsertOnboarding', 'forecast']);
 
-// 23P01 from our own triggers (roster_no_overlap, template_times_no_overlap) carries a sentence
+// The sentences of our own triggers, read back into params for a coded refusal (CHG-110).
+const SHIFT_CLASH = /^This person already has a shift on (\S+) from (\S+) to (\S+)$/;
+const TEMPLATE_CLASH = /^With these times (.+) would be on two shifts at once on (\S+)\. Move or remove that shift first$/;
+const AVAILABILITY_CLASH = /^This person is already available on (\S+) from (\S+) to (\S+)$/;
+
+// 23P01 from our own triggers (roster_no_overlap, template_times_no_overlap,
+// worker_availability_no_overlap) carries a sentence
 // written for the manager. Any other 23P01 is an exclusion constraint whose text names schema objects.
 const exclusionFailure = (message: string): Result => {
+  const shift = SHIFT_CLASH.exec(message);
+  if (shift) return failCoded(409, 'SHIFT_OVERLAP', { date: shift[1], start: shift[2], end: shift[3] });
   if (message.startsWith('This person already has a shift')) return fail(409, `${message}. Reload and try again`);
+  const times = TEMPLATE_CLASH.exec(message);
+  if (times) return failCoded(409, 'TEMPLATE_TIMES_OVERLAP', { name: times[1], date: times[2] });
   if (message.startsWith('With these times')) return fail(409, message);
-  return fail(409, 'Conflicting record');
+  // worker_availability_no_overlap (CHG-110): the slot it names is the one in the way.
+  const slot = AVAILABILITY_CLASH.exec(message);
+  if (slot) return failCoded(409, 'AVAILABILITY_OVERLAP', { day: slot[1], from: slot[2], to: slot[3] });
+  if (message.startsWith('This person is already available')) {
+    return fail(409, `${message}. Nothing was saved. Change the hours, or remove that slot first`);
+  }
+  return failCoded(409, 'CONFLICT');
 };
 
 /** Database refusals the manager can act on, by SQLSTATE; null = not one of ours (a 500). */
 const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
-  '23505': () => fail(409, 'Conflicting record'),
-  '23503': () => fail(409, 'Record is still referenced'),
+  '23505': () => failCoded(409, 'CONFLICT'),
+  '23503': () => failCoded(409, 'STILL_REFERENCED'),
   '23P01': exclusionFailure,
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
-  '23514': (message) =>
-    message.includes('roster_notified_needs_published') ? fail(409, 'Only a published shift can be marked as told. Publish it first') : null,
+  '23514': (message) => {
+    if (message.includes('roster_notified_needs_published')) return failCoded(409, 'NOTIFY_NEEDS_PUBLISHED');
+    // Trigger roster_worker_active (CHG-110): its sentence is written for the manager.
+    if (message === 'This person is former staff. Restore them on the team step before giving them shifts') return failCoded(409, 'WORKER_ARCHIVED');
+    if (message.startsWith('This person is former staff')) return fail(409, message);
+    return null;
+  },
 };
 
 /** Logs the database error and returns a generic message. */
@@ -202,8 +234,8 @@ async function updateOrInsert<Row>(
       if (readError) return { error: dbFailure(`read ${table}`, readError) };
       return {
         error: current
-          ? fail(409, 'Someone else changed this while you were editing. Reload to see their change, then try again')
-          : fail(404, 'This was deleted while you were editing'),
+          ? failCoded(409, 'EDIT_CONFLICT')
+          : failCoded(404, 'EDIT_DELETED'),
       };
     }
   }
@@ -216,7 +248,7 @@ async function updateOrInsert<Row>(
     // The row this one points to (a worker, a template) was deleted while this request ran.
     if (error.code === '23503') {
       console.error(`[secure-proxy] insert ${table}:`, error.code, error.message ?? '');
-      return { error: fail(409, 'Something this refers to was just deleted. Reload and try again') };
+      return { error: failCoded(409, 'REFERENCE_DELETED') };
     }
     return { error: dbFailure(`insert ${table}`, error) };
   }
@@ -227,10 +259,10 @@ async function updateOrInsert<Row>(
  * What a refused delete (23503: roster shifts still point at the row) tells the
  * manager to do, per table (F-11, CHG-109; before, "Record is still referenced").
  */
-export const IN_USE_MESSAGES: Record<string, string> = {
-  workers: 'This person still has shifts on the roster. Remove them together with their shifts, or remove those shifts first',
-  shift_templates: 'Shifts on the roster use this template. Remove or change those shifts first, or keep the template',
-};
+const IN_USE_CODES: Record<string, ServerErrorCode> = { workers: 'IN_USE_WORKER', shift_templates: 'IN_USE_TEMPLATE' };
+export const IN_USE_MESSAGES: Record<string, string> = Object.fromEntries(
+  Object.entries(IN_USE_CODES).map(([table, code]) => [table, codedError(code).error]),
+);
 
 async function deleteOwned(client: SupabaseClient, table: string, ctx: AuthContext, id: unknown): Promise<Result> {
   if (!isUuid(id)) return badRequest('id must be a UUID');
@@ -240,27 +272,49 @@ async function deleteOwned(client: SupabaseClient, table: string, ctx: AuthConte
     .eq('id', id)
     .eq('account_id', ctx.accountId)
     .select('id');
-  if (error?.code === '23503' && IN_USE_MESSAGES[table]) {
+  if (error?.code === '23503' && IN_USE_CODES[table]) {
     console.error(`[secure-proxy] delete ${table}:`, error.code, error.message ?? '');
-    return fail(409, IN_USE_MESSAGES[table]);
+    return failCoded(409, IN_USE_CODES[table]);
   }
   if (error) return dbFailure(`delete ${table}`, error);
   return (data ?? []).length ? ok({ success: true }) : notFound();
 }
 
+const countOf = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
 /**
- * Removes a person. With `withShifts: true` (the manager confirmed it in the app)
- * their roster shifts are removed in the same transaction (delete_worker_with_shifts,
- * F-11); without it a person with shifts is refused (409) and nothing changes.
+ * Removes a person. Without `withShifts` a person with any roster shift is
+ * refused (409) and nothing changes. With `withShifts: true` (the manager
+ * confirmed it in the app) remove_worker (CHG-110) removes their shifts from
+ * today on and keeps the earlier ones: a person left with past shifts becomes
+ * former staff (`outcome: 'archived'`), one without is deleted (`'deleted'`).
  */
 async function deleteWorker(client: SupabaseClient, ctx: AuthContext, id: unknown, withShifts: unknown): Promise<Result> {
   if (withShifts !== true) return deleteOwned(client, 'workers', ctx, id);
   if (!isUuid(id)) return badRequest('id must be a UUID');
-  const { data, error } = await client.rpc('delete_worker_with_shifts', { p_account_id: ctx.accountId, p_worker_id: id });
+  const { data, error } = await client.rpc('remove_worker', { p_account_id: ctx.accountId, p_worker_id: id });
   if (error?.code === 'P0002') return notFound();
-  if (error) return dbFailure('delete_worker_with_shifts', error);
-  const removed = (data as { removedShifts?: unknown } | null)?.removedShifts;
-  return ok({ success: true, removedShifts: typeof removed === 'number' ? removed : 0 });
+  if (error) return dbFailure('remove_worker', error);
+  const answer = (data ?? {}) as { outcome?: unknown; removedShifts?: unknown; keptShifts?: unknown };
+  return ok({
+    success: true,
+    outcome: answer.outcome === 'archived' ? 'archived' : 'deleted',
+    removedShifts: countOf(answer.removedShifts),
+    keptShifts: countOf(answer.keptShifts),
+  });
+}
+
+/**
+ * Brings a former person back to the team (CHG-110). The plan's people limit is
+ * counted in the same transaction (restore_worker, the lock insert_within_limit
+ * takes): with no room the answer is 402 and nothing changes.
+ */
+async function restoreWorker(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
+  if (!isUuid(id)) return badRequest('id must be a UUID');
+  const { data, error } = await restoreWithinLimit(client, ctx.accountId, id);
+  if (error?.code === 'P0002') return notFound();
+  if (error) return dbFailure('restore_worker', error);
+  return ok({ success: true, worker: rowToWorker(data as WorkerRow) });
 }
 
 /** True when every id exists in `table` for the caller's tenant. */
@@ -769,11 +823,11 @@ async function upsertOnboarding(client: SupabaseClient, ctx: AuthContext, flags:
 
 // ─── Workers ──────────────────────────────────────────────────────────────────
 
-const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, created_at, updated_at';
+const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, archived_at, created_at, updated_at';
 type WorkerRow = {
   id: string; account_id: string; name: string; role: string; skills: string[] | null;
   birth_date: string | null; night_worker: boolean | null; weekly_limit_opt_out: boolean | null; no_fixed_hours: boolean | null;
-  created_at?: string; updated_at?: string;
+  archived_at?: string | null; created_at?: string; updated_at?: string;
 };
 
 const rowToWorker = (row: WorkerRow) => ({
@@ -786,17 +840,23 @@ const rowToWorker = (row: WorkerRow) => ({
   nightWorker: Boolean(row.night_worker),
   weeklyLimitOptOut: Boolean(row.weekly_limit_opt_out),
   noFixedHours: Boolean(row.no_fixed_hours),
+  // Set: former staff since then (CHG-110), kept for their past shifts.
+  archivedAt: row.archived_at ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
 
-async function listWorkers(client: SupabaseClient, ctx: AuthContext, pageInput: unknown): Promise<Result> {
+/**
+ * The team. Former staff (CHG-110) only with `includeFormer: true`, for the
+ * screens that name people in past shifts (Analytics, the roster history, the
+ * former-staff list); every other reader gets the people who can be scheduled.
+ */
+async function listWorkers(client: SupabaseClient, ctx: AuthContext, pageInput: unknown, includeFormer: unknown): Promise<Result> {
   const page = readPage(pageInput);
   if (typeof page === 'string') return badRequest(page);
-  const { data, error } = await client
-    .from('workers')
-    .select(WORKER_COLUMNS)
-    .eq('account_id', ctx.accountId)
+  if (includeFormer !== undefined && typeof includeFormer !== 'boolean') return badRequest('includeFormer must be true or false');
+  const query = client.from('workers').select(WORKER_COLUMNS).eq('account_id', ctx.accountId);
+  const { data, error } = await (includeFormer ? query : query.is('archived_at', null))
     .order('name', { ascending: true })
     .order('id', { ascending: true })
     .range(...pageRange(page));
@@ -983,7 +1043,13 @@ async function addAvailabilitySlots(client: SupabaseClient, ctx: AuthContext, sl
   const rows = checked.map((s) => ({
     id: s.id, account_id: ctx.accountId, worker_id: s.workerId, day_of_week: s.dayOfWeek, from_time: s.fromTime, to_time: s.toTime,
   }));
-  const known = await client.from('worker_availability').select(AVAILABILITY_COLUMNS).in('id', rows.map((r) => r.id));
+  // Only this account's rows: an id another tenant stored is not looked at (no existence
+  // signal); the plain insert below then fails on the primary key, whole (CHG-110).
+  const known = await client
+    .from('worker_availability')
+    .select(AVAILABILITY_COLUMNS)
+    .eq('account_id', ctx.accountId)
+    .in('id', rows.map((r) => r.id));
   if (known.error) return dbFailure('read worker_availability', known.error);
   const stored = (known.data ?? []) as AvailabilityRow[];
   if (stored.length > 0) {
@@ -1020,7 +1086,7 @@ async function availabilityClash(client: SupabaseClient, ctx: AuthContext, rows:
   if (matches.every((m) => m !== undefined)) {
     return ok({ success: true, availability: (matches as AvailabilityRow[]).map(rowToAvailability) });
   }
-  return fail(409, 'One of these days already has availability starting at that time. Nothing was saved. Reload and try again');
+  return failCoded(409, 'AVAILABILITY_SAME_START');
 }
 
 // ─── Days off ─────────────────────────────────────────────────────────────────
@@ -1050,27 +1116,65 @@ async function listTimeOff(client: SupabaseClient, ctx: AuthContext, payload: un
   return ok({ ...meta, timeOff: rows.map(rowToTimeOff) });
 }
 
-/** One day off per worker and date: saving the same day again replaces its reason. */
-async function upsertTimeOff(client: SupabaseClient, ctx: AuthContext, input: unknown): Promise<Result> {
-  if (!isRecord(input)) return badRequest('timeOff is required');
-  const { workerId, date, reason } = input;
-  if (!isUuid(workerId)) return badRequest('workerId must be a UUID');
-  if (!isISODate(date)) return badRequest('date must be a real YYYY-MM-DD date');
-  if (reason !== undefined && typeof reason !== 'string') return badRequest('reason must be text');
+type TimeOffValues = { id?: string; worker_id: string; date: string; reason: string };
+
+/** One day off as the client sends it, or the 400 sentence. `id` is the client's id for a new row. */
+function readTimeOff(input: unknown, requireId: boolean): TimeOffValues | string {
+  if (!isRecord(input)) return 'timeOff is required';
+  const { id, workerId, date, reason } = input;
+  if (id !== undefined && !isUuid(id)) return 'id must be a UUID';
+  if (requireId && id === undefined) return 'id is required';
+  if (!isUuid(workerId)) return 'workerId must be a UUID';
+  if (!isISODate(date)) return 'date must be a real YYYY-MM-DD date';
+  if (reason !== undefined && typeof reason !== 'string') return 'reason must be text';
   const text = typeof reason === 'string' ? reason.trim() : '';
-  if (text.length > TIME_OFF_MAX_REASON) return badRequest(`reason must be ${TIME_OFF_MAX_REASON} characters or fewer`);
+  if (text.length > TIME_OFF_MAX_REASON) return `reason must be ${TIME_OFF_MAX_REASON} characters or fewer`;
+  return { ...(id !== undefined ? { id } : {}), worker_id: workerId, date, reason: text };
+}
 
-  const owns = await ownsAll(client, 'workers', ctx, [workerId]);
-  if (owns !== true) return owns === false ? notFound() : owns;
+/**
+ * Saves days off in one statement (upsert_time_off, 20261130000116), all or none.
+ * One day off per worker and date: saving the same day again replaces its reason
+ * and keeps the stored id, so a retry after a lost answer (same id, or a new id
+ * for the same worker and date) is the same row. An id stored for another worker,
+ * date or account fails the statement on the primary key: 409, nothing saved.
+ */
+async function saveTimeOff(client: SupabaseClient, ctx: AuthContext, rows: TimeOffValues[]): Promise<{ rows: TimeOffRow[] } | { error: Result }> {
+  const owns = await ownsAll(client, 'workers', ctx, rows.map((r) => r.worker_id));
+  if (owns !== true) return { error: owns === false ? notFound() : owns };
+  const { data, error } = await client.rpc('upsert_time_off', { p_account_id: ctx.accountId, p_rows: rows });
+  if (error) return { error: dbFailure('upsert worker_time_off', error) };
+  return { rows: (data ?? []) as TimeOffRow[] };
+}
 
-  // The worker is the caller's, so a conflicting row is too.
-  const { data, error } = await client
-    .from('worker_time_off')
-    .upsert({ account_id: ctx.accountId, worker_id: workerId, date, reason: text }, { onConflict: 'worker_id,date' })
-    .select(TIME_OFF_COLUMNS)
-    .single();
-  if (error) return dbFailure('upsert worker_time_off', error);
-  return ok({ success: true, timeOff: rowToTimeOff(data as TimeOffRow) });
+/** One day off; `id` (optional) is the client's id for a new row. */
+async function upsertTimeOff(client: SupabaseClient, ctx: AuthContext, input: unknown): Promise<Result> {
+  const row = readTimeOff(input, false);
+  if (typeof row === 'string') return badRequest(row);
+  const saved = await saveTimeOff(client, ctx, [row]);
+  if ('error' in saved) return saved.error;
+  return saved.rows[0] ? ok({ success: true, timeOff: rowToTimeOff(saved.rows[0]) }) : fail(500, 'Database request failed');
+}
+
+/** Days off per request when several are saved at once (the device's old days off, uploaded once). */
+export const TIME_OFF_BATCH_MAX = 1000;
+
+/** Several days off in one request: all of them or none. Each carries its client id. */
+async function importTimeOff(client: SupabaseClient, ctx: AuthContext, list: unknown): Promise<Result> {
+  if (!Array.isArray(list) || list.length === 0 || list.length > TIME_OFF_BATCH_MAX) {
+    return badRequest(`timeOff must be a list of 1 to ${TIME_OFF_BATCH_MAX} days off`);
+  }
+  const rows: TimeOffValues[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const row = readTimeOff(list[i], true);
+    if (typeof row === 'string') return badRequest(`Day off ${i + 1}: ${row}`);
+    rows.push(row);
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each day off needs a different id');
+  if (new Set(rows.map((r) => `${r.worker_id}|${r.date}`)).size !== rows.length) return badRequest('Each person and date may appear once');
+  const saved = await saveTimeOff(client, ctx, rows);
+  if ('error' in saved) return saved.error;
+  return ok({ success: true, timeOff: saved.rows.map(rowToTimeOff) });
 }
 
 // ─── Shift templates ──────────────────────────────────────────────────────────
@@ -1117,6 +1221,46 @@ async function upsertTemplate(client: SupabaseClient, ctx: AuthContext, tmpl: un
     ifUpdatedAt,
   );
   return 'error' in result ? result.error : ok({ success: true, template: rowToTemplate(result.row) });
+}
+
+/** Templates per request when several are added at once (a playbook). */
+export const TEMPLATE_BATCH_MAX = 50;
+
+type TemplateOutcome = { id: string; outcome: 'added' | 'already_saved' | 'duplicate'; template: TemplateRow };
+
+/**
+ * Adds several templates (a playbook) in one transaction, all or none
+ * (add_shift_templates, 20261130000116). Each carries its client id, kept until
+ * the save succeeds, so a retry after a lost answer is the same rows
+ * ("already_saved"). A template equal to one the account already has (same
+ * name ignoring case, role and hours) is skipped ("duplicate") and the stored one
+ * is answered: the server judges duplicates behind a per-account lock, so a
+ * double tap cannot save the set twice. An id stored by another account fails
+ * the whole batch (409).
+ */
+async function addShiftTemplates(client: SupabaseClient, ctx: AuthContext, list: unknown): Promise<Result> {
+  if (!Array.isArray(list) || list.length === 0 || list.length > TEMPLATE_BATCH_MAX) {
+    return badRequest(`templates must be a list of 1 to ${TEMPLATE_BATCH_MAX} templates`);
+  }
+  const rows: Record<string, unknown>[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const checked = validateShiftTemplateInput(list[i]);
+    if (!checked.ok) return badRequest(`Template ${i + 1}: ${checked.error}`);
+    const { id, name, role, startTime, endTime, coverage } = checked.value;
+    if (id === undefined) return badRequest(`Template ${i + 1}: id is required`);
+    rows.push({ id, name, role, start_time: startTime, end_time: endTime, coverage });
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each template needs a different id');
+  const sameTemplate = (r: Record<string, unknown>) => `${String(r.name).toLowerCase()}|${String(r.role)}|${String(r.start_time)}|${String(r.end_time)}`;
+  if (new Set(rows.map(sameTemplate)).size !== rows.length) return badRequest('Each template may appear once');
+
+  const { data, error } = await client.rpc('add_shift_templates', { p_account_id: ctx.accountId, p_rows: rows });
+  if (error) return dbFailure('add shift_templates', error);
+  const outcomes = (data ?? []) as TemplateOutcome[];
+  return ok({
+    success: true,
+    results: outcomes.map((o) => ({ id: o.id, outcome: o.outcome, template: rowToTemplate(o.template) })),
+  });
 }
 
 // ─── Roster ───────────────────────────────────────────────────────────────────
@@ -1171,7 +1315,7 @@ async function listRoster(client: SupabaseClient, ctx: AuthContext, p: Record<st
  * on, so a change made in between gives 409 instead of keeping a stale flag.
  */
 /** Shown when a roster shift names a location that is not one of the account's. */
-export const UNKNOWN_LOCATION = 'Unknown location. Choose one of your locations, or leave the location empty';
+export const UNKNOWN_LOCATION = codedError('UNKNOWN_LOCATION').error;
 
 /**
  * A roster shift's location is '' or the id of one of the account's locations
@@ -1184,7 +1328,7 @@ async function rosterLocationsRefusal(client: SupabaseClient, ctx: AuthContext, 
   if (named.length === 0) return null;
   const owns = named.every(isUuid) ? await ownsAll(client, 'locations', ctx, named) : false;
   if (owns === true) return null;
-  return owns === false ? badRequest(UNKNOWN_LOCATION) : owns;
+  return owns === false ? failCoded(400, 'UNKNOWN_LOCATION') : owns;
 }
 
 async function upsertRosterShift(client: SupabaseClient, ctx: AuthContext, shift: unknown): Promise<Result> {
@@ -1234,7 +1378,7 @@ async function updateRosterRow(client: SupabaseClient, ctx: AuthContext, id: str
     .select(ROSTER_COLUMNS)
     .maybeSingle();
   if (error) return dbFailure('update roster', error);
-  if (!data) return fail(409, 'The shift changed while saving. Reload and try again');
+  if (!data) return failCoded(409, 'SHIFT_CHANGED');
   return ok({ success: true, shift: rowToRosterShift(data as RosterRow) });
 }
 
@@ -1260,7 +1404,7 @@ async function applyAutoAssignRun(client: SupabaseClient, ctx: AuthContext, rows
   const usedUp: RosterWrite = {
     data: null,
     error: {
-      refusal: fail(402, `The ${TIER_META[resolved.plan.plan].label} plan includes ${autoWeeks(limit)} a month, already used this month. Nothing was added. Upgrade to auto-fill every week`),
+      refusal: autoFillUsed(TIER_META[resolved.plan.plan].label, limit),
     },
   };
   if (error?.code === 'PGRST202' || error?.code === '42883') return countThenInsert(client, ctx, rows, limit, usedUp);
@@ -1287,15 +1431,16 @@ async function countThenInsert(
   return client.from('roster').insert(rows).select(ROSTER_COLUMNS);
 }
 
-/** "1 auto-filled week" / "2 auto-filled weeks": what one counted run buys on a limited plan. */
-const autoWeeks = (limit: number | null): string => `${limit} auto-filled week${limit === 1 ? '' : 's'}`;
+/** The plan's auto-filled weeks of this month are used up (402); one counted run buys one week. */
+const autoFillUsed = (plan: string, limit: number | null): Result =>
+  limit === 1 ? failCoded(402, 'AUTO_FILL_USED_ONE', { plan }) : failCoded(402, 'AUTO_FILL_USED', { plan, n: String(limit) });
 
 /**
  * On a plan with a monthly limit one counted run fills one week (Monday to Sunday, CHG-108):
  * a batch that spans two weeks is refused, so one run cannot fill the month.
  */
 export function autoScheduleWeekRefusal(rows: readonly Record<string, unknown>[]): Result | null {
-  return inOneIsoWeek(rows.map((r) => String(r.date))) ? null : badRequest('An auto-schedule on this plan fills one week, Monday to Sunday. Apply one week at a time');
+  return inOneIsoWeek(rows.map((r) => String(r.date))) ? null : failCoded(400, 'AUTO_FILL_ONE_WEEK');
 }
 
 /** True when the account's plan limits auto-schedules a month (Gratis); a Result when the plan cannot be read. */
@@ -1316,19 +1461,23 @@ const ADD_ROSTER_SHIFTS_MAX = 1000;
  * request with 409 and nothing is added.
  */
 /** Sentences for the batch insert's database refusals; nothing was saved in any of them. */
-const ADD_ROSTER_SHIFTS_CONFLICTS: Record<string, (message?: string) => string> = {
-  '23505': () => 'One of these shifts is already on the roster. Nothing was added. Reload and try again',
+const ADD_ROSTER_SHIFTS_CONFLICTS: Record<string, (message?: string) => Result> = {
+  '23505': () => failCoded(409, 'BATCH_SHIFT_DUPLICATE'),
   // Only our own trigger's sentence is passed on (it names the clash); any other 23P01 text names schema objects.
-  '23P01': (message) =>
-    `${message?.startsWith('This person already has a shift') ? message : 'One of these shifts overlaps another shift of the same person'}. Nothing was added. Reload and run auto-assign again`,
-  '23503': () => 'Something these shifts refer to was just deleted. Nothing was added. Reload and try again',
+  '23P01': (message) => {
+    const clash = SHIFT_CLASH.exec(message ?? '');
+    if (clash) return failCoded(409, 'BATCH_SHIFT_OVERLAP', { date: clash[1], start: clash[2], end: clash[3] });
+    if (message?.startsWith('This person already has a shift')) return fail(409, `${message}. Nothing was added. Reload and run auto-assign again`);
+    return failCoded(409, 'BATCH_SHIFT_OVERLAP_ANY');
+  },
+  '23503': () => failCoded(409, 'BATCH_REFERENCE_DELETED'),
 };
 
 export function addRosterShiftsFailure(error: { code?: string; message?: string }): Result {
   const conflict = error.code ? ADD_ROSTER_SHIFTS_CONFLICTS[error.code] : undefined;
   if (!conflict) return dbFailure('add roster shifts', error);
   console.error('[secure-proxy] add roster shifts:', error.code, error.message ?? '');
-  return fail(409, conflict(error.message));
+  return conflict(error.message);
 }
 
 async function addRosterShifts(client: SupabaseClient, ctx: AuthContext, shifts: unknown, countAutoAssign?: unknown): Promise<Result> {
@@ -1413,6 +1562,34 @@ async function updateShiftStatus(client: SupabaseClient, ctx: AuthContext, id: u
   return existing ? ok({ success: true, shift: rowToRosterShift(existing) }) : notFound();
 }
 
+/** Shifts one setShiftsStatus request may change (a month of a large team; matches set_roster_status). */
+export const SET_SHIFTS_STATUS_MAX = 1000;
+
+/**
+ * Publishes or unpublishes a list of the caller's shifts in one database
+ * transaction (set_roster_status, migration 20261130000114): all or none. An id
+ * that is not one of the account's shifts (another tenant's, or removed
+ * meanwhile) refuses the whole request with 404 and nothing changes. Shifts that
+ * already have the status are left as they are; the others get it with "told"
+ * cleared, as updateShiftStatus does. Returns every listed shift as stored.
+ */
+async function setShiftsStatus(client: SupabaseClient, ctx: AuthContext, ids: unknown, status: unknown): Promise<Result> {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > SET_SHIFTS_STATUS_MAX) {
+    return badRequest(`ids must be a list of 1 to ${SET_SHIFTS_STATUS_MAX} shift ids`);
+  }
+  if (!ids.every(isUuid)) return badRequest('Every id must be a UUID');
+  if (new Set(ids).size !== ids.length) return badRequest('Each shift may be listed once');
+  if (!isShiftStatus(status)) return badRequest('status must be Draft or Published');
+  const { data, error } = await client.rpc('set_roster_status', { p_account_id: ctx.accountId, p_ids: ids, p_status: status });
+  if (error?.code === 'P0002') return failCoded(404, 'SHIFTS_GONE');
+  if (error?.code === 'PGRST202' || error?.code === '42883') {
+    console.error('[secure-proxy] set_roster_status is missing; apply migration 20261130000114.');
+    return fail(503, 'Publishing a whole week is not available yet. Publish the shifts one at a time');
+  }
+  if (error) return dbFailure('set roster status', error);
+  return ok({ success: true, shifts: ((data ?? []) as RosterRow[]).map(rowToRosterShift) });
+}
+
 /** Only a published shift can be marked notified: 409 for a draft, 404 for another tenant's id. */
 async function markShiftNotified(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
   if (!isUuid(id)) return badRequest('id must be a UUID');
@@ -1428,7 +1605,7 @@ async function markShiftNotified(client: SupabaseClient, ctx: AuthContext, id: u
   if (data) return ok({ success: true, shift: rowToRosterShift(data as RosterRow) });
   const existing = await ownRosterRow(client, ctx, id);
   if (isResult(existing)) return existing;
-  return existing ? fail(409, 'Publish the shift before notifying') : notFound();
+  return existing ? failCoded(409, 'NOTIFY_UNPUBLISHED') : notFound();
 }
 
 // ─── Shift messages ───────────────────────────────────────────────────────────
@@ -1644,23 +1821,6 @@ async function getUsageLimit(client: SupabaseClient, ctx: AuthContext): Promise<
   return ok({ count, limit, canAutoAssign: limit === null || count < limit });
 }
 
-async function incrementAutoAssign(client: SupabaseClient, ctx: AuthContext): Promise<Result> {
-  const resolved = await resolvePlan(client, ctx.accountId);
-  if (!resolved.ok) return dbFailure('resolve plan', resolved.error);
-  const limit = resolved.plan.limits.maxAutoSchedulesPerMonth;
-  const { data, error } = await client.rpc('consume_auto_assign', {
-    p_user_id: ctx.userId,
-    p_account_id: ctx.accountId,
-    p_limit: limit,
-  });
-  if (error) return dbFailure('consume_auto_assign', error);
-  const count = Number(data ?? 0);
-  if (count < 0) {
-    return fail(402, `The ${TIER_META[resolved.plan.plan].label} plan includes ${autoWeeks(limit)} a month, already used this month. Upgrade to auto-fill every week`);
-  }
-  return ok({ success: true, count, limit, canAutoAssign: limit === null || count < limit });
-}
-
 // ─── POS sales ────────────────────────────────────────────────────────────────
 
 async function uploadPosSales(client: SupabaseClient, ctx: AuthContext, rows: unknown): Promise<Result> {
@@ -1751,10 +1911,13 @@ async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promis
 
   const resolved = await resolvePlan(client, ctx.accountId);
   if (!resolved.ok) return dbFailure('resolve plan', resolved.error);
-  const [workers, locations, autoAssign] = await Promise.all([
-    client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId),
+  const [workers, locations, autoAssign, locked] = await Promise.all([
+    // The plan's people limit counts the team, not former staff (CHG-110).
+    client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId).is('archived_at', null),
     client.from('locations').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId),
     client.rpc('auto_assign_month_count', { p_account_id: ctx.accountId }),
+    // The locations the gate would refuse writes at (same rule), so the client can say so up front.
+    lockedLocationIds(client, ctx.accountId, resolved.plan.limits.maxLocations),
   ]);
   return ok({
     subscription: rowToSubscription(data as Record<string, unknown>),
@@ -1763,6 +1926,8 @@ async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promis
       workers: workers.count ?? 0,
       locations: locations.count ?? 0,
       autoSchedulesThisMonth: Number(autoAssign.data ?? 0),
+      // null: could not be read (the client then shows no lock; the server still enforces it).
+      lockedLocationIds: locked,
     },
     isPlatformAdmin: isPlatformAdmin(ctx),
   });
@@ -1911,46 +2076,14 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return getOnboarding(client, ctx);
     case 'upsertOnboarding':
       return upsertOnboarding(client, ctx, p.flags);
-    case 'listWorkers':
-      return listWorkers(client, ctx, p.page);
-    case 'upsertWorker':
-      return upsertWorker(client, ctx, p.worker, p.ifUpdatedAt);
-    case 'deleteWorker':
-      return deleteWorker(client, ctx, p.id, p.withShifts);
-    case 'importWorkers':
-      return importWorkers(client, ctx, p.workers);
-    case 'listWorkerAvailability':
-      return listAvailability(client, ctx, p.page);
-    case 'upsertAvailability':
-      return upsertAvailability(client, ctx, p.availability);
-    case 'addAvailabilitySlots':
-      return addAvailabilitySlots(client, ctx, p.availability);
-    case 'deleteAvailability':
-      return deleteOwned(client, 'worker_availability', ctx, p.id);
-    case 'listTimeOff':
-      return listTimeOff(client, ctx, p);
-    case 'upsertTimeOff':
-      return upsertTimeOff(client, ctx, p.timeOff);
-    case 'deleteTimeOff':
-      return deleteOwned(client, 'worker_time_off', ctx, p.id);
     case 'listShiftTemplates':
       return listTemplates(client, ctx, p.page);
     case 'upsertShiftTemplate':
       return upsertTemplate(client, ctx, p.template, p.ifUpdatedAt);
+    case 'addShiftTemplates':
+      return addShiftTemplates(client, ctx, p.templates);
     case 'deleteShiftTemplate':
       return deleteOwned(client, 'shift_templates', ctx, p.id);
-    case 'listRoster':
-      return listRoster(client, ctx, p);
-    case 'upsertRosterShift':
-      return upsertRosterShift(client, ctx, p.shift);
-    case 'addRosterShifts':
-      return addRosterShifts(client, ctx, p.shifts, p.countAutoAssign);
-    case 'updateShiftStatus':
-      return updateShiftStatus(client, ctx, p.id, p.status);
-    case 'markShiftNotified':
-      return markShiftNotified(client, ctx, p.id);
-    case 'deleteRosterShift':
-      return deleteOwned(client, 'roster', ctx, p.id);
     case 'sendShiftMessage':
       return sendShiftMessage(client, ctx, p.id, p.body);
     case 'listShiftMessages':
@@ -1965,8 +2098,6 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return listLocationHistory(client, ctx, p);
     case 'getUsageLimit':
       return getUsageLimit(client, ctx);
-    case 'incrementAutoAssign':
-      return incrementAutoAssign(client, ctx);
     case 'uploadPosSales':
       return uploadPosSales(client, ctx, p.rows);
     case 'listPosSales':
@@ -1987,6 +2118,62 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return adminGrantEntitlement(client, ctx, p);
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
+    default:
+      return dispatchRoster(client, ctx, p) ?? dispatchTeam(client, ctx, p);
+  }
+}
+
+/** The roster's and later actions (split from dispatch to keep it under the complexity ceiling, CHG-110); null for any other action. */
+function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'listRoster':
+      return listRoster(client, ctx, p);
+    case 'upsertRosterShift':
+      return upsertRosterShift(client, ctx, p.shift);
+    case 'addRosterShifts':
+      return addRosterShifts(client, ctx, p.shifts, p.countAutoAssign);
+    case 'updateShiftStatus':
+      return updateShiftStatus(client, ctx, p.id, p.status);
+    case 'setShiftsStatus':
+      return setShiftsStatus(client, ctx, p.ids, p.status);
+    case 'markShiftNotified':
+      return markShiftNotified(client, ctx, p.id);
+    case 'deleteRosterShift':
+      return deleteOwned(client, 'roster', ctx, p.id);
+    default:
+      return null;
+  }
+}
+
+/** The team step's actions: people, availability, days off (split from dispatch for the complexity ceiling). */
+async function dispatchTeam(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> {
+  switch (p.action) {
+    case 'listWorkers':
+      return listWorkers(client, ctx, p.page, p.includeFormer);
+    case 'upsertWorker':
+      return upsertWorker(client, ctx, p.worker, p.ifUpdatedAt);
+    case 'deleteWorker':
+      return deleteWorker(client, ctx, p.id, p.withShifts);
+    case 'restoreWorker':
+      return restoreWorker(client, ctx, p.id);
+    case 'importWorkers':
+      return importWorkers(client, ctx, p.workers);
+    case 'listWorkerAvailability':
+      return listAvailability(client, ctx, p.page);
+    case 'upsertAvailability':
+      return upsertAvailability(client, ctx, p.availability);
+    case 'addAvailabilitySlots':
+      return addAvailabilitySlots(client, ctx, p.availability);
+    case 'deleteAvailability':
+      return deleteOwned(client, 'worker_availability', ctx, p.id);
+    case 'listTimeOff':
+      return listTimeOff(client, ctx, p);
+    case 'upsertTimeOff':
+      return upsertTimeOff(client, ctx, p.timeOff);
+    case 'importTimeOff':
+      return importTimeOff(client, ctx, p.timeOff);
+    case 'deleteTimeOff':
+      return deleteOwned(client, 'worker_time_off', ctx, p.id);
     default:
       return badRequest('Unsupported action');
   }
@@ -2028,7 +2215,7 @@ export async function POST(request: Request): Promise<Response> {
   const isWrite = MANAGER_ACTIONS.has(payload.action) || MEMBER_WRITE_ACTIONS.has(payload.action);
   const verdict = rateLimiter.hit(`${auth.ctx.userId}:${isWrite ? 'w' : 'r'}`, isWrite ? WRITE_LIMIT : READ_LIMIT);
   if (!verdict.allowed) {
-    const response = respond(fail(429, 'Too many requests. Wait a moment and try again'));
+    const response = respond(failCoded(429, 'RATE_LIMITED'));
     response.headers.set('Retry-After', String(verdict.retryAfterSeconds));
     return response;
   }
@@ -2043,7 +2230,10 @@ export async function POST(request: Request): Promise<Response> {
     // The plan is checked at the action's first database request (server/plans.ts).
     return respond(await dispatch(gatedClient(client, auth.ctx.accountId, payload, SCHEDULING_WRITE_ACTIONS), auth.ctx, payload));
   } catch (error) {
-    if (error instanceof PlanRefusal) return respond(fail(error.refusal.status, error.refusal.error));
+    if (error instanceof PlanRefusal) {
+      const { status, ...body } = error.refusal;
+      return respond({ status, body });
+    }
     console.error('[secure-proxy] request failed', error);
     return respond(fail(500, 'Request failed'));
   }

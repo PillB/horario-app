@@ -75,6 +75,12 @@ describe('secure proxy scheduling validation (no database)', () => {
     ['a status other than Draft / Published', { action: 'updateShiftStatus', id: W1, status: 'Archived' }, /Draft or Published/],
     ['a status change for a non-UUID id', { action: 'updateShiftStatus', id: 'shift-1', status: 'Draft' }, /UUID/],
     ['a notify for a non-UUID id', { action: 'markShiftNotified', id: 'shift-1' }, /UUID/],
+    ['a week publish with no ids', { action: 'setShiftsStatus', ids: [], status: 'Published' }, /1 to 1000/],
+    ['a week publish of 1001 ids', { action: 'setShiftsStatus', ids: Array.from({ length: 1001 }, () => newUuid()), status: 'Published' }, /1 to 1000/],
+    ['a week publish with ids not a list', { action: 'setShiftsStatus', ids: W1, status: 'Published' }, /1 to 1000/],
+    ['a week publish with a non-UUID id', { action: 'setShiftsStatus', ids: [W1, 'shift-1'], status: 'Published' }, /UUID/],
+    ['a week publish that repeats an id', { action: 'setShiftsStatus', ids: [W1, W1], status: 'Published' }, /listed once/],
+    ['a week publish to a made-up status', { action: 'setShiftsStatus', ids: [W1], status: 'Told' }, /Draft or Published/],
     ['an override with negative demand', { action: 'upsertTargets', targets: [{ date: '2026-11-02', role: 'Cook', required: -1 }] }, /required/],
     ['an override with 501-char notes', { action: 'upsertTargets', targets: [{ date: '2026-11-02', role: 'Cook', required: 2, notes: 'x'.repeat(501) }] }, /notes/],
     ['an override with confidence 80', { action: 'upsertTargets', targets: [{ date: '2026-11-02', role: 'Cook', required: 2, confidence: 80 }] }, /confidence/],
@@ -83,6 +89,14 @@ describe('secure proxy scheduling validation (no database)', () => {
     ['a day off on 2026-02-30', { action: 'upsertTimeOff', timeOff: { workerId: W1, date: '2026-02-30' } }, /real YYYY-MM-DD/],
     ['a day off with a 201-char reason', { action: 'upsertTimeOff', timeOff: { workerId: W1, date: '2026-12-24', reason: 'x'.repeat(201) } }, /200 characters/],
     ['a day off delete for a non-UUID id', { action: 'deleteTimeOff', id: 'x' }, /UUID/],
+    ['a day off with a non-UUID client id', { action: 'upsertTimeOff', timeOff: { id: 'tmp-1', workerId: W1, date: '2026-12-24' } }, /id must be a UUID/],
+    ['an empty batch of days off', { action: 'importTimeOff', timeOff: [] }, /1 to 1000/],
+    ['a batch day off without its id', { action: 'importTimeOff', timeOff: [{ workerId: W1, date: '2026-12-24' }] }, /Day off 1: id is required/],
+    ['a batch with one person and date twice', { action: 'importTimeOff', timeOff: [{ id: W1, workerId: W1, date: '2026-12-24' }, { id: T1, workerId: W1, date: '2026-12-24' }] }, /appear once/],
+    ['an empty playbook', { action: 'addShiftTemplates', templates: [] }, /1 to 50/],
+    ['a playbook template without its id', { action: 'addShiftTemplates', templates: [{ name: 'A', role: 'B', startTime: '09:00', endTime: '17:00', coverage: 1 }] }, /Template 1: id is required/],
+    ['a playbook with a bad template 2', { action: 'addShiftTemplates', templates: [{ id: W1, name: 'A', role: 'B', startTime: '09:00', endTime: '17:00', coverage: 1 }, { id: T1, name: 'C', role: 'B', startTime: '09:00', endTime: '09:00', coverage: 1 }] }, /Template 2: .*differ/],
+    ['a playbook that repeats a template', { action: 'addShiftTemplates', templates: [{ id: W1, name: 'A', role: 'B', startTime: '09:00', endTime: '17:00', coverage: 1 }, { id: T1, name: 'a', role: 'B', startTime: '09:00', endTime: '17:00', coverage: 2 }] }, /appear once/],
     ['a days-off list for a made-up date', { action: 'listTimeOff', date: '2026-13-01' }, /real YYYY-MM-DD/],
     ['an override delete without a role', { action: 'deleteDemandTarget', target: { date: '2026-11-02' } }, /role/],
     ['a list page past the limit', { action: 'listWorkers', page: 20 }, /page/],
@@ -160,7 +174,7 @@ describe('autoScheduleWeekRefusal (CHG-108: a counted run fills one week)', () =
   it('refuses a batch from Sunday into the next Monday with 400 and says how to apply it', () => {
     expect(autoScheduleWeekRefusal(rows('2026-12-13', '2026-12-14'))).toEqual({
       status: 400,
-      body: { error: 'An auto-schedule on this plan fills one week, Monday to Sunday. Apply one week at a time' },
+      body: { error: 'An auto-schedule on this plan fills one week, Monday to Sunday. Apply one week at a time', code: 'AUTO_FILL_ONE_WEEK' },
     });
   });
 });

@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Colors, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -49,6 +50,7 @@ const makeStyles = (colors: ThemeColors) =>
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function SkeletonCard({ rows = 3, style }: Props) {
+  const t = useOptionalT();
   // Pulse between 0.6 and 1.0 so the bar never drops below ~3:1 perceived
   // contrast against the surface (fixing the 1.5:1 nadir at the old 0.3 floor).
   const opacity = useRef(new Animated.Value(0.6)).current;
@@ -85,7 +87,7 @@ export function SkeletonCard({ rows = 3, style }: Props) {
     <View
       testID="skeleton-card"
       style={[styles.card, style]}
-      accessibilityLabel="Loading"
+      accessibilityLabel={t('ui.loadingA11y')}
       accessibilityRole="progressbar"
     >
       {Array.from({ length: rows }).map((_, i) => (

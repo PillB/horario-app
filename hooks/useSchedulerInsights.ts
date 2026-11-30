@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useAnalytics } from '@/hooks/useAnalytics';
+import { useAnalytics, type AnalyticsRange } from '@/hooks/useAnalytics';
 import { useReloadOnSignal } from '@/hooks/useRefreshOnFocus';
 
 export type InsightSeverity = 'critical' | 'warning' | 'tip';
@@ -17,6 +17,8 @@ export type SchedulerInsight = {
   action: InsightAction;
   impactEstimate: 'high' | 'medium' | 'low';
   impactPct: number;
+  /** The measured number behind the insight, when there is one (coverage %). */
+  value?: number;
 };
 
 export type UseSchedulerInsightsReturn = {
@@ -27,8 +29,8 @@ export type UseSchedulerInsightsReturn = {
 };
 
 /** `reloadSignal`: each change after mount reloads; the insights stay until the new answer. */
-export function useSchedulerInsights(accountId: string, reloadSignal?: number): UseSchedulerInsightsReturn {
-  const summary = useAnalytics(accountId);
+export function useSchedulerInsights(accountId: string, reloadSignal?: number, range?: AnalyticsRange): UseSchedulerInsightsReturn {
+  const summary = useAnalytics(accountId, range);
   useReloadOnSignal(reloadSignal, summary.refresh);
 
   const insights = useMemo<SchedulerInsight[]>(() => {
@@ -67,12 +69,12 @@ export function useSchedulerInsights(accountId: string, reloadSignal?: number): 
 
     // low-coverage: coverageRate < 70 (suppressed if no-coverage fires)
     if (!hasNoCoverage && coverageRate < 70) {
-      const missedShifts = Math.round((70 - coverageRate) * 0.8);
       collected.push({
         id: 'low-coverage',
         severity: 'critical',
         title: 'Coverage below 70%',
-        body: `Only ${coverageRate}% of demand is covered — likely to cause ${missedShifts} missed shifts this week.`,
+        body: `Only ${coverageRate}% of demand is covered.`,
+        value: coverageRate,
         action: {
           label: 'Fill gaps now',
           href: '/(tabs)/scheduler',

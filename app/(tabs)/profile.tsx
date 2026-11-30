@@ -23,6 +23,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { TIER_META } from '@/constants/pricing';
+import type { PlanUsage } from '@/services/subscriptionService';
 import { useIdentity } from '@/contexts/IdentityContext';
 import { useT } from '@/contexts/LocaleContext';
 import { useWelcomeTour, TOUR_MODES } from '@/contexts/WelcomeTourContext';
@@ -31,6 +32,9 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { isDiagnosticsEnabled } from '@/utils/appEnv';
 import { PageTitle } from '@/components/PageTitle';
+
+/** The locations the server says are beyond the plan (null = not known). */
+const lockedLocationIdsOf = (usage: PlanUsage | null): string[] | null => usage?.lockedLocationIds ?? null;
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -359,7 +363,12 @@ export default function ProfileScreen() {
           styles={styles}
         />
         <ErrorBoundary>
-          <LocationsManager accountId={accountId} reloadSignal={focusReloads} />
+          <LocationsManager
+            accountId={accountId}
+            reloadSignal={focusReloads}
+            lockedLocationIds={lockedLocationIdsOf(subscription.usage)}
+            planLabel={TIER_META[subscription.tier].label}
+          />
         </ErrorBoundary>
       </ThemedView>
 

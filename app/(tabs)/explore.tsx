@@ -306,7 +306,7 @@ export default function AnalyticsScreen() {
                   (workerHours as WorkerHoursEntry[]).map((entry) => (
                     <HoursBar
                       key={entry.workerId}
-                      name={entry.workerName}
+                      name={entry.former ? t('analytics.formerName', { name: entry.workerName }) : entry.workerName}
                       hours={entry.hours}
                       maxHours={maxHours}
                       testID={`hours-bar-${entry.workerId}`}
@@ -347,7 +347,7 @@ export default function AnalyticsScreen() {
               </Pressable>
             </ThemedView>
             <ErrorBoundary>
-              <InsightsPanel key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} />
+              <InsightsPanel key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} range={range} />
             </ErrorBoundary>
           </>
         )}

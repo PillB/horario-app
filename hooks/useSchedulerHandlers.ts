@@ -14,6 +14,7 @@ import { useSessionWellness } from '@/hooks/useSessionWellness';
 import { type DemandForecast } from '@/services/demandForecast';
 import { type DayOfWeek } from '@/services/rosterService';
 import { type Shift, type ShiftTemplate } from '@/utils/schedulerMetrics';
+import { autoAssignNotReady } from '@/utils/autoAssignReady';
 import { type OnboardingStep, type Worker } from '@/types/scheduler';
 import {
   createChangeHandler,
@@ -28,13 +29,17 @@ import { MIN_WORKER_AGE, validateBirthDate } from '@/utils/workerLaborValidation
 import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
 import { fetchDaysOffOn } from '@/hooks/useTimeOff';
-import { validateDisplayString } from '@/utils/sanitize';
-import type { AssignedShift, CoverageShortfall, LaborConstraints } from '@/services/shiftAssigner';
+import { displayStringProblem } from '@/utils/sanitize';
+import type { AssignedShift, CoverageShortfall } from '@/services/shiftAssigner';
+import type { LocationOverride } from '@/services/labor/overrides';
+import { locationWithOverrides } from '@/utils/businessLimits';
 import { resolveShiftLocation } from '@/utils/scheduleLocation';
+import type { BusinessLocation } from '@/utils/locationValidation';
 import { getBusinessTimeZone } from '@/utils/businessTimeZone';
 import { useLocations } from '@/hooks/useLocations';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { computeStaffingGaps } from '@/utils/staffingGaps';
+import { playbookBanner } from '@/utils/playbookBanner';
 import {
   findCoveringAvailability,
   localizeValidationErrors,
@@ -61,6 +66,14 @@ type ActionBanner = { type: 'success' | 'error' | 'info'; message: string } | nu
 /** A person to remove with their shifts, counted before and from today (F-11). */
 export type WorkerRemoval = { workerId: string; name: string; upcoming: number; past: number };
 
+/**
+ * True only when the stored people loaded, completely, and there are none: with a
+ * failed, unfinished or cut-short load "no workers" is unknown (CHG-088). Former
+ * staff count as people: the account is in use (CHG-110).
+ */
+const isKnownEmptyTeam = (team: { loaded: boolean; error: string | null; truncated: boolean; people: number }): boolean =>
+  team.loaded && !team.error && !team.truncated && team.people === 0;
+
 /** A refusal tied to one roster row. */
 export type ShiftRowNotice = { shiftId: string; message: string } | null;
 
@@ -69,6 +82,26 @@ const readinessMessage = (
   errors: ValidationErrorItem[],
   t: (key: string, params?: Record<string, string>) => string,
 ): string => localizeValidationErrors(errors, t).map((m, i) => m || errors[i].message).join(' ');
+
+/**
+ * "Ana, 2099-03-02: <reason>" for each shift of `shifts` that the single Publish
+ * would refuse (the same readiness check, in the zone of the shift's location).
+ */
+const weekNotReady = (
+  shifts: Shift[],
+  roster: Shift[],
+  templates: ShiftTemplate[],
+  workers: Worker[],
+  locations: BusinessLocation[],
+  t: (key: string, params?: Record<string, string>) => string,
+): string[] =>
+  shifts.flatMap((shift) => {
+    const zone = getBusinessTimeZone(resolveShiftLocation(locations, shift.location));
+    const { errors } = validateShiftReadiness(shift, roster, templates, workers, zone);
+    if (!errors.length) return [];
+    const name = workers.find((w) => w.id === shift.workerId)?.name ?? shift.workerId;
+    return [`${name}, ${shift.date}: ${readinessMessage(errors, t)}`];
+  });
 
 export type WorkerFormState = {
   name: string;
@@ -131,7 +164,7 @@ const showAutoAssignLimitReached = (
   if (Platform.OS === 'web') {
     showActionBanner(t('upgrade.limitReachedBanner'), 'error');
   } else {
-    Alert.alert('Free limit reached', t('upgrade.limitReachedBanner'), [{ text: 'OK' }]);
+    Alert.alert(t('scheduler.msg.limitReachedTitle'), t('upgrade.limitReachedBanner'), [{ text: t('scheduler.msg.ok') }]);
   }
 };
 
@@ -146,7 +179,19 @@ const autoAssignFoundBanner = (
         n: String(assigned),
         missing: String(unassigned.reduce((sum, s) => sum + s.missing, 0)),
       })
-    : `Auto-assign found ${assigned} suggestion(s). Review and click "Apply".`;
+    : t('scheduler.msg.autoAssignFound', { n: String(assigned) });
+
+/** Why an auto-assign run found nothing, for the first template it could not cover, in the user's language. */
+const noAssignmentText = (
+  gap: { templateId: string; date: string; reasonCode: string },
+  templates: { id: string; name: string }[],
+  t: (key: string, params?: Record<string, string>) => string,
+): string =>
+  t('scheduler.msg.autoAssignNone', {
+    template: templates.find((tpl) => tpl.id === gap.templateId)?.name ?? gap.templateId,
+    date: gap.date,
+    reason: t(`scheduler.shifts.shortfallReasons.${gap.reasonCode}`),
+  });
 
 /**
  * What a refused edit leaves in the form: the message, and the `updatedAt` the
@@ -164,6 +209,18 @@ export const refusedEditState = (
     : { message: result.error };
 
 const idOf = (target: { id: string } | null | undefined): string | null => target?.id ?? null;
+
+/** The first of `fields` (value, label key) that holds HTML or control characters, worded in the user's language. */
+const displayTextError = (
+  fields: [string, string][],
+  t: (key: string, params?: Record<string, string>) => string,
+): string | null => {
+  for (const [value, labelKey] of fields) {
+    const problem = displayStringProblem(value);
+    if (problem) return t(problem === 'html' ? 'scheduler.msg.htmlChars' : 'scheduler.msg.invalidChars', { field: t(labelKey) });
+  }
+  return null;
+};
 
 /** Runs `fn` unless a previous call of it is still running. */
 const useSingleFlight = (fn: () => Promise<void> | void) => {
@@ -197,7 +254,7 @@ export function useSchedulerHandlers() {
   const { recordTourAction } = useWelcomeTour();
 
   // ── DB-backed data hooks ──────────────────────────────────────────────────
-  const { locations, loaded: locationsLoaded, refresh: refreshLocations } = useLocations(accountId);
+  const { locations, loaded: locationsLoaded, refresh: refreshLocations, save: saveLocation } = useLocations(accountId);
   // "Today" and the forecast horizon are business-local dates (the account's
   // only location's zone, else the device zone).
   const forecastTimeZone = useMemo(() => getBusinessTimeZone(resolveShiftLocation(locations)), [locations]);
@@ -224,6 +281,8 @@ export function useSchedulerHandlers() {
     updateWorker,
     addAvailabilityDays,
     removeWorker,
+    restoreWorker,
+    formerWorkers,
     removeAvailability,
     loading: workersLoading,
     loaded: workersLoaded,
@@ -234,6 +293,7 @@ export function useSchedulerHandlers() {
   const {
     shiftTemplates,
     addShiftTemplate,
+    addShiftTemplates,
     updateShiftTemplate,
     removeShiftTemplate,
     loading: templatesLoading,
@@ -247,6 +307,7 @@ export function useSchedulerHandlers() {
     addShift,
     addShifts,
     setShiftStatus,
+    setShiftsStatus,
     notifyShift,
     removeShift,
     loading: rosterLoading,
@@ -435,19 +496,31 @@ export function useSchedulerHandlers() {
     return map;
   }, [roster]);
 
+  /**
+   * Who a stored shift belongs to: the team, and former staff (CHG-110) whose
+   * past shifts stay on the roster, named "(former)".
+   */
+  const rosterWorkers = useMemo(() => {
+    const map = new Map<string, Worker>(workers.map((w) => [w.id, w]));
+    formerWorkers.forEach((w) =>
+      map.set(w.id, { id: w.id, displayId: '', name: t('scheduler.former.nameMark', { name: w.name }), role: w.role, skills: [], availability: [] })
+    );
+    return map;
+  }, [formerWorkers, t, workers]);
+
   const rosterByDate = useMemo(
     () =>
       roster.reduce<Record<string, (Shift & { template?: ShiftTemplate; worker?: Worker })[]>>(
         (acc, shift) => {
           if (!acc[shift.date]) acc[shift.date] = [];
           const template = shiftTemplates.find((t) => t.id === shift.templateId);
-          const worker = workers.find((w) => w.id === shift.workerId);
+          const worker = rosterWorkers.get(shift.workerId);
           acc[shift.date].push({ ...shift, template, worker });
           return acc;
         },
         {}
       ),
-    [roster, shiftTemplates, workers]
+    [roster, rosterWorkers, shiftTemplates]
   );
 
   // Upcoming = from today on (business-local date); before CHG-088 the list
@@ -459,14 +532,14 @@ export function useSchedulerHandlers() {
         .map((shift) => ({
           ...shift,
           template: shiftTemplates.find((t) => t.id === shift.templateId),
-          worker: workers.find((w) => w.id === shift.workerId),
+          worker: rosterWorkers.get(shift.workerId),
         }))
         .sort((a, b) => {
           const aDate = new Date(`${a.date}T${a.template?.start ?? '00:00'}:00`).getTime();
           const bDate = new Date(`${b.date}T${b.template?.start ?? '00:00'}:00`).getTime();
           return aDate - bDate;
         }),
-    [forecastTimeZone, roster, shiftTemplates, workers]
+    [forecastTimeZone, roster, rosterWorkers, shiftTemplates]
   );
 
   /** Load state of the stored lists, for SyncNotice. */
@@ -496,19 +569,18 @@ export function useSchedulerHandlers() {
   }, [listsSettled, listsFailed]);
 
   /**
-   * Business limits from the advanced controls. They apply to auto-assign only
-   * after the manager changes one: the panel's defaults are not silent rules.
+   * Business limits from the advanced controls (CHG-110): saved as the picked
+   * location's stricter-only overrides, which every auto-assign run reads
+   * (autoAssignSettings), also after a reload. Before, they lived in memory only.
    */
-  const [businessConstraints, setBusinessConstraints] = useState<LaborConstraints | undefined>(undefined);
-  const constraintEmissionsRef = useRef(0);
-  const handleConstraintsChange = useCallback((c: { minRestHours: number; maxWeeklyHours: number }) => {
-    constraintEmissionsRef.current += 1;
-    if (constraintEmissionsRef.current === 1) return; // the panel reports its defaults on mount
-    setBusinessConstraints({
-      ...(c.minRestHours > 0 ? { minRestHoursBetweenShifts: c.minRestHours } : {}),
-      ...(c.maxWeeklyHours > 0 ? { maxWeeklyHours: c.maxWeeklyHours } : {}),
-    });
-  }, []);
+  const handleSaveBusinessLimits = useCallback(
+    async (overrides: LocationOverride[]): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (!autoAssignLocation) return { ok: false, error: t('advancedControls.limits.needsLocation') };
+      const result = await saveLocation(locationWithOverrides(autoAssignLocation, overrides));
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
+    },
+    [autoAssignLocation, saveLocation, t],
+  );
 
   const retrySync = useCallback(() => {
     void refreshWorkers();
@@ -849,13 +921,13 @@ export function useSchedulerHandlers() {
     const trimmedName = workerForm.name.trim();
     const trimmedRole = workerForm.role.trim();
     const trimmedSkills = workerForm.skills.trim();
-    if (!trimmedName) { setWorkerError('Worker name is required.'); return; }
-    if (trimmedName.length > 100) { setWorkerError('Name must be 100 characters or fewer.'); return; }
-    if (!trimmedRole) { setWorkerError('Role is required.'); return; }
-    const workerTextError = validateDisplayString(trimmedName, 'Name') ?? validateDisplayString(trimmedRole, 'Role');
+    if (!trimmedName) { setWorkerError(t('scheduler.msg.workerNameRequired')); return; }
+    if (trimmedName.length > 100) { setWorkerError(t('scheduler.msg.nameTooLong')); return; }
+    if (!trimmedRole) { setWorkerError(t('scheduler.msg.roleRequired')); return; }
+    const workerTextError = displayTextError([[trimmedName, 'scheduler.msg.fieldName'], [trimmedRole, 'scheduler.msg.fieldRole']], t);
     if (workerTextError) { setWorkerError(workerTextError); return; }
-    if (trimmedRole.length > 80) { setWorkerError('Role must be 80 characters or fewer.'); return; }
-    if (trimmedSkills.length > 200) { setWorkerError('Skills must be 200 characters or fewer.'); return; }
+    if (trimmedRole.length > 80) { setWorkerError(t('scheduler.msg.roleTooLong')); return; }
+    if (trimmedSkills.length > 200) { setWorkerError(t('scheduler.msg.skillsTooLong')); return; }
     const birthDate = workerForm.birthDate.trim();
     const birthDateError = birthDate ? validateBirthDate(birthDate, todayKey()) : null;
     if (birthDateError) {
@@ -897,15 +969,13 @@ export function useSchedulerHandlers() {
       void trackEvent('worker_added', { isFirst });
       recordTourAction('workers-section');
       if (workerSuccessTimerRef.current) clearTimeout(workerSuccessTimerRef.current);
-      setWorkerSuccessMessage(
-        `${trimmedName} added! Now set their availability to enable accurate scheduling.`
-      );
+      setWorkerSuccessMessage(t('scheduler.msg.workerAdded', { name: trimmedName }));
       workerSuccessTimerRef.current = setTimeout(() => {
         setWorkerSuccessMessage(null);
         workerSuccessTimerRef.current = null;
       }, 5000);
     } else {
-      setWorkerError(result.error ?? 'Failed to add worker. Please try again.');
+      setWorkerError(result.error ?? t('scheduler.msg.addWorkerFailed'));
     }
   }, [addWorker, editingWorker, recordTourAction, showActionBanner, t, updateWorker, workerForm, workers.length]);
 
@@ -915,15 +985,15 @@ export function useSchedulerHandlers() {
     const trimmedStart = templateForm.start.trim();
     const trimmedEnd = templateForm.end.trim();
     const coverageNum = parseInt(templateForm.coverage, 10);
-    if (!trimmedName) { setTemplateError('Template name is required.'); return; }
-    if (trimmedName.length > 100) { setTemplateError('Name must be 100 characters or fewer.'); return; }
-    if (!trimmedRole) { setTemplateError('Role is required.'); return; }
-    const templateTextError = validateDisplayString(trimmedName, 'Template name') ?? validateDisplayString(trimmedRole, 'Role');
+    if (!trimmedName) { setTemplateError(t('scheduler.msg.templateNameRequired')); return; }
+    if (trimmedName.length > 100) { setTemplateError(t('scheduler.msg.nameTooLong')); return; }
+    if (!trimmedRole) { setTemplateError(t('scheduler.msg.roleRequired')); return; }
+    const templateTextError = displayTextError([[trimmedName, 'scheduler.msg.fieldTemplateName'], [trimmedRole, 'scheduler.msg.fieldRole']], t);
     if (templateTextError) { setTemplateError(templateTextError); return; }
-    if (trimmedRole.length > 80) { setTemplateError('Role must be 80 characters or fewer.'); return; }
-    if (!isValidTime(trimmedStart)) { setTemplateError('Start time must use the 24-hour HH:MM format (e.g. 09:00).'); return; }
-    if (!isValidTime(trimmedEnd)) { setTemplateError('End time must use the 24-hour HH:MM format (e.g. 17:00).'); return; }
-    if (isNaN(coverageNum) || coverageNum < 1) { setTemplateError('Coverage must be at least 1.'); return; }
+    if (trimmedRole.length > 80) { setTemplateError(t('scheduler.msg.roleTooLong')); return; }
+    if (!isValidTime(trimmedStart)) { setTemplateError(t('scheduler.msg.startTimeFormat')); return; }
+    if (!isValidTime(trimmedEnd)) { setTemplateError(t('scheduler.msg.endTimeFormat')); return; }
+    if (isNaN(coverageNum) || coverageNum < 1) { setTemplateError(t('scheduler.msg.coverageMin')); return; }
     setTemplateError(null);
     if (editingTemplate) {
       const updated = await updateShiftTemplate(editingTemplate.id, {
@@ -948,38 +1018,36 @@ export function useSchedulerHandlers() {
       void trackEvent('template_added', { isFirst: shiftTemplates.length === 0 });
       recordTourAction('shift-templates-section');
       if (templateSuccessTimerRef.current) clearTimeout(templateSuccessTimerRef.current);
-      setTemplateSuccessMessage(
-        `"${trimmedName}" template saved! You can now auto-assign workers to this shift.`
-      );
+      setTemplateSuccessMessage(t('scheduler.msg.templateSaved', { name: trimmedName }));
       templateSuccessTimerRef.current = setTimeout(() => {
         setTemplateSuccessMessage(null);
         templateSuccessTimerRef.current = null;
       }, 5000);
     } else {
-      setTemplateError(result.error ?? 'Failed to add template. Please try again.');
+      setTemplateError(result.error ?? t('scheduler.msg.addTemplateFailed'));
     }
   }, [addShiftTemplate, editingTemplate, recordTourAction, shiftTemplates.length, showActionBanner, t, templateForm, updateShiftTemplate]);
 
-  /** Saves one template from a playbook. A template already saved under that name, role and hours is skipped. */
-  const handleImportPlaybookTemplate = useCallback(
-    async (tpl: { name: string; role: string; start: string; end: string; coverage: number }) => {
-      const exists = shiftTemplates.some(
-        (existing) => existing.name === tpl.name && existing.role === tpl.role
-          && existing.start === tpl.start && existing.end === tpl.end,
+  /**
+   * Saves a playbook's templates (or one of them) in one request: all or none (CHG-110).
+   * The server skips a template already saved under that name, role and hours, in the
+   * same transaction, so a double tap cannot save the set twice. One banner says what happened.
+   */
+  const handleImportPlaybookTemplates = useCallback(
+    async (tpls: { name: string; role: string; start: string; end: string; coverage: number }[]): Promise<void> => {
+      const hadTemplates = shiftTemplates.length > 0;
+      const result = await addShiftTemplates(
+        tpls.map((tpl) => ({ name: tpl.name, role: tpl.role, startTime: tpl.start, endTime: tpl.end, coverage: tpl.coverage })),
       );
-      if (exists) {
-        showActionBanner(`"${tpl.name}" is already in your templates.`, 'info');
+      if (!result.success) {
+        showActionBanner(t('playbook.saveFailed', { error: result.error }), 'error');
         return;
       }
-      const result = await addShiftTemplate(tpl.name, tpl.role, tpl.start, tpl.end, tpl.coverage);
-      if (result.success) {
-        void trackEvent('template_added', { isFirst: shiftTemplates.length === 0 });
-        showActionBanner(`"${tpl.name}" template saved.`, 'success');
-      } else {
-        showActionBanner(t('scheduler.sync.saveFailed', { error: result.error ?? '' }), 'error');
-      }
+      const banner = playbookBanner(result.results, t);
+      if (banner.added > 0) void trackEvent('template_added', { isFirst: !hadTemplates });
+      showActionBanner(banner.text, banner.added > 0 ? 'success' : 'info');
     },
-    [addShiftTemplate, shiftTemplates, showActionBanner, t],
+    [addShiftTemplates, shiftTemplates.length, showActionBanner, t],
   );
 
   const handleAvailabilitySubmit = useCallback(async () => {
@@ -1006,7 +1074,7 @@ export function useSchedulerHandlers() {
     );
     if (!result.success) {
       // The days stay selected to fix and save again.
-      setAvailabilityError(result.error ?? 'Failed to save availability. Please try again.');
+      setAvailabilityError(result.error ?? t('scheduler.msg.saveAvailabilityFailed'));
       return;
     }
     setAvailabilitySuccessPromptVisible(true);
@@ -1017,7 +1085,7 @@ export function useSchedulerHandlers() {
     setAvailabilityForm((prev) =>
       prev.workerId === submitted.workerId && prev.day === submitted.day ? { ...prev, day: '' } : prev,
     );
-  }, [addAvailabilityDays, availabilityForm, recordTourAction, workers]);
+  }, [addAvailabilityDays, availabilityForm, recordTourAction, t, workers]);
 
   const handleShiftSubmit = useCallback(async () => {
     const workerInput = shiftForm.workerId.trim();
@@ -1036,26 +1104,22 @@ export function useSchedulerHandlers() {
         : { covered: false, weekdayLabel: null };
 
     if (!trimmedWorkerId || !trimmedTemplateId || !trimmedDate)
-      errors.push('All fields are required.');
+      errors.push(t('scheduler.msg.allFieldsRequired'));
     if (trimmedDate && !isValidDate(trimmedDate))
-      errors.push('Date must use the YYYY-MM-DD format.');
+      errors.push(t('scheduler.msg.dateFormat'));
     if (trimmedWorkerId && !worker)
-      errors.push('Worker ID must match an existing worker.');
-    if (trimmedTemplateId && !shiftTemplates.some((t) => t.id === trimmedTemplateId))
-      errors.push('Template ID must match an existing template.');
+      errors.push(t('scheduler.msg.workerIdUnknown'));
+    if (trimmedTemplateId && !shiftTemplates.some((tpl) => tpl.id === trimmedTemplateId))
+      errors.push(t('scheduler.msg.templateIdUnknown'));
     if (template && worker && worker.role !== template.role)
-      errors.push(
-        `Worker role (${worker.role}) must match template role (${template.role}) before scheduling a shift.`
-      );
+      errors.push(t('scheduler.msg.roleMismatch', { workerRole: worker.role, templateRole: template.role }));
 
     const shiftKey = `${trimmedWorkerId}::${trimmedDate}::${trimmedTemplateId}`;
     if (rosterLookup.has(shiftKey))
-      errors.push('This worker, date, and template combination is already scheduled.');
+      errors.push(t('scheduler.msg.alreadyScheduled'));
 
     if (template && worker && weekdayLabel && !covered)
-      errors.push(
-        `Worker availability on ${weekdayLabel} must cover the template window ${template.start} - ${template.end}.`
-      );
+      errors.push(t('scheduler.msg.availabilityNotCovering', { day: weekdayLabel, start: template.start, end: template.end }));
 
     if (template && weekdayLabel) {
       const newWindow = getTemplateWindow(template);
@@ -1069,9 +1133,7 @@ export function useSchedulerHandlers() {
         const conflictingTemplate = shiftTemplates.find(
           (t) => t.id === overlappingShift.templateId
         );
-        errors.push(
-          `Worker already has a shift on ${trimmedDate} from ${conflictingTemplate?.start ?? '??'} to ${conflictingTemplate?.end ?? '??'}. Adjust the time window to avoid overlaps.`
-        );
+        errors.push(t('scheduler.msg.shiftOverlap', { date: trimmedDate, start: conflictingTemplate?.start ?? '??', end: conflictingTemplate?.end ?? '??' }));
       }
     }
 
@@ -1093,7 +1155,7 @@ export function useSchedulerHandlers() {
       void trackEvent('shift_assigned');
       recordTourAction('roster-section');
     } else {
-      setShiftError(result.error ?? 'Failed to save shift. Please try again.');
+      setShiftError(result.error ?? t('scheduler.msg.saveShiftFailed'));
     }
   }, [
     addShift,
@@ -1103,6 +1165,7 @@ export function useSchedulerHandlers() {
     rosterLookup,
     shiftForm,
     shiftTemplates,
+    t,
     workers,
   ]);
 
@@ -1112,18 +1175,18 @@ export function useSchedulerHandlers() {
     const trimmedNotes = targetForm.notes.trim();
     const errors: string[] = [];
 
-    if (!trimmedDate) errors.push('Date is required.');
-    else if (!isValidDate(trimmedDate)) errors.push('Date must use the YYYY-MM-DD format.');
-    if (!trimmedRole) errors.push('Role is required.');
-    else if (trimmedRole.length > 80) errors.push('Role must be 80 characters or fewer.');
-    if (trimmedNotes.length > 500) errors.push('Notes must be 500 characters or fewer.');
+    if (!trimmedDate) errors.push(t('scheduler.msg.dateRequired'));
+    else if (!isValidDate(trimmedDate)) errors.push(t('scheduler.msg.dateFormat'));
+    if (!trimmedRole) errors.push(t('scheduler.msg.roleRequired'));
+    else if (trimmedRole.length > 80) errors.push(t('scheduler.msg.roleTooLong'));
+    if (trimmedNotes.length > 500) errors.push(t('scheduler.msg.notesTooLong'));
 
     const requiredInput = targetForm.required.trim();
     const normalizedRequired = Number(requiredInput);
     if (requiredInput.length === 0 || Number.isNaN(normalizedRequired))
-      errors.push('Required must be a valid number.');
-    else if (normalizedRequired < 0) errors.push('Required must be greater than or equal to 0.');
-    else if (!Number.isInteger(normalizedRequired)) errors.push('Required must be a whole number.');
+      errors.push(t('scheduler.msg.requiredNumber'));
+    else if (normalizedRequired < 0) errors.push(t('scheduler.msg.requiredNonNegative'));
+    else if (!Number.isInteger(normalizedRequired)) errors.push(t('scheduler.msg.requiredWhole'));
 
     if (errors.length > 0) { setTargetError(errors.join(' ')); return; }
     setTargetError(null);
@@ -1141,7 +1204,7 @@ export function useSchedulerHandlers() {
       upperBound: matchingForecast?.upperBound,
       source: 'override',
     });
-  }, [demandTargets, overrideTarget, targetForm]);
+  }, [demandTargets, overrideTarget, t, targetForm]);
 
   const handleFallbackSubmit = useCallback(async () => {
     const trimmedRole = fallbackForm.role.trim();
@@ -1153,13 +1216,13 @@ export function useSchedulerHandlers() {
     // POS targets are generated and saved via handlePosTargetsGenerated in DemandSection
     if (fallbackMode === 'pos') { return; }
 
-    if (!trimmedRole) { setFallbackError('Role is required to create baseline demand.'); return; }
+    if (!trimmedRole) { setFallbackError(t('scheduler.msg.baselineRoleRequired')); return; }
     if (!isValidDate(trimmedStart)) {
-      setFallbackError('Start date must use the YYYY-MM-DD format.'); return;
+      setFallbackError(t('scheduler.msg.startDateFormat')); return;
     }
     const normalizedDays = Number(fallbackForm.days);
     if (!Number.isFinite(normalizedDays) || normalizedDays <= 0 || !Number.isInteger(normalizedDays)) {
-      setFallbackError('Days must be a positive whole number.'); return;
+      setFallbackError(t('scheduler.msg.daysPositive')); return;
     }
 
     const safeDays = Math.min(normalizedDays, 60);
@@ -1168,7 +1231,7 @@ export function useSchedulerHandlers() {
     if (fallbackMode === 'homogeneous') {
       const normalized = Number(fallbackForm.homogeneousDemand);
       if (!Number.isFinite(normalized) || normalized <= 0) {
-        setFallbackError('Enter a positive homogeneous demand.'); return;
+        setFallbackError(t('scheduler.msg.homogeneousPositive')); return;
       }
       required = normalized;
     } else {
@@ -1178,14 +1241,14 @@ export function useSchedulerHandlers() {
         !Number.isFinite(normalizedShifts) || normalizedShifts <= 0 ||
         !Number.isFinite(normalizedWorkers) || normalizedWorkers <= 0
       ) {
-        setFallbackError('Provide positive worker and shift counts.'); return;
+        setFallbackError(t('scheduler.msg.countsPositive')); return;
       }
       required = normalizedShifts * normalizedWorkers;
     }
 
     const sequence = buildDateSequence(trimmedStart, safeDays);
     if (!sequence.length) {
-      setFallbackError('Unable to build a date range from the provided start date.'); return;
+      setFallbackError(t('scheduler.msg.dateRangeFailed')); return;
     }
 
     const generatedTargets: DemandForecast[] = sequence.map((date) => ({
@@ -1195,19 +1258,17 @@ export function useSchedulerHandlers() {
       notes:
         trimmedNotes ||
         (fallbackMode === 'homogeneous'
-          ? 'Homogeneous demand fallback'
-          : 'Manual worker/shift fallback'),
+          ? t('scheduler.msg.baselineNotesHomogeneous')
+          : t('scheduler.msg.baselineNotesManual')),
       source: 'override',
     }));
 
     const result = await seedBaselineTargets(generatedTargets);
     if (result.success) {
       setFallbackError(null);
-      setFallbackMessage(
-        'Baseline demand targets saved. You can now publish coverage or refine forecasts.'
-      );
+      setFallbackMessage(t('scheduler.msg.baselineSaved'));
     } else {
-      const message = result.error ?? 'Unable to save baseline targets. Please try again.';
+      const message = result.error ?? t('scheduler.msg.baselineSaveFailed');
       setFallbackMessage(null);
       setFallbackError(message);
     }
@@ -1216,6 +1277,7 @@ export function useSchedulerHandlers() {
     fallbackForm,
     fallbackMode,
     seedBaselineTargets,
+    t,
   ]);
 
   const handlePublishShift = useCallback(
@@ -1244,12 +1306,9 @@ export function useSchedulerHandlers() {
         const validation = readiness(latestShift);
         if (validation.errors.length) { refuse(readinessMessage(validation.errors, t)); return; }
         const publishResult = await setShiftStatus(shiftId, 'Published');
-        if (!publishResult.success) { refuse(publishResult.error ?? 'Failed to publish shift.'); return; }
+        if (!publishResult.success) { refuse(publishResult.error ?? t('scheduler.msg.publishFailed')); return; }
         const workerName = workers.find((w) => w.id === latestShift.workerId)?.name ?? latestShift.workerId;
-        showActionBanner(
-          `${workerName} scheduled for ${latestShift.date}. Tell them, then mark the shift as told.`,
-          'success'
-        );
+        showActionBanner(t('scheduler.msg.published', { name: workerName, date: latestShift.date }), 'success');
         void trackEvent('schedule_published');
         celebrateRosterPublish();
       };
@@ -1257,9 +1316,9 @@ export function useSchedulerHandlers() {
       if (Platform.OS === 'web') {
         void doPublish();
       } else {
-        Alert.alert('Publish shift', 'Re-run validation and publish this roster entry?', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Publish', onPress: doPublish },
+        Alert.alert(t('scheduler.msg.publishConfirmTitle'), t('scheduler.msg.publishConfirmBody'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('common.publish'), onPress: doPublish },
         ]);
       }
     },
@@ -1275,18 +1334,52 @@ export function useSchedulerHandlers() {
     ]
   );
 
+  /**
+   * Publishes (or unpublishes) the listed shifts of one week in one request, all
+   * or none (CHG-110). Before a publish every shift gets the single Publish's
+   * readiness check; one that fails stops the whole week, named with its reason,
+   * so the manager never posts half a week. The labor-rule question is asked by
+   * the button before this runs (WeekActions).
+   */
+  const handleSetWeekStatus = useCallback(
+    async (ids: string[], status: 'Draft' | 'Published', weekStart: string): Promise<{ success: boolean; error?: string }> => {
+      const listed = roster.filter((s) => ids.includes(s.id));
+      const notReady = status === 'Published' ? weekNotReady(listed, roster, shiftTemplates, workers, locations, t) : [];
+      if (notReady.length) {
+        const error = t('weekActions.notReady', { n: String(notReady.length), details: notReady.slice(0, 3).join(' ') });
+        showActionBanner(error, 'error');
+        return { success: false, error };
+      }
+      const result = await setShiftsStatus(listed.map((s) => s.id), status);
+      if (!result.success) {
+        const error = t('weekActions.failed', { error: result.error });
+        showActionBanner(error, 'error');
+        return { success: false, error };
+      }
+      if (status === 'Draft') {
+        showActionBanner(t('weekActions.unpublished', { n: String(listed.length) }), 'info');
+        return { success: true };
+      }
+      showActionBanner(t('weekActions.published', { n: String(listed.length), date: weekStart }), 'success');
+      void trackEvent('schedule_published');
+      celebrateRosterPublish();
+      return { success: true };
+    },
+    [celebrateRosterPublish, locations, roster, setShiftsStatus, shiftTemplates, showActionBanner, t, workers]
+  );
+
   const handleUnpublishShift = useCallback(
     async (shiftId: string) => {
       const shift = roster.find((s) => s.id === shiftId);
       if (!shift) return;
-      if (shift.status === 'Draft') { showActionBanner('Shift is already in Draft.', 'info'); return; }
+      if (shift.status === 'Draft') { showActionBanner(t('scheduler.msg.alreadyDraft'), 'info'); return; }
       const result = await setShiftStatus(shiftId, 'Draft');
       if (!result.success) {
         showActionBanner(t('scheduler.sync.saveFailed', { error: result.error }), 'error');
         return;
       }
       const workerName = workers.find((w) => w.id === shift.workerId)?.name ?? shift.workerId;
-      showActionBanner(`Unpublished ${workerName} for ${shift.date}.`, 'info');
+      showActionBanner(t('scheduler.msg.unpublished', { name: workerName, date: shift.date }), 'info');
     },
     [roster, setShiftStatus, showActionBanner, t, workers]
   );
@@ -1296,10 +1389,10 @@ export function useSchedulerHandlers() {
       const shift = roster.find((s) => s.id === shiftId);
       if (!shift) return;
       if (shift.status !== 'Published') {
-        showActionBanner('Publish the shift before marking it as told.', 'info'); return;
+        showActionBanner(t('scheduler.msg.publishBeforeTold'), 'info'); return;
       }
       if (shift.notified) {
-        showActionBanner('This shift is already marked as told.', 'info'); return;
+        showActionBanner(t('scheduler.msg.alreadyTold'), 'info'); return;
       }
       const result = await notifyShift(shiftId);
       if (!result.success) {
@@ -1307,7 +1400,7 @@ export function useSchedulerHandlers() {
         return;
       }
       const workerName = workers.find((w) => w.id === shift.workerId)?.name ?? shift.workerId;
-      showActionBanner(`Marked ${workerName} as told about ${shift.date}. No message was sent.`, 'success');
+      showActionBanner(t('scheduler.msg.markedTold', { name: workerName, date: shift.date }), 'success');
     },
     [notifyShift, roster, showActionBanner, t, workers]
   );
@@ -1407,16 +1500,44 @@ export function useSchedulerHandlers() {
     [cancelWorkerEdit, editingWorkerId, refreshRoster, removalOf, removeWorker, reportRemoval, workers]
   );
 
-  /** The manager confirmed: the person and all their shifts go, in one transaction. */
+  /**
+   * The manager confirmed. In one transaction the person's shifts from today on
+   * go and earlier ones stay; a person with past shifts becomes former staff
+   * (CHG-110). The banner gives the server's counts.
+   */
   const confirmWorkerRemoval = useCallback(async () => {
     const pending = workerRemoval;
     if (!pending) return;
     setWorkerRemoval(null);
     const result = await removeWorker(pending.workerId, { withShifts: true });
-    // Their shifts left the roster on the server: show that here too.
-    if (result.success) void refreshRoster();
-    reportRemoval(result, pending.name);
-  }, [refreshRoster, removeWorker, reportRemoval, workerRemoval]);
+    if (!result.success) {
+      reportRemoval(result, pending.name);
+      return;
+    }
+    // Their upcoming shifts left the roster on the server: show that here too.
+    void refreshRoster();
+    if (result.outcome !== 'archived') {
+      reportRemoval(result, pending.name);
+      return;
+    }
+    showActionBanner(
+      t('scheduler.former.archived', { name: pending.name, kept: String(result.keptShifts), removed: String(result.removedShifts) }),
+      'success'
+    );
+  }, [refreshRoster, removeWorker, reportRemoval, showActionBanner, t, workerRemoval]);
+
+  /** Brings a former person back to the team; the plan's people limit can refuse it (402). */
+  const handleRestoreWorker = useCallback(
+    async (workerId: string) => {
+      const name = formerWorkers.find((w) => w.id === workerId)?.name ?? workerId;
+      const result = await restoreWorker(workerId);
+      showActionBanner(
+        result.success ? t('scheduler.former.restored', { name }) : t('scheduler.sync.saveFailed', { error: result.error ?? '' }),
+        result.success ? 'success' : 'error'
+      );
+    },
+    [formerWorkers, restoreWorker, showActionBanner, t]
+  );
 
   const cancelWorkerRemoval = useCallback(() => setWorkerRemoval(null), []);
 
@@ -1467,7 +1588,7 @@ export function useSchedulerHandlers() {
     setAutoAssignRun(null);
     setAutoAssignShortfalls(null);
     // The law's limits, merged with the manager's own (advanced controls); stricter wins.
-    const settings = autoAssignSettings(date, autoAssignLocation, businessConstraints);
+    const settings = autoAssignSettings(date, autoAssignLocation);
     // One run fills the date's Monday-to-Sunday week, from today on (CHG-108).
     const week = autoAssignWeekDates(date, todayKey(settings.timeZone));
     // A newer run, Dismiss, a tenant or location change or unmount aborts this
@@ -1500,7 +1621,7 @@ export function useSchedulerHandlers() {
       );
     } catch (err) {
       if (run.signal.aborted) return; // superseded by a newer run, or unmounted
-      showActionBanner(`Auto-assign failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      showActionBanner(t('scheduler.msg.autoAssignFailed', { error: err instanceof Error ? err.message : String(err) }), 'error');
       return;
     } finally {
       if (autoAssignRunRef.current === run) autoAssignRunRef.current = null;
@@ -1511,8 +1632,8 @@ export function useSchedulerHandlers() {
     if (result.assignments.length === 0) {
       showActionBanner(
         lead + (result.unassigned.length > 0
-          ? `Auto-assign: no valid assignments found. ${result.unassigned[0].reason}`
-          : 'Auto-assign: no templates configured yet.'),
+          ? noAssignmentText(result.unassigned[0], shiftTemplates, t)
+          : t('scheduler.msg.autoAssignNoTemplates')),
         'info'
       );
       return;
@@ -1526,11 +1647,17 @@ export function useSchedulerHandlers() {
     });
     // `lead` says why the run happened (a refused Apply); it stays in front of the result.
     showActionBanner(`${lead}${autoAssignFoundBanner(result.assignments.length, result.unassigned, t)}`, 'info');
-  }, [accountId, autoAssignLocation, autoAssignLocationId, businessConstraints, getRoster, shiftTemplates, showActionBanner, t, workers]);
+  }, [accountId, autoAssignLocation, autoAssignLocationId, getRoster, shiftTemplates, showActionBanner, t, workers]);
 
   /** Runs auto-assign (ILP in a Web Worker on web, greedy on native) for the whole week
    *  (Monday to Sunday) that contains shiftForm.date, and stores suggestions. One run is one
    *  auto-schedule of the plan (CHG-108). The user must call applyAutoAssign to commit them. */
+  const autoAssignLists = useMemo(() => [
+    { loading: workersLoading, loaded: workersLoaded, error: workersError },
+    { loading: templatesLoading, loaded: templatesLoaded, error: templatesError },
+    { loading: rosterLoading, loaded: rosterLoaded, error: rosterError },
+  ], [workersLoading, workersLoaded, workersError, templatesLoading, templatesLoaded, templatesError, rosterLoading, rosterLoaded, rosterError]);
+
   const handleAutoAssign = useCallback(async () => {
     // While Apply is saving, a new run would replace what is being saved.
     if (autoAssignApplying) return;
@@ -1538,13 +1665,18 @@ export function useSchedulerHandlers() {
       showAutoAssignLimitReached(showActionBanner, t);
       return;
     }
+    const notReady = autoAssignNotReady(autoAssignLists);
+    if (notReady) {
+      showActionBanner(t(notReady), 'error');
+      return;
+    }
     const date = shiftForm.date.trim();
     if (!isValidDate(date)) {
-      showActionBanner('Enter a valid date in the Shift creation form before auto-assigning.', 'error');
+      showActionBanner(t('scheduler.msg.autoAssignNeedsDate'), 'error');
       return;
     }
     await runAutoAssignFor(date);
-  }, [autoAssignApplying, canAutoAssign, runAutoAssignFor, shiftForm.date, showActionBanner, t]);
+  }, [autoAssignApplying, autoAssignLists, canAutoAssign, runAutoAssignFor, shiftForm.date, showActionBanner, t]);
 
   /**
    * Persists all pending auto-assign suggestions to the roster, under the
@@ -1591,7 +1723,7 @@ export function useSchedulerHandlers() {
       return;
     }
     void trackEvent('auto_assign_used', { successCount });
-    showActionBanner(`Applied ${successCount} of ${successCount} auto-assign suggestion(s).`, 'success');
+    showActionBanner(t('scheduler.msg.applied', { n: String(successCount) }), 'success');
   }, [addShifts, autoAssignApplying, autoAssignRun, autoAssignSuggestions, refreshUsage, runAutoAssignFor, showActionBanner, t]);
 
   /** Drops the suggestions without saving any. */
@@ -1637,7 +1769,7 @@ export function useSchedulerHandlers() {
     // Only into an account whose stored workers loaded and are empty: with a
     // failed or unfinished load, "no workers" is unknown (CHG-088).
     // A truncated list is not known to be empty either.
-    if (!workersLoaded || workersError || workersTruncated || workers.length > 0) return;
+    if (!isKnownEmptyTeam({ loaded: workersLoaded, error: workersError, truncated: workersTruncated, people: workers.length + formerWorkers.length })) return;
 
     // Helper: YYYY-MM-DD for today + offset days
     const dateOffset = (days: number): string => isoDate(days);
@@ -1682,7 +1814,7 @@ export function useSchedulerHandlers() {
       setPublishCelebration({ badgeVisible: false, confettiBurst: true });
     }
     showActionBanner(t('tour.completed.seedConfirmation'), 'success');
-  }, [workersLoaded, workersError, workersTruncated, workers.length, addWorker, addShiftTemplate, addShift, reduceMotionEnabled, setPublishCelebration, showActionBanner, t]);
+  }, [workersLoaded, workersError, workersTruncated, workers.length, formerWorkers.length, addWorker, addShiftTemplate, addShift, reduceMotionEnabled, setPublishCelebration, showActionBanner, t]);
 
   // ── Return all state and handlers for the screen ──────────────────────────
   // A second tap while a save is still on its way would add the row twice
@@ -1703,9 +1835,9 @@ export function useSchedulerHandlers() {
     syncStatus,
     retrySync,
     lastSyncedAt,
-    businessConstraints,
-    handleConstraintsChange,
-    handleImportPlaybookTemplate,
+    autoAssignLocation,
+    handleSaveBusinessLimits,
+    handleImportPlaybookTemplates,
     accountId,
     forecastError,
     forecastModels,
@@ -1789,11 +1921,14 @@ export function useSchedulerHandlers() {
     handleFallbackSubmit,
     handlePublishShift,
     handleUnpublishShift,
+    handleSetWeekStatus,
     handleNotifyShift,
     handleRemoveWorker,
     workerRemoval,
     confirmWorkerRemoval,
     cancelWorkerRemoval,
+    formerWorkers,
+    handleRestoreWorker,
     editingWorkerId,
     handleEditWorker,
     cancelWorkerEdit,
