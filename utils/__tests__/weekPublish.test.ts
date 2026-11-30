@@ -77,7 +77,11 @@ describe('shiftPublishCheck', () => {
 
   it('checks a shift of a later week, not the week on screen', () => {
     const later = [shift('n-mon', '2026-11-09', close), shift('n-tue', '2026-11-10', open)];
-    expect(calendarWeekStart('2026-11-10')).toBe('2026-11-08');
+    // Weeks run Monday to Sunday, as on Home and in auto-assign (CHG-111): a Sunday belongs to
+    // the week that started six days before, not to the next one.
+    expect(calendarWeekStart('2026-11-10')).toBe('2026-11-09');
+    expect(calendarWeekStart('2026-11-09')).toBe('2026-11-09');
+    expect(calendarWeekStart('2026-11-15')).toBe('2026-11-09');
     expect(shiftPublishCheck(later[1], later, [MADRID], true)).toEqual({ violations: 1, unchecked: 0 });
   });
 

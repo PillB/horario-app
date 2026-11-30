@@ -10,7 +10,7 @@
  * too, so "no violations" never stands for "not checked".
  */
 import { evaluateCompliance, type ComplianceResult, type ComplianceShift } from '@/hooks/useCompliance';
-import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
+import { addDaysToKey, isoWeekDates } from '@/utils/dateKeys';
 import type { BusinessLocation } from '@/utils/locationValidation';
 
 export type PublishCheck = {
@@ -40,8 +40,8 @@ export const weekPublishCheck = (compliance: ComplianceResult, ids: readonly str
   };
 };
 
-/** Sunday of the week `key` falls in (the roster calendar's weeks run Sunday to Saturday). */
-export const calendarWeekStart = (key: string): string => addDaysToKey(key, -weekdayOfKey(key));
+/** Monday of the week `key` falls in (weeks run Monday to Sunday everywhere, CHG-111). */
+export const calendarWeekStart = (key: string): string => isoWeekDates(key)[0];
 
 /** The check for publishing one shift: the violations that involve it, in its calendar week. */
 export const shiftPublishCheck = (

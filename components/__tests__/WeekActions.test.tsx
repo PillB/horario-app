@@ -38,8 +38,8 @@ const shift = (id: string, date: string, template: typeof open, status: 'Draft' 
   id, date, workerId: ana.id, templateId: template.id, location: '', status, template, worker: ana,
 });
 
-// Sunday 2026-11-01 to Saturday 2026-11-07.
-const WEEK = '2026-11-01';
+// Monday 2026-11-02 to Sunday 2026-11-08 (CHG-111).
+const WEEK = '2026-11-02';
 const rested = [shift('s-mon', '2026-11-02', open), shift('s-wed', '2026-11-04', open), shift('s-fri', '2026-11-06', open, 'Published')];
 const clopening = [shift('s-mon', '2026-11-02', close), shift('s-tue', '2026-11-03', open), shift('s-fri', '2026-11-06', open, 'Published')];
 
@@ -137,7 +137,7 @@ describe('WeekActions: Share week (CHG-110)', () => {
     await press(tree, 'week-share');
     const text = textOf(tree, 'week-share-text');
     expect(text.split('\n')).toEqual([
-      'Schedule for the week of Sunday, November 1',
+      'Schedule for the week of Monday, November 2',
       'Madrid Centro',
       'Times in Europe/Madrid',
       '',

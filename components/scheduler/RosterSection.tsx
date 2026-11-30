@@ -21,7 +21,7 @@ import { WeekActions } from './WeekActions';
 import { needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek } from '@/utils/weekPublish';
 import { useCompliance } from '@/hooks/useCompliance';
 import type { BusinessLocation } from '@/utils/locationValidation';
-import { addDaysToKey, todayKey, weekdayOfKey } from '@/utils/dateKeys';
+import { isoWeekDates, todayKey } from '@/utils/dateKeys';
 import { useT } from '@/contexts/LocaleContext';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -117,11 +117,8 @@ const calendarPrintId = (shareOpen: boolean): string | undefined => (shareOpen ?
 
 const rowNoticeStyles = StyleSheet.create({ text: { fontSize: 13, lineHeight: 19, marginTop: 6 } });
 
-/** Sunday of the current week (the calendar's weeks run Sunday to Saturday). */
-const currentWeekStartKey = (): string => {
-  const today = todayKey();
-  return addDaysToKey(today, -weekdayOfKey(today));
-};
+/** Monday of the current week (weeks run Monday to Sunday everywhere, CHG-111). */
+const currentWeekStartKey = (): string => isoWeekDates(todayKey())[0];
 
 const makeLocalStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({

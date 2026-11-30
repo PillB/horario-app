@@ -9,7 +9,7 @@
  *   rosterByDate    – Record<dateString, RosterShift[]>
  *   coverageByDate  – optional Record<dateString, { scheduled: number; required: number }>
  *   onMaximize      – optional callback to enter full-screen modal
- *   weekStartKey    – optional controlled first visible day ('YYYY-MM-DD', a Sunday)
+ *   weekStartKey    – optional controlled first visible day ('YYYY-MM-DD', a Monday)
  *   onWeekStartChange – called with the new first visible day when the week changes
  *   shiftMarkers    – optional labor-compliance verdict per shift id (shown on the chip)
  */
@@ -62,11 +62,12 @@ interface MonthCell {
 // ---------------------------------------------------------------------------
 
 /**
- * Returns the Sunday of the week containing `date`.
+ * Returns the Monday of the week containing `date`. Weeks run Monday to Sunday, as on Home,
+ * Analytics, auto-assign and the labor rules (ISO 8601; CHG-111).
  */
-function getSundayOfWeek(date: Date): Date {
+export function getMondayOfWeek(date: Date): Date {
   const d = new Date(date);
-  const day = d.getDay(); // 0 = Sun
+  const day = (d.getDay() + 6) % 7; // 0 = Mon … 6 = Sun
   d.setDate(d.getDate() - day);
   d.setHours(0, 0, 0, 0);
   return d;
@@ -133,13 +134,13 @@ function formatDayLabel(date: Date, t: (key: string) => string): string {
  */
 function getWeekdayAbbreviations(t: (key: string) => string): string[] {
   return [
-    t('weekday.sun'),
     t('weekday.mon'),
     t('weekday.tue'),
     t('weekday.wed'),
     t('weekday.thu'),
     t('weekday.fri'),
     t('weekday.sat'),
+    t('weekday.sun'),
   ];
 }
 
@@ -218,7 +219,7 @@ function monthDotColor(
  * Builds the grid cells for a month view: 5 or 6 rows × 7 columns.
  * Includes blank cells for days from the previous/next month.
  */
-function buildMonthGrid(monthStart: Date): MonthCell[] {
+export function buildMonthGrid(monthStart: Date): MonthCell[] {
   const firstDayOfMonth = new Date(monthStart);
   firstDayOfMonth.setDate(1);
   firstDayOfMonth.setHours(0, 0, 0, 0);
@@ -229,8 +230,8 @@ function buildMonthGrid(monthStart: Date): MonthCell[] {
     0
   );
 
-  // Day of week the month starts on (0 = Sun)
-  const startPadding = firstDayOfMonth.getDay();
+  // Blank cells before the 1st: the grid's columns run Monday to Sunday.
+  const startPadding = (firstDayOfMonth.getDay() + 6) % 7;
   // Total cells = padding + days in month, rounded up to multiple of 7
   const daysInMonth = lastDayOfMonth.getDate();
   const totalCells = Math.ceil((startPadding + daysInMonth) / 7) * 7;
@@ -354,10 +355,10 @@ export function WeekCalendar({
   // Controlled when weekStartKey is given (the roster shares it with the
   // compliance panel), otherwise local state.
   const [internalWeekStart, setInternalWeekStart] = React.useState<Date>(() =>
-    getSundayOfWeek(new Date())
+    getMondayOfWeek(new Date())
   );
   const weekStart = useMemo(
-    () => (weekStartKey ? getSundayOfWeek(parseDateKey(weekStartKey)) : internalWeekStart),
+    () => (weekStartKey ? getMondayOfWeek(parseDateKey(weekStartKey)) : internalWeekStart),
     [internalWeekStart, weekStartKey]
   );
   const setWeekStart = useCallback(
@@ -421,7 +422,7 @@ export function WeekCalendar({
 
   const goToToday = useCallback(() => {
     const today = new Date();
-    setWeekStart(getSundayOfWeek(today));
+    setWeekStart(getMondayOfWeek(today));
     setMonthStart(getMonthStart(today));
   }, [setWeekStart]);
 
@@ -440,7 +441,7 @@ export function WeekCalendar({
 
   // ---- Tap day in month view -----------------------------------------------
   const handleMonthDayPress = useCallback((date: Date) => {
-    setWeekStart(getSundayOfWeek(date));
+    setWeekStart(getMondayOfWeek(date));
     setViewMode('week');
   }, [setWeekStart]);
 
