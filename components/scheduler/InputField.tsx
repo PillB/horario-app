@@ -10,7 +10,7 @@ type Props = {
   value: string;
   placeholder?: string;
   onChangeText: (text: string) => void;
-  keyboardType?: 'default' | 'numeric';
+  keyboardType?: 'default' | 'numeric' | 'phone-pad' | 'email-address';
   accessibilityLabel?: string;
   accessibilityHint?: string;
   testID?: string;

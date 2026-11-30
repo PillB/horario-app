@@ -1,10 +1,11 @@
 /**
  * shiftMessaging.ts — messages saved with a roster shift.
  *
- * A message is stored through the secure proxy (`sendShiftMessage` action,
- * table `shift_messages`, status `pending`). Nothing delivers it: there is no
- * push, SMS or email channel yet (docs/architecture/STATE_MACHINES.md §14), so
- * the UI calls this "saving a message", never "notifying" or "sending".
+ * A note is queued through the secure proxy (`sendShiftMessage` action, the
+ * database function enqueue_note, table `message_outbox`, kind `note`, status
+ * `queued`; CHG-111). It reaches the person when the manager sends it from
+ * "Messages to send" on the roster step (a wa.me link), so the notes UI says
+ * "save", and the outbox says "send".
  *
  * Removed in CHG-110 (red team M1): `getShiftMessages`, which read Supabase
  * REST directly with the anon key and bypassed the proxy, and `claimCoverage`,
@@ -29,8 +30,8 @@ export type ShiftMessage = {
   type: 'broadcast' | 'coverage_request' | 'swap_request';
   body: string;
   createdAt: number;
-  /** Saved, not delivered: no channel exists yet. */
-  status: 'pending';
+  /** Queued in the message outbox until the manager sends it (CHG-111). */
+  status: 'queued';
 };
 
 /** A preset message. `labelKey` / `bodyKey` are locale keys; the body is saved in the manager's language. */
@@ -67,8 +68,8 @@ export const templateById = (id: string): MessageTemplate | undefined => PRESET_
  * Saves a message with the shift through the secure proxy. Resolves with the
  * stored message (server id and time); rejects with the server's error text.
  */
-export async function sendShiftMessage(msg: Omit<ShiftMessage, 'id' | 'createdAt' | 'status'>): Promise<ShiftMessage> {
-  const saved = await saveShiftMessage(msg.shiftId, msg.body);
+export async function sendShiftMessage(msg: Omit<ShiftMessage, 'id' | 'createdAt' | 'status'>, messageId?: string): Promise<ShiftMessage> {
+  const saved = await saveShiftMessage(msg.shiftId, msg.body, messageId);
   if (!saved.success) {
     throw new Error(saved.error);
   }
@@ -76,6 +77,6 @@ export async function sendShiftMessage(msg: Omit<ShiftMessage, 'id' | 'createdAt
     ...msg,
     id: saved.message.id,
     createdAt: new Date(saved.message.createdAt).getTime(),
-    status: 'pending',
+    status: 'queued',
   };
 }

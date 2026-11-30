@@ -103,6 +103,7 @@ export const TABLE_PRIVACY: Record<string, { category: DataCategory } | { person
   attendance_history: { category: 'schedule' },
   shifts: { category: 'schedule' },
   shift_messages: { category: 'schedule' },
+  message_outbox: { category: 'schedule' },
   locations: { category: 'locations' },
   location_history: { category: 'locations' },
   pos_sales: { category: 'sales' },

@@ -17,7 +17,7 @@
     "app/api/secure-proxy+api.ts": {
       "POST": 17,
       "adminGrantEntitlement": 20,
-      "dispatch": 32,
+      "dispatch": 31,
       "forecastHistory": 17,
       "listForecastSignals": 16,
       "updateOrInsert": 16,
@@ -43,8 +43,7 @@
       "parseCsv": 23
     },
     "components/scheduler/RosterSection.tsx": {
-      "RosterSection": 18,
-      "map callback": 21
+      "RosterSection": 18
     },
     "components/scheduler/ShiftTemplateSection.tsx": {
       "ShiftTemplateSection": 25
@@ -60,15 +59,11 @@
     },
     "hooks/useSchedulerHandlers.ts": {
       "handleAddTemplate (useCallback)": 16,
-      "handleAddWorker (useCallback)": 16,
       "handleFallbackSubmit (useCallback)": 17,
       "handleShiftSubmit (useCallback)": 35
     },
     "hooks/useSubscription.ts": {
       "useMemo callback": 25
-    },
-    "hooks/useTeamSetup.ts": {
-      "bulkImportWorkers (useCallback)": 21
     },
     "server/proxyAuth.ts": {
       "authenticate": 16,

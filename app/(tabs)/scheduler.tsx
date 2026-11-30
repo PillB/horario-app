@@ -160,6 +160,8 @@ export default function SchedulerScreen() {
     handleUnpublishShift,
     handleSetWeekStatus,
     handleNotifyShift,
+    handleAddPhone,
+    handleMessagesSent,
     handleRemoveWorker,
     handleEditWorker,
     editingWorkerId,
@@ -322,6 +324,9 @@ export default function SchedulerScreen() {
           handleUnpublishShift={handleUnpublishShift}
           onSetWeekStatus={handleSetWeekStatus}
           handleNotifyShift={handleNotifyShift}
+          workers={workers}
+          onMessagesSent={handleMessagesSent}
+          onAddPhone={handleAddPhone}
           rowNotice={shiftRowNotice}
           onRemoveShift={handleRemoveShift}
           rosterLoaded={rosterLoaded}

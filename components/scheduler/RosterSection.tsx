@@ -18,10 +18,12 @@ import { CompliancePanel } from './CompliancePanel';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { PublishConfirm } from './PublishConfirm';
 import { WeekActions } from './WeekActions';
+import { MessagesToSend, OutboxMessageActions, useRosterMessages, type OutboxSender } from './MessagesToSend';
+import type { DbOutboxMessage } from '@/services/rosterService';
 import { needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek } from '@/utils/weekPublish';
 import { useCompliance } from '@/hooks/useCompliance';
 import type { BusinessLocation } from '@/utils/locationValidation';
-import { isoWeekDates, todayKey } from '@/utils/dateKeys';
+import { addDaysToKey, isoWeekDates, todayKey } from '@/utils/dateKeys';
 import { useT } from '@/contexts/LocaleContext';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -47,16 +49,85 @@ type Props = {
   staffingGaps: StaffingGap[];
   /** Stored business locations, for labor-rule checks of the visible week. */
   scheduleLocations?: { locations: BusinessLocation[]; loaded: boolean };
+  /** The team (with phones), for the messages to send (CHG-111). */
+  workers?: Worker[];
+  /** A message was recorded as sent: the roster reloads its "told" flags. */
+  onMessagesSent?: () => void;
+  /** Opens the team step with this person in the form, to add a phone. */
+  onAddPhone?: (workerId: string) => void;
   /** Publishes or unpublishes shifts of one week in one request (CHG-110). */
   onSetWeekStatus?: (ids: string[], status: 'Draft' | 'Published', weekStart: string) => Promise<{ success: boolean; error?: string }>;
   /** Extra controls under a listed shift's buttons (attendance clock, CHG-111). */
   renderShiftExtra?: (shift: RosterShift) => React.ReactNode;
 };
 
+type RowStyles = ReturnType<typeof makeLocalStyles>;
+
+/**
+ * Publish / unpublish, send the shift's message, remove: the buttons under one
+ * shift of the list. A published shift with a message waiting shows "Send on
+ * WhatsApp" (or "Add a phone"); without one (already told, or no outbox on the
+ * server yet) the plain "told" button stays (CHG-111).
+ */
+const ShiftRowActions = ({
+  shift, local, onPublish, onUnpublish, onNotify, onRemove, message, workers, sender, onAddPhone,
+}: {
+  shift: RosterShift;
+  local: RowStyles;
+  onPublish: (shift: RosterShift) => void;
+  onUnpublish: (shiftId: string) => void;
+  onNotify: (shiftId: string) => void;
+  onRemove?: (shiftId: string) => void;
+  message: DbOutboxMessage | undefined;
+  workers: ReadonlyMap<string, Worker>;
+  sender: OutboxSender;
+  onAddPhone?: (workerId: string) => void;
+}) => {
+  const { t } = useT();
+  const who = shift.worker?.name ?? shift.workerId;
+  const button = (label: string, a11y: string, hint: string, onPress: () => void, testID: string) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${a11y}: ${who}, ${shift.date}`}
+      accessibilityHint={hint}
+      style={({ pressed }) => [local.actionBtn, pressed && local.pressed]}
+      testID={testID}
+    >
+      <ThemedText style={local.actionBtnText}>{label}</ThemedText>
+    </Pressable>
+  );
+  const published = shift.status !== 'Draft';
+  return (
+    <View style={local.actionRow}>
+      {published
+        ? button(t('common.unpublish'), t('scheduler.roster.unpublishA11y'), t('scheduler.roster.unpublishHint'), () => onUnpublish(shift.id), `unpublish-shift-${shift.id}`)
+        : button(t('common.publish'), t('scheduler.roster.publishA11y'), t('scheduler.roster.publishHint'), () => onPublish(shift), `publish-shift-${shift.id}`)}
+      {published && message ? (
+        <OutboxMessageActions message={message} workers={workers} sender={sender} onAddPhone={onAddPhone} compact />
+      ) : null}
+      {published && !message && !shift.notified
+        ? button(t('common.notify'), t('scheduler.roster.notifyA11y'), t('scheduler.roster.notifyHint'), () => onNotify(shift.id), `notify-shift-${shift.id}`)
+        : null}
+      {onRemove ? (
+        <ConfirmRemoveButton
+          onConfirm={() => onRemove(shift.id)}
+          accessibilityLabel={t('scheduler.remove.shiftA11y', { name: who, date: shift.date })}
+          accessibilityHint={t('scheduler.remove.shiftHint')}
+          testID={`remove-shift-${shift.id}`}
+        />
+      ) : null}
+    </View>
+  );
+};
+
+
+
 /** Shifts the list view shows before "Show all". */
 const LIST_PREVIEW_COUNT = 6;
 
 const NO_LOCATIONS = { locations: [] as BusinessLocation[], loaded: false };
+
 
 /**
  * The reason a shift could not be published, under its buttons (F-9, CHG-109): the
@@ -390,6 +461,9 @@ export const RosterSection = ({
   scheduleLocations = NO_LOCATIONS,
   onSetWeekStatus,
   renderShiftExtra,
+  workers,
+  onMessagesSent,
+  onAddPhone,
 }: Props) => {
   const { t } = useT();
   const colorScheme = useColorScheme();
@@ -414,6 +488,9 @@ export const RosterSection = ({
     weekStart: weekStartKey,
   });
   const weekShifts = useMemo(() => shiftsInWeek(allShifts, weekStartKey), [allShifts, weekStartKey]);
+
+  // Messages to staff (CHG-111): from last week on, reloaded when the roster changes.
+  const { outbox, sender, workersById, messageForShift } = useRosterMessages(allShifts, workers, addDaysToKey(currentWeekStartKey(), -7), onMessagesSent);
   // While the share text is open it is the page's print region, not the calendar.
   const [shareOpen, setShareOpen] = useState(false);
   // A single Publish the labor-rule check has doubts about waits for "Publish anyway" (CHG-110).
@@ -533,6 +610,8 @@ export const RosterSection = ({
         onShareOpenChange={setShareOpen}
       />
 
+      <MessagesToSend outbox={outbox} weekStart={weekStartKey} workers={workersById} sender={sender} onAddPhone={onAddPhone} />
+
       {viewMode === 'calendar' ? (
         <>
           {calendarContent}
@@ -608,53 +687,18 @@ export const RosterSection = ({
                   </View>
                 </View>
               </Pressable>
-              <View style={local.actionRow}>
-                {shift.status === 'Draft' ? (
-                  <Pressable
-                    onPress={() => requestPublish(shift)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('scheduler.roster.publishA11y')}: ${shift.worker?.name ?? shift.workerId}, ${shift.date}`}
-                    accessibilityHint={t('scheduler.roster.publishHint')}
-                    style={({ pressed }) => [local.actionBtn, pressed && local.pressed]}
-                    testID={`publish-shift-${shift.id}`}
-                  >
-                    <ThemedText style={local.actionBtnText}>{t('common.publish')}</ThemedText>
-                  </Pressable>
-                ) : (
-                  <>
-                    <Pressable
-                      onPress={() => handleUnpublishShift(shift.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t('scheduler.roster.unpublishA11y')}: ${shift.worker?.name ?? shift.workerId}, ${shift.date}`}
-                      accessibilityHint={t('scheduler.roster.unpublishHint')}
-                      style={({ pressed }) => [local.actionBtn, pressed && local.pressed]}
-                      testID={`unpublish-shift-${shift.id}`}
-                    >
-                      <ThemedText style={local.actionBtnText}>{t('common.unpublish')}</ThemedText>
-                    </Pressable>
-                    {!shift.notified ? (
-                      <Pressable
-                        onPress={() => handleNotifyShift(shift.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${t('scheduler.roster.notifyA11y')}: ${shift.worker?.name ?? shift.workerId}, ${shift.date}`}
-                        accessibilityHint={t('scheduler.roster.notifyHint')}
-                        style={({ pressed }) => [local.actionBtn, pressed && local.pressed]}
-                        testID={`notify-shift-${shift.id}`}
-                      >
-                        <ThemedText style={local.actionBtnText}>{t('common.notify')}</ThemedText>
-                      </Pressable>
-                    ) : null}
-                  </>
-                )}
-                {onRemoveShift ? (
-                  <ConfirmRemoveButton
-                    onConfirm={() => onRemoveShift(shift.id)}
-                    accessibilityLabel={t('scheduler.remove.shiftA11y', { name: shift.worker?.name ?? shift.workerId, date: shift.date })}
-                    accessibilityHint={t('scheduler.remove.shiftHint')}
-                    testID={`remove-shift-${shift.id}`}
-                  />
-                ) : null}
-              </View>
+              <ShiftRowActions
+                shift={shift}
+                local={local}
+                onPublish={requestPublish}
+                onUnpublish={handleUnpublishShift}
+                onNotify={handleNotifyShift}
+                onRemove={onRemoveShift}
+                message={messageForShift(shift.id)}
+                workers={workersById}
+                sender={sender}
+                onAddPhone={onAddPhone}
+              />
               <ShiftExtra render={renderShiftExtra} shift={shift} />
               <ShiftPublishQuestion pending={pendingPublish} shiftId={shift.id} onConfirm={confirmPublish} onCancel={() => setPendingPublish(null)} />
               <ShiftRowNoticeText notice={rowNotice} shiftId={shift.id} color={colors.error} />

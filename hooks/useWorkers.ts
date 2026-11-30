@@ -27,6 +27,7 @@ import {
 } from '@/services/rosterService';
 import { newUuid, validateAvailabilityInput, validateWorkerInput } from '@/utils/schedulingValidation';
 import type { WorkerLaborAttributes } from '@/utils/workerLaborValidation';
+import type { WorkerContact } from '@/utils/workerContactValidation';
 import { judgeRefusedEdit, removeById, restoreAt, upsertById, usePersistedList, type LoadResult } from './usePersistedList';
 
 export type WorkerAvailabilitySlot = {
@@ -49,6 +50,9 @@ export type WorkerWithAvailability = {
   nightWorker?: boolean;
   weeklyLimitOptOut?: boolean;
   noFixedHours?: boolean;
+  /** Contact (CHG-111): E.164 phone and email, null when not given. */
+  phone?: string | null;
+  email?: string | null;
   /** The stored row's `updatedAt`, exactly as the server sent it. */
   updatedAt?: string;
 };
@@ -56,7 +60,7 @@ export type WorkerWithAvailability = {
 /** A person removed after they had worked (CHG-110): kept so their past shifts keep a name. */
 export type FormerWorker = { id: string; name: string; role: string; archivedAt: string };
 
-export type WorkerChanges = { name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes>;
+export type WorkerChanges = { name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes> & Partial<WorkerContact>;
 
 /**
  * An edit's outcome. `alreadySaved`: refused, but the reloaded row already
@@ -81,6 +85,8 @@ const toStoredWorker = (db: DbWorker, availability: WorkerAvailabilitySlot[]): S
   nightWorker: db.nightWorker ?? false,
   weeklyLimitOptOut: db.weeklyLimitOptOut ?? false,
   noFixedHours: db.noFixedHours ?? false,
+  phone: db.phone ?? null,
+  email: db.email ?? null,
   availability,
   ...(db.updatedAt ? { updatedAt: db.updatedAt } : {}),
   ...(db.archivedAt ? { archivedAt: db.archivedAt } : {}),
@@ -123,7 +129,7 @@ export const useWorkers = (accountId: string) => {
   );
 
   const addWorker = useCallback(
-    async (name: string, role: string, skills: string[], labor?: Partial<WorkerLaborAttributes>): Promise<UpsertWorkerResult> => {
+    async (name: string, role: string, skills: string[], labor?: Partial<WorkerLaborAttributes> & Partial<WorkerContact>): Promise<UpsertWorkerResult> => {
       const checked = validateWorkerInput({ id: newUuid(), name, role, skills, ...labor });
       if (!checked.ok) return { success: false, error: checked.error };
       const input = { ...checked.value, id: checked.value.id as string, accountId };

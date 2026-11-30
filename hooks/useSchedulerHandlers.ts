@@ -25,6 +25,7 @@ import {
   windowsOverlap,
 } from '@/utils/schedulerUtils';
 import { addDaysToKey, autoAssignWeekDates, isDateKey, todayKey } from '@/utils/dateKeys';
+import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
 import { MIN_WORKER_AGE, validateBirthDate } from '@/utils/workerLaborValidation';
 import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
@@ -112,6 +113,9 @@ export type WorkerFormState = {
   nightWorker: boolean;
   weeklyLimitOptOut: boolean;
   noFixedHours: boolean;
+  /** As typed; normalized to E.164 when saved (CHG-111). */
+  phone: string;
+  email: string;
 };
 
 const EMPTY_WORKER_FORM: WorkerFormState = {
@@ -122,6 +126,41 @@ const EMPTY_WORKER_FORM: WorkerFormState = {
   nightWorker: false,
   weeklyLimitOptOut: false,
   noFixedHours: false,
+  phone: '',
+  email: '',
+};
+
+type WorkerExtras = {
+  birthDate: string | null; nightWorker: boolean; weeklyLimitOptOut: boolean; noFixedHours: boolean;
+  phone: string | null; email: string | null;
+};
+
+/**
+ * The form's labor attributes and contact as stored values (phone in E.164,
+ * CHG-111), or the key and params of the first error to show.
+ */
+export const readWorkerExtras = (
+  form: WorkerFormState,
+  today: string,
+): { ok: true; values: WorkerExtras } | { ok: false; errorKey: string; params?: Record<string, string> } => {
+  const birthDate = form.birthDate.trim();
+  const birthDateError = birthDate ? validateBirthDate(birthDate, today) : null;
+  if (birthDateError) return { ok: false, errorKey: `workerLabor.errors.${birthDateError}`, params: { n: String(MIN_WORKER_AGE) } };
+  const phone = normalizePhone(form.phone);
+  if (!phone.ok) return { ok: false, errorKey: `workerContact.errors.${phone.code}` };
+  const email = normalizeEmail(form.email);
+  if (!email.ok) return { ok: false, errorKey: `workerContact.errors.${email.code}` };
+  return {
+    ok: true,
+    values: {
+      birthDate: birthDate || null,
+      nightWorker: form.nightWorker,
+      weeklyLimitOptOut: form.weeklyLimitOptOut,
+      noFixedHours: form.noFixedHours,
+      phone: phone.value,
+      email: email.value,
+    },
+  };
 };
 
 const EMPTY_TEMPLATE_FORM = { name: '', role: '', start: '09:00', end: '17:00', coverage: '1' };
@@ -928,20 +967,11 @@ export function useSchedulerHandlers() {
     if (workerTextError) { setWorkerError(workerTextError); return; }
     if (trimmedRole.length > 80) { setWorkerError(t('scheduler.msg.roleTooLong')); return; }
     if (trimmedSkills.length > 200) { setWorkerError(t('scheduler.msg.skillsTooLong')); return; }
-    const birthDate = workerForm.birthDate.trim();
-    const birthDateError = birthDate ? validateBirthDate(birthDate, todayKey()) : null;
-    if (birthDateError) {
-      setWorkerError(t(`workerLabor.errors.${birthDateError}`, { n: String(MIN_WORKER_AGE) }));
-      return;
-    }
+    const extras = readWorkerExtras(workerForm, todayKey());
+    if (!extras.ok) { setWorkerError(t(extras.errorKey, extras.params)); return; }
     setWorkerError(null);
     const skills = workerForm.skills.split(',').map((s) => s.trim()).filter(Boolean);
-    const labor = {
-      birthDate: birthDate || null,
-      nightWorker: workerForm.nightWorker,
-      weeklyLimitOptOut: workerForm.weeklyLimitOptOut,
-      noFixedHours: workerForm.noFixedHours,
-    };
+    const labor = extras.values;
     if (editingWorker) {
       const updated = await updateWorker(
         editingWorker.id,
@@ -1433,10 +1463,26 @@ export function useSchedulerHandlers() {
         nightWorker: worker.nightWorker ?? false,
         weeklyLimitOptOut: worker.weeklyLimitOptOut ?? false,
         noFixedHours: worker.noFixedHours ?? false,
+        phone: worker.phone ?? '',
+        email: worker.email ?? '',
       });
     },
     [workers]
   );
+
+  /** "Add a phone" on a message to send (CHG-111): the team step, with the person in the form. */
+  const handleAddPhone = useCallback(
+    (workerId: string) => {
+      handleEditWorker(workerId);
+      goToSection('workers');
+    },
+    [goToSection, handleEditWorker]
+  );
+
+  /** A message was recorded as sent: its shifts are now told, so the roster reloads. */
+  const handleMessagesSent = useCallback(() => {
+    void refreshRoster();
+  }, [refreshRoster]);
 
   const cancelWorkerEdit = useCallback(() => {
     setEditingWorker(null);
@@ -1923,6 +1969,8 @@ export function useSchedulerHandlers() {
     handleUnpublishShift,
     handleSetWeekStatus,
     handleNotifyShift,
+    handleAddPhone,
+    handleMessagesSent,
     handleRemoveWorker,
     workerRemoval,
     confirmWorkerRemoval,

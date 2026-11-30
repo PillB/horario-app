@@ -56,6 +56,7 @@ import { es } from '@/locales/es';
 import * as shiftMessaging from '@/services/shiftMessaging';
 
 const ROOT = path.resolve(__dirname, '..', '..');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const resolve = (obj: unknown, keyPath: string): unknown =>
   keyPath.split('.').reduce<unknown>((a, k) => (a as Record<string, unknown> | undefined)?.[k], obj);
@@ -155,8 +156,22 @@ describe('ShiftMessageActions (M1)', () => {
   it('"replacement found" saves the replacement text, not the schedule-change notice', async () => {
     const tree = render();
     await act(async () => { byTestId(tree, 'shift-message-replacement-found')[0].props.onPress(); });
-    expect(mockSaveShiftMessage).toHaveBeenCalledWith('s1', en.shiftMessages.template.replacementConfirmed.body);
+    expect(mockSaveShiftMessage).toHaveBeenCalledWith('s1', en.shiftMessages.template.replacementConfirmed.body, expect.stringMatching(UUID));
     expect(mockSaveShiftMessage.mock.calls[0][1]).not.toBe(en.shiftMessages.template.scheduleChange.body);
+  });
+
+  // CHG-111: a note carries its client id until it is saved, so a retry after a lost answer is the same note.
+  it('retries a refused note with the same id, and uses a new id for the next note', async () => {
+    mockSaveShiftMessage.mockResolvedValueOnce({ success: false, error: 'Network error' });
+    const tree = render();
+    const press = async () => act(async () => { byTestId(tree, 'shift-message-replacement-found')[0].props.onPress(); });
+    await press();
+    await press();
+    await press();
+    const ids = mockSaveShiftMessage.mock.calls.map((call) => call[2]);
+    expect(ids[0]).toMatch(UUID);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it('has no anon-key REST read and no claim call left in the service', () => {
