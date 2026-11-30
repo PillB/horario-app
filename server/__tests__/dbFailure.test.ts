@@ -39,6 +39,14 @@ describe('dbFailure', () => {
     });
   });
 
+  it('passes on the former-staff sentence of trigger roster_worker_active (CHG-110)', () => {
+    // The text the trigger raises (20261130000115_former_staff.sql).
+    expect(answer('23514', 'This person is former staff. Restore them on the team step before giving them shifts')).toEqual({
+      status: 409,
+      error: 'This person is former staff. Restore them on the team step before giving them shifts',
+    });
+  });
+
   it('passes on only our own overlap sentences', () => {
     expect(answer('23P01', 'This person already has a shift on 2026-12-01 from 08:00 to 16:00')).toEqual({
       status: 409,

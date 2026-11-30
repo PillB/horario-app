@@ -19,9 +19,11 @@ import { InputField } from './InputField';
 import { WorkerIdPicker } from './WorkerIdPicker';
 import { WorkerLaborFields } from './WorkerLaborFields';
 import { WorkerRemovalConfirm } from './WorkerRemovalConfirm';
+import { FormerStaffList } from './FormerStaffList';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { TextActionButton } from './TextActionButton';
 import type { WorkerFormState, WorkerRemoval } from '@/hooks/useSchedulerHandlers';
+import type { FormerWorker } from '@/hooks/useWorkers';
 import { schedulerStyles as styles } from '@/styles/scheduler.styles';
 import { useT } from '@/contexts/LocaleContext';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
@@ -44,6 +46,9 @@ type Props = {
   workerRemoval?: WorkerRemoval | null;
   onConfirmRemoval?: () => void;
   onCancelRemoval?: () => void;
+  /** People removed after they had worked, listed folded under the team with Restore (CHG-110). */
+  formerWorkers?: readonly FormerWorker[];
+  onRestoreWorker?: (workerId: string) => void;
   /** Loads the worker into the form below for editing. */
   onEditWorker?: (workerId: string) => void;
   /** The worker the form is editing, or null when it adds a new one. */
@@ -122,6 +127,8 @@ export const WorkerSection = ({
   workerRemoval,
   onConfirmRemoval,
   onCancelRemoval,
+  formerWorkers,
+  onRestoreWorker,
   onEditWorker,
   editingWorkerId = null,
   onCancelEdit,
@@ -248,6 +255,7 @@ export const WorkerSection = ({
               </ThemedText>
             </View>
           )}
+          <FormerStaffList formerWorkers={formerWorkers} onRestore={onRestoreWorker} />
         </SectionCard>
 
         <SectionCard

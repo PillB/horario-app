@@ -306,7 +306,7 @@ export default function AnalyticsScreen() {
                   (workerHours as WorkerHoursEntry[]).map((entry) => (
                     <HoursBar
                       key={entry.workerId}
-                      name={entry.workerName}
+                      name={entry.former ? t('analytics.formerName', { name: entry.workerName }) : entry.workerName}
                       hours={entry.hours}
                       maxHours={maxHours}
                       testID={`hours-bar-${entry.workerId}`}

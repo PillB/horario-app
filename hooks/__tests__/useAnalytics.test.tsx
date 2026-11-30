@@ -194,6 +194,20 @@ describe('useAnalytics', () => {
     unmount();
   });
 
+  // CHG-110: a person removed after working keeps their hours, under their name.
+  it('asks for former staff and keeps their hours, marked former', async () => {
+    (listWorkers as jest.Mock).mockResolvedValueOnce([mockWorkers[0], { ...mockWorkers[1], archivedAt: '2026-04-10T00:00:00Z' }]);
+    const { getResult, unmount } = renderHook();
+    await act(async () => { await Promise.resolve(); });
+
+    expect(fetchWorkers).toHaveBeenLastCalledWith({ includeFormer: true });
+    expect(getResult().workerHours.map((e) => [e.workerName, e.former, e.hours])).toEqual([
+      ['Alice', false, 16],
+      ['Bob', true, 8],
+    ]);
+    unmount();
+  });
+
   it('sorts workerHours descending', async () => {
     const { getResult, unmount } = renderHook();
     await act(async () => { await Promise.resolve(); });

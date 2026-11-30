@@ -58,6 +58,27 @@ describe('secure proxy worker labor attributes (no database)', () => {
     expect(res.status).toBe(400);
     expect(String(res.body.error)).toMatch(message);
   });
+
+  const post = async (body: Record<string, unknown>) => {
+    const res = await route.POST(
+      new Request('http://localhost/api/secure-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signToken('user_x')}` },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+
+  // CHG-110: former staff.
+  it.each([
+    ['a restore without a UUID', { action: 'restoreWorker', id: 'w-1' }, 'id must be a UUID'],
+    ['a restore without an id', { action: 'restoreWorker' }, 'id must be a UUID'],
+    ['a list with includeFormer that is not a boolean', { action: 'listWorkers', includeFormer: 'yes' }, 'includeFormer must be true or false'],
+    ['a remove with its shifts without a UUID', { action: 'deleteWorker', id: 'w-1', withShifts: true }, 'id must be a UUID'],
+  ])('rejects %s with 400 before the database', async (_label, body, message) => {
+    expect(await post(body)).toEqual({ status: 400, body: { error: message } });
+  });
 });
 
 describe('validateWorkerLabor', () => {

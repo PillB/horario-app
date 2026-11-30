@@ -331,26 +331,55 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     expect((await asB({ action: 'deleteLocation', id: locB.id })).status).toBe(200);
   });
 
-  // ── CHG-109 F-11: a person with shifts is removed with their shifts, only when asked ──
+  // ── CHG-109 F-11, CHG-110: removing a person with shifts keeps their past shifts ──
 
-  it('removes a person with their shifts only when asked, and only in their own account', async () => {
+  it('removing a person who has worked keeps their past shifts and makes them former staff, only in their own account', async () => {
     const worker = (await asA({ action: 'upsertWorker', worker: { id: randomUUID(), name: 'Fede', role: 'Barista' } })).body.worker as { id: string };
-    const shift = await asA({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: '2099-03-02', workerId: worker.id, templateId: templateA, location: '', status: 'Draft' } });
-    expect(shift.status).toBe(200);
-    const shiftId = (shift.body.shift as { id: string }).id;
+    const upcoming = await asA({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: '2099-03-02', workerId: worker.id, templateId: templateA, location: '', status: 'Draft' } });
+    expect(upcoming.status).toBe(200);
+    const upcomingId = (upcoming.body.shift as { id: string }).id;
+    // A worked shift, years ago (no location: "today" is the account's oldest location's, else UTC).
+    const db = createClient(SUPABASE_URL as string, SERVICE_KEY as string, { auth: { persistSession: false } });
+    const pastId = randomUUID();
+    expect((await db.from('roster').insert({ id: pastId, account_id: USER_A, date: '2020-03-02', worker_id: worker.id, template_id: templateA, status: 'Published' })).error).toBeNull();
     const rosterIds = async () => ((await asA({ action: 'listRoster' })).body.shifts as { id: string }[]).map((s) => s.id);
 
     const plain = await asA({ action: 'deleteWorker', id: worker.id });
-    expect(plain.status).toBe(409);
-    expect(plain.body.error).toBe('This person still has shifts on the roster. Remove them together with their shifts, or remove those shifts first');
+    expect(plain).toEqual({ status: 409, body: { error: 'This person has shifts on the roster. Remove them again from the team list: their past shifts stay in the history and their upcoming shifts are removed' } });
 
     expect((await asB({ action: 'deleteWorker', id: worker.id, withShifts: true })).status).toBe(404);
-    expect(await rosterIds()).toContain(shiftId);
+    expect(await rosterIds()).toEqual(expect.arrayContaining([pastId, upcomingId]));
 
     const removed = await asA({ action: 'deleteWorker', id: worker.id, withShifts: true });
-    expect(removed).toEqual({ status: 200, body: { success: true, removedShifts: 1 } });
-    expect(await rosterIds()).not.toContain(shiftId);
-    expect(((await asA({ action: 'listWorkers' })).body.workers as { id: string }[]).some((w) => w.id === worker.id)).toBe(false);
+    expect(removed).toEqual({ status: 200, body: { success: true, outcome: 'archived', removedShifts: 1, keptShifts: 1 } });
+    const after = await rosterIds();
+    expect(after).toContain(pastId);
+    expect(after).not.toContain(upcomingId);
+
+    // Not on the team; named with includeFormer (Analytics, the former-staff list).
+    expect(((await asA({ action: 'listWorkers' })).body.workers as { id: string }[]).map((w) => w.id)).not.toContain(worker.id);
+    const former = ((await asA({ action: 'listWorkers', includeFormer: true })).body.workers as { id: string; archivedAt: string | null }[]).find((w) => w.id === worker.id);
+    expect(former?.archivedAt).toEqual(expect.any(String));
+
+    // No shift for former staff, by any route.
+    const refused = await asA({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: '2099-03-09', workerId: worker.id, templateId: templateA, location: '', status: 'Draft' } });
+    expect(refused).toEqual({ status: 409, body: { error: 'This person is former staff. Restore them on the team step before giving them shifts' } });
+    const batch = await asA({ action: 'addRosterShifts', shifts: [{ id: randomUUID(), date: '2099-03-10', workerId: worker.id, templateId: templateA, location: '', status: 'Draft' }] });
+    expect(batch.status).toBe(409);
+
+    // Restore: only in their own account.
+    expect((await asB({ action: 'restoreWorker', id: worker.id })).status).toBe(404);
+    const back = await asA({ action: 'restoreWorker', id: worker.id });
+    expect(back.status).toBe(200);
+    expect(back.body.worker).toMatchObject({ id: worker.id, archivedAt: null });
+    expect(((await asA({ action: 'listWorkers' })).body.workers as { id: string }[]).map((w) => w.id)).toContain(worker.id);
+
+    // Clean up: the past shift, then the person (no history left: deleted for real).
+    expect((await asA({ action: 'deleteRosterShift', id: pastId })).status).toBe(200);
+    expect(await asA({ action: 'deleteWorker', id: worker.id, withShifts: true })).toEqual({
+      status: 200,
+      body: { success: true, outcome: 'deleted', removedShifts: 0, keptShifts: 0 },
+    });
     expect((await asA({ action: 'deleteWorker', id: worker.id, withShifts: true })).status).toBe(404);
   });
 

@@ -74,6 +74,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 jest.mock('@/hooks/useWorkers', () => ({
   useWorkers: () => ({
+    formerWorkers: [],
     workers: [{
       id: '00000000-0000-4000-8000-0000000000a1', displayId: 'W-1', name: 'Ana', role: 'Support', skills: [],
       availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({ id: `av-${day}`, day, from: '00:00', to: '23:59' })),

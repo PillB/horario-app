@@ -36,6 +36,8 @@ export type DbWorker = {
   nightWorker?: boolean;
   weeklyLimitOptOut?: boolean;
   noFixedHours?: boolean;
+  /** Set: former staff since then (CHG-110), kept for their past shifts. Absent on rows from an older proxy. */
+  archivedAt?: string | null;
   createdAt?: string;
   /** As the server sent it; passed back unchanged as `ifUpdatedAt` by an edit. */
   updatedAt?: string;
@@ -211,7 +213,12 @@ const orEmpty = <T>(result: ListResult<T>): T[] => (result.ok ? result.data : []
 
 // ─── Workers ─────────────────────────────────────────────────────────────────
 
-export const fetchWorkers = (): Promise<ListResult<DbWorker>> => fetchAllPages<DbWorker>('listWorkers', 'workers');
+/**
+ * The team. `includeFormer`: former staff too (CHG-110), with `archivedAt` set,
+ * for screens that name people in past shifts.
+ */
+export const fetchWorkers = (options: { includeFormer?: boolean } = {}): Promise<ListResult<DbWorker>> =>
+  fetchAllPages<DbWorker>('listWorkers', 'workers', options.includeFormer ? { includeFormer: true } : {});
 
 /** @deprecated returns [] on failure; use fetchWorkers. */
 export const listWorkers = async (_accountId?: string): Promise<DbWorker[]> => orEmpty(await fetchWorkers());
@@ -243,15 +250,37 @@ export const importWorkers = async (
 };
 
 /**
- * Removes a worker. A worker with roster shifts is refused (409) unless
- * `withShifts` is set: then their shifts are removed in the same transaction (F-11).
+ * What removing a person did (CHG-110): `archived` (former staff, their past
+ * shifts kept) or `deleted`, with the shifts removed (from today on) and kept.
  */
-export const deleteWorker = async (id: string, options: { withShifts?: boolean } = {}): Promise<MutationResult> => {
-  const result = await mutate(
+export type RemoveWorkerResult =
+  | { success: true; outcome: 'archived' | 'deleted'; removedShifts: number; keptShifts: number; error?: never }
+  | { success: false; error: string; status?: number };
+
+/**
+ * Removes a worker. A worker with roster shifts is refused (409) unless
+ * `withShifts` is set (the manager confirmed): then, in one transaction, their
+ * shifts from today on are removed and earlier ones kept; a person left with
+ * past shifts becomes former staff instead of being deleted (CHG-110).
+ */
+export const deleteWorker = async (id: string, options: { withShifts?: boolean } = {}): Promise<RemoveWorkerResult> => {
+  const result = await mutate<{ outcome?: string; removedShifts?: number; keptShifts?: number }>(
     { action: 'deleteWorker', id, ...(options.withShifts ? { withShifts: true } : {}) },
     'Unable to delete worker',
   );
-  return result.success ? { success: true } : result;
+  if (!result.success) return result;
+  return {
+    success: true,
+    outcome: result.outcome === 'archived' ? 'archived' : 'deleted',
+    removedShifts: result.removedShifts ?? 0,
+    keptShifts: result.keptShifts ?? 0,
+  };
+};
+
+/** Brings a former person back to the team; 402 when the plan's people limit has no room (CHG-110). */
+export const restoreWorker = async (id: string): Promise<UpsertWorkerResult> => {
+  const result = await mutate<{ worker: DbWorker }>({ action: 'restoreWorker', id }, 'Unable to restore this person');
+  return result.success ? { success: true, worker: result.worker } : result;
 };
 
 // ─── Worker Availability ──────────────────────────────────────────────────────

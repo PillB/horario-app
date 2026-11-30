@@ -103,12 +103,58 @@ const settle = async (page: Page) => {
   await page.waitForTimeout(1500);
 };
 
+type Note = (kind: string, detail: string) => void;
+type Effect = Press['effect'];
+
+const boundaryShown = (page: Page) => page.getByText(/Something went wrong/i).first().isVisible().catch(() => false);
+
+/** The visible control with this label after a fresh load of the page, or -1. */
+const findControl = async (page: Page, name: string) => {
+  for (const i of await visibleControls(page)) if ((await label(page, i).catch(() => '')) === name) return i;
+  return -1;
+};
+
+const snapshot = async (page: Page, stateOf: () => Promise<string>) => ({
+  url: page.url(),
+  text: await page.locator('body').innerText().catch(() => ''),
+  state: await stateOf(),
+});
+
+/** Opens the page again, presses one control and says what it did. */
+const pressOne = async (page: Page, route: string, name: string, note: Note): Promise<Effect> => {
+  if (SKIP.test(name)) return 'skipped';
+  await open(page, route);
+  await settle(page);
+  const target = await findControl(page, name);
+  if (target === -1) return 'gone';
+  const el = page.locator(CONTROLS).nth(target);
+  if (await el.isDisabled().catch(() => false)) return 'disabled';
+  const href = await el.getAttribute('href').catch(() => null);
+  if (href && /^https?:/.test(href) && !href.includes('localhost')) return 'skipped';
+  // Switches, checkboxes, tabs and collapsibles change only their state attributes.
+  const stateOf = () =>
+    el.evaluate((e) => ['aria-checked', 'aria-expanded', 'aria-selected', 'aria-pressed'].map((a) => e.getAttribute(a)).join('|')).catch(() => 'gone');
+  const before = await snapshot(page, stateOf);
+  try {
+    await el.click({ timeout: 5000 });
+  } catch (e) {
+    note('not pressable', (e as Error).message.split('\n')[0]);
+    return 'error';
+  }
+  await page.waitForTimeout(1200);
+  if (await boundaryShown(page)) note('error boundary', 'after press');
+  const after = await snapshot(page, stateOf);
+  if (after.url !== before.url) return 'url';
+  if (after.text !== before.text) return 'screen';
+  return after.state !== before.state ? 'state' : 'none';
+};
+
 test('every control on every page responds without an error', async ({ page, request }) => {
   await seed(request);
   const problems: Problem[] = [];
   const presses: Press[] = [];
   let current = { page: '', control: '' };
-  const note = (kind: string, detail: string) => problems.push({ ...current, kind, detail: detail.slice(0, 300) });
+  const note: Note = (kind, detail) => problems.push({ ...current, kind, detail: detail.slice(0, 300) });
 
   page.on('pageerror', (e) => note('page error', e.message));
   page.on('console', (m) => {
@@ -124,60 +170,18 @@ test('every control on every page responds without an error', async ({ page, req
     current = { page: route, control: '(load)' };
     await open(page, route);
     await settle(page);
-    if (await page.getByText(/Something went wrong/i).first().isVisible().catch(() => false)) note('error boundary', 'on load');
-    const indexes = await visibleControls(page);
+    if (await boundaryShown(page)) note('error boundary', 'on load');
     const names: string[] = [];
-    for (const i of indexes) names.push(await label(page, i).catch(() => `#${i}`));
-
-    for (let k = 0; k < names.length; k += 1) {
-      const name = names[k];
+    for (const i of await visibleControls(page)) names.push(await label(page, i).catch(() => `#${i}`));
+    for (const name of names) {
       current = { page: route, control: name };
-      if (SKIP.test(name)) {
-        presses.push({ page: route, control: name, effect: 'skipped' });
-        continue;
-      }
-      await open(page, route);
-      await settle(page);
-      // Find the same control again by its label among the visible ones (the page may have re-rendered).
-      const fresh = await visibleControls(page);
-      let target = -1;
-      for (const i of fresh) if ((await label(page, i).catch(() => '')) === name) { target = i; break; }
-      if (target === -1) {
-        presses.push({ page: route, control: name, effect: 'gone' });
-        continue;
-      }
-      const el = page.locator(CONTROLS).nth(target);
-      if (await el.isDisabled().catch(() => false)) {
-        presses.push({ page: route, control: name, effect: 'disabled' });
-        continue;
-      }
-      // Switches, checkboxes, tabs and collapsibles change only their state attributes.
-      const stateOf = () =>
-        el.evaluate((e) => ['aria-checked', 'aria-expanded', 'aria-selected', 'aria-pressed'].map((a) => e.getAttribute(a)).join('|')).catch(() => 'gone');
-      const before = { url: page.url(), text: await page.locator('body').innerText().catch(() => ''), state: await stateOf() };
-      const href = await el.getAttribute('href').catch(() => null);
-      if (href && /^https?:/.test(href) && !href.includes('localhost')) {
-        presses.push({ page: route, control: name, effect: 'skipped' });
-        continue;
-      }
-      try {
-        await el.click({ timeout: 5000 });
-      } catch (e) {
-        note('not pressable', (e as Error).message.split('\n')[0]);
-        presses.push({ page: route, control: name, effect: 'error' });
-        continue;
-      }
-      await page.waitForTimeout(1200);
-      if (await page.getByText(/Something went wrong/i).first().isVisible().catch(() => false)) note('error boundary', 'after press');
-      const after = { url: page.url(), text: await page.locator('body').innerText().catch(() => ''), state: await stateOf() };
-      const effect = after.url !== before.url ? 'url' : after.text !== before.text ? 'screen' : after.state !== before.state ? 'state' : 'none';
-      presses.push({ page: route, control: name, effect });
+      presses.push({ page: route, control: name, effect: await pressOne(page, route, name, note) });
     }
   }
 
   // A tab or filter that is already selected rightly does nothing; everything else that did nothing is listed.
   const silent = presses.filter((p) => p.effect === 'none');
-  // A switch or checkbox that changes nothing a screen reader can read is a problem (CLAUDE.md: pass aria-checked).
+  // A switch that changes nothing a screen reader can read is a problem (CLAUDE.md: pass aria-checked).
   for (const p of silent) if (/switch\]$/.test(p.control)) problems.push({ page: p.page, control: p.control, kind: 'no state', detail: 'pressed, but aria-checked did not change' });
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ problems, silent, presses }, null, 2));

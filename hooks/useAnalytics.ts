@@ -36,6 +36,8 @@ import { coverageByTarget } from '@/utils/staffingGaps';
 export type WorkerHoursEntry = {
   workerId: string;
   workerName: string;
+  /** Former staff (CHG-110): removed after this work, named "(former)" on screen. */
+  former: boolean;
   hours: number;
   shiftsCount: number;
 };
@@ -116,7 +118,8 @@ export async function loadAnalyticsLists(): Promise<{
 }> {
   const [roster, workers, templates, targets] = await Promise.all([
     fetchRoster(),
-    fetchWorkers(),
+    // Former staff too: their past shifts stay in the hours, under their name (CHG-110).
+    fetchWorkers({ includeFormer: true }),
     fetchShiftTemplates(),
     fetchOverrideTargets(),
   ]);
@@ -197,6 +200,7 @@ export function useAnalytics(accountId: string, range?: AnalyticsRange): Analyti
         .map(([workerId, hours]) => ({
           workerId,
           workerName: workerMap.get(workerId)?.name ?? workerId,
+          former: Boolean(workerMap.get(workerId)?.archivedAt),
           hours,
           shiftsCount: countAccum.get(workerId) ?? 0,
         }))

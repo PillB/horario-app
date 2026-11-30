@@ -95,6 +95,8 @@ export default function SchedulerScreen() {
     workerRemoval,
     confirmWorkerRemoval,
     cancelWorkerRemoval,
+    formerWorkers,
+    handleRestoreWorker,
     publishCelebration,
     reduceMotionEnabled,
     availabilitySuccessPromptVisible,
@@ -403,6 +405,8 @@ export default function SchedulerScreen() {
             workerRemoval={workerRemoval}
             onConfirmRemoval={() => { void confirmWorkerRemoval(); }}
             onCancelRemoval={cancelWorkerRemoval}
+            formerWorkers={formerWorkers}
+            onRestoreWorker={(id) => { void handleRestoreWorker(id); }}
             onEditWorker={handleEditWorker}
             editingWorkerId={editingWorkerId}
             onCancelEdit={cancelWorkerEdit}
