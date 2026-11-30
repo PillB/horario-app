@@ -22,10 +22,11 @@ update public.workers set archived_at = now() where id = '00000000-0000-0000-000
 insert into public.shift_templates (id, account_id, name, role, start_time, end_time, coverage) values
   ('00000000-0000-0000-0000-0000000003e1', 'acct_at', 'AM', 'Cook', '08:00', '16:00', 1),
   ('00000000-0000-0000-0000-0000000003e2', 'acct_at_other', 'AM', 'Cook', '08:00', '16:00', 1);
+-- Today (UTC: no location): a clock in is only against a shift of today or yesterday (CHG-111 fixes).
 insert into public.roster (id, account_id, date, worker_id, template_id, status) values
-  ('00000000-0000-0000-0000-0000000003a1', 'acct_at', '2099-03-02', '00000000-0000-0000-0000-0000000003d1', '00000000-0000-0000-0000-0000000003e1', 'Published'),
-  ('00000000-0000-0000-0000-0000000003a2', 'acct_at', '2099-03-02', '00000000-0000-0000-0000-0000000003d2', '00000000-0000-0000-0000-0000000003e1', 'Published'),
-  ('00000000-0000-0000-0000-0000000003a3', 'acct_at_other', '2099-03-02', '00000000-0000-0000-0000-0000000003d3', '00000000-0000-0000-0000-0000000003e2', 'Published');
+  ('00000000-0000-0000-0000-0000000003a1', 'acct_at', (now() at time zone 'UTC')::date, '00000000-0000-0000-0000-0000000003d1', '00000000-0000-0000-0000-0000000003e1', 'Published'),
+  ('00000000-0000-0000-0000-0000000003a2', 'acct_at', (now() at time zone 'UTC')::date, '00000000-0000-0000-0000-0000000003d2', '00000000-0000-0000-0000-0000000003e1', 'Published'),
+  ('00000000-0000-0000-0000-0000000003a3', 'acct_at_other', (now() at time zone 'UTC')::date, '00000000-0000-0000-0000-0000000003d3', '00000000-0000-0000-0000-0000000003e2', 'Published');
 
 -- ── Clock in ────────────────────────────────────────────────────────────────
 select is(

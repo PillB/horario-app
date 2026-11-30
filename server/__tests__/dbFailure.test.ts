@@ -91,4 +91,19 @@ describe('dbFailure', () => {
     // An unknown database text gets no code: the app shows the generic sentence.
     expect(coded('08006', 'connection lost')).toEqual({ code: undefined, params: undefined });
   });
+
+  it('codes the refusals of the CHG-111 red-team fixes (20261130000120)', () => {
+    const coded = (code: string, message: string) => {
+      const r = dbFailure('test', { code, message });
+      return { status: r.status, code: r.body.code };
+    };
+    // Two offers of one shift at once: the second meets the index (Postgres' text), not a generic conflict.
+    expect(coded('23505', 'duplicate key value violates unique constraint "shift_swap_requests_one_open_per_shift"')).toEqual({ status: 409, code: 'SWAP_ACTIVE' });
+    expect(coded('23505', 'This clock in was already saved and clocked out')).toEqual({ status: 409, code: 'ATTENDANCE_ID_CLOSED' });
+    expect(coded('23514', 'Clock in against a shift of today or yesterday')).toEqual({ status: 409, code: 'ATTENDANCE_SHIFT_NOT_NOW' });
+    // A deadlock the database broke: retryable, never a 500.
+    expect(coded('40P01', 'deadlock detected')).toEqual({ status: 409, code: 'RETRY_CONFLICT' });
+    // Another unique index stays generic and names nothing.
+    expect(coded('23505', 'duplicate key value violates unique constraint "workers_pkey"')).toEqual({ status: 409, code: 'CONFLICT' });
+  });
 });

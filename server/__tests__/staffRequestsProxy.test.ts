@@ -144,6 +144,7 @@ function fakeClient(rows: Record<string, unknown[]>) {
       select: () => q,
       eq: (col: string, value: unknown) => (filters.push(`${col}=${String(value)}`), q),
       or: (expr: string) => (filters.push(`or(${expr.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, 'SINCE')})`), q),
+      not: (col: string, op: string, value: unknown) => (filters.push(`not(${col}.${op}.${String(value)})`), q),
       order: () => q,
       limit: () => Promise.resolve({ data: rows[table] ?? [], error: null }),
       maybeSingle: () => Promise.resolve({ data: (rows[table] ?? [])[0] ?? null, error: null }),
@@ -175,9 +176,15 @@ describe('listStaffRequests', () => {
     expect((res.body as { swaps: ShiftSwapRequest[] }).swaps.map((s) => s.id)).toEqual(['open_cook']);
   });
 
-  it('a manager reads the whole account', async () => {
-    const { client, queries } = fakeClient({ shift_swap_requests: [{ id: 'to_eve', status: 'offered', target_worker_id: 'w_eve' }] });
+  it('a manager reads the whole account, and every current link whatever its age', async () => {
+    const { client, queries } = fakeClient({
+      shift_swap_requests: [{ id: 'to_eve', status: 'offered', target_worker_id: 'w_eve' }],
+      workers: [{ id: 'w_ana', user_id: 'u_ana' }],
+    });
     const res = await listStaffRequests(client, ctx(true), failure);
+    // Before: a link showed only through its confirmed claim, which leaves the list after 30 days.
+    expect(queries.find((q) => q.table === 'workers')?.filters).toEqual(['account_id=org_sr', 'not(user_id.is.null)']);
+    expect((res.body as { links: unknown[] }).links).toEqual([{ workerId: 'w_ana', userId: 'u_ana' }]);
     expect(queries.find((q) => q.table === 'time_off_requests')?.filters).toEqual(['account_id=org_sr', 'or(status.in.(pending),updated_at.gte.SINCE)']);
     expect((res.body as { swaps: ShiftSwapRequest[] }).swaps.map((s) => s.id)).toEqual(['to_eve']);
     expect(failure).not.toHaveBeenCalled();

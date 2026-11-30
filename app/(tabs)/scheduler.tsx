@@ -7,7 +7,7 @@
  * Pure utils live in utils/schedulerUtils.ts and utils/schedulerValidators.ts.
  * Types live in types/scheduler.ts.
  */
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View, Modal } from 'react-native';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -272,6 +272,12 @@ export default function SchedulerScreen() {
 
   // Attendance (CHG-111): one list shared by the shift rows and the panel.
   const { attendance, timeZone: attendanceZone } = useRosterAttendance(accountId, locations);
+  // Bumped after an approved request changed shifts or days off: the stored lists and the Days off list reload (CHG-111).
+  const [scheduleChanges, setScheduleChanges] = useState(0);
+  const handleScheduleChanged = useCallback(() => {
+    retrySync();
+    setScheduleChanges((n) => n + 1);
+  }, [retrySync]);
   const attendanceNames = React.useMemo(
     () => new Map([...workers, ...formerWorkers].map((w) => [w.id, w.name] as const)),
     [formerWorkers, workers],
@@ -454,10 +460,18 @@ export default function SchedulerScreen() {
           />
           </TourStep>
           <ErrorBoundary>
-            <SchedulerRequests workers={workers} formerWorkers={formerWorkers} shiftTemplates={shiftTemplates} onScheduleChanged={retrySync} />
+            <SchedulerRequests
+              accountId={accountId}
+              workers={workers}
+              formerWorkers={formerWorkers}
+              shiftTemplates={shiftTemplates}
+              rosterByDate={rosterByDate}
+              scheduleLocations={scheduleLocations}
+              onScheduleChanged={handleScheduleChanged}
+            />
           </ErrorBoundary>
           <ErrorBoundary>
-            <TeamTools accountId={accountId} workers={workers} onImported={retrySync} />
+            <TeamTools accountId={accountId} workers={workers} onImported={retrySync} reloadSignal={scheduleChanges} />
           </ErrorBoundary>
         </View>
         ) : null}

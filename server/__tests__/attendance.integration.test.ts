@@ -4,11 +4,13 @@
  * Attendance (CHG-111) against a real local Supabase, through the proxy.
  * Skipped unless SUPABASE_TEST_URL and SUPABASE_TEST_SERVICE_KEY are set (see
  * proxyTenantIsolation.integration.test.ts).
- *   - the time is the database's; a member cannot clock anyone in (403) but can read;
+ *   - the time is the database's; a member cannot clock anyone in (403) and reads only
+ *     their own linked person's entries (none while they are nobody on the team);
  *   - two clock ins of one person at the same moment: one entry, one 409;
  *   - a correction of a version that changed is 409 and changes nothing; a good one is recorded;
  *   - a shift with entries cannot be deleted (409 IN_USE_SHIFT);
- *   - the service role cannot delete an entry.
+ *   - the service role cannot delete an entry;
+ *   - a clock in only against a shift of today or yesterday; a retried id of a closed entry is refused.
  */
 import { randomUUID } from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -64,7 +66,7 @@ describeIfDb('attendance through the proxy (local Supabase)', () => {
 
   afterAll(() => fetchSpy.mockRestore());
 
-  it('stamps a clock in with the database clock; a member reads it but cannot clock anyone in', async () => {
+  it('stamps a clock in with the database clock; a member reads only their own entries and cannot clock anyone in', async () => {
     const before = Date.now();
     const shift = await asAdmin({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: today(), workerId: worker1, templateId: template } });
     const shiftId = (shift.body.shift as { id: string }).id;
@@ -74,8 +76,11 @@ describeIfDb('attendance through the proxy (local Supabase)', () => {
     const entry = res.body.entry as Entry;
     // The database's clock, within a minute of this machine's.
     expect(Math.abs(Date.parse(entry.clockIn) - before)).toBeLessThan(60_000);
-    const listed = await asMember({ action: 'listAttendance', fromDate: today(), toDate: today() });
-    expect((listed.body.entries as Entry[]).map((e) => e.id)).toContain(entry.id);
+    const list = { action: 'listAttendance', fromDate: today(), toDate: today() };
+    // A member who is nobody on the team reads no one's clock times (coworkers' times and late arrivals are private).
+    expect(await asMember(list)).toEqual({ status: 200, body: expect.objectContaining({ entries: [] }) });
+    await db.from('workers').update({ user_id: MEMBER }).eq('id', worker1);
+    expect(((await asMember(list)).body.entries as Entry[]).map((e) => e.id)).toEqual([entry.id]);
 
     // The shift is now part of the record.
     const removed = await asAdmin({ action: 'deleteRosterShift', id: shiftId });
@@ -98,6 +103,27 @@ describeIfDb('attendance through the proxy (local Supabase)', () => {
     expect(results.find((r) => r.status === 409)?.body.code).toBe('ALREADY_CLOCKED_IN');
     const { data } = await db.from('attendance').select('id').eq('worker_id', worker2).is('clock_out', null);
     expect(data).toHaveLength(1);
+    // The member is Ana (worker1): Bea's entry is not theirs to read; the manager reads it.
+    const list = { action: 'listAttendance', fromDate: today(), toDate: today() };
+    expect(((await asMember(list)).body.entries as Entry[]).filter((e) => e.workerId === worker2)).toEqual([]);
+    expect(((await asAdmin(list)).body.entries as Entry[]).filter((e) => e.workerId === worker2)).toHaveLength(1);
+  });
+
+  it('clocks in only against a shift of today or yesterday, and refuses the id of a closed entry', async () => {
+    const ahead = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+    const later = await asAdmin({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: ahead, workerId: worker1, templateId: template } });
+    const laterId = (later.body.shift as { id: string }).id;
+    const refused = await asAdmin({ action: 'clockIn', entry: { id: randomUUID(), workerId: worker1, rosterId: laterId } });
+    expect(refused).toEqual({ status: 409, body: expect.objectContaining({ code: 'ATTENDANCE_SHIFT_NOT_NOW' }) });
+    // The shift was not frozen by a refused clock in: it can still be removed.
+    expect((await asAdmin({ action: 'deleteRosterShift', id: laterId })).status).toBe(200);
+
+    const id = randomUUID();
+    expect((await asAdmin({ action: 'clockIn', entry: { id, workerId: worker1, rosterId: null } })).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await asAdmin({ action: 'clockOut', id })).status).toBe(200);
+    const again = await asAdmin({ action: 'clockIn', entry: { id, workerId: worker1, rosterId: null } });
+    expect(again).toEqual({ status: 409, body: expect.objectContaining({ code: 'ATTENDANCE_ID_CLOSED' }) });
   });
 
   it('a correction of a changed version is 409; one of the version read is saved and marked', async () => {

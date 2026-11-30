@@ -59,6 +59,8 @@ export async function loadHoursData(range: HoursRange): Promise<{ ok: true; data
   const people: HoursWorker[] = workers.data.map((w) => ({ id: w.id, name: w.name, former: Boolean(w.archivedAt) }));
   const entries: HoursEntry[] = attendance.data.map((e) => ({
     id: e.id, workerId: e.workerId, rosterId: e.rosterId, clockIn: e.clockIn, clockOut: e.clockOut, correctedAt: e.correctedAt,
+    // The plan kept at the clock in (20261130000120); a later template edit does not rewrite it.
+    planned: e.plannedStart && e.plannedEnd && e.plannedTimeZone ? { startTime: e.plannedStart, endTime: e.plannedEnd, timeZone: e.plannedTimeZone } : null,
   }));
   return {
     ok: true,

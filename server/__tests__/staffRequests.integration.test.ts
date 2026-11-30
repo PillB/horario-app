@@ -9,7 +9,9 @@
  *     after choosing keep or remove;
  *   - two coworkers take an open shift at the same moment: exactly one gets it;
  *   - approval moves the roster row; an approval after the shift changed moves nothing;
- *   - a member's list holds only their own time off.
+ *   - a member's list holds only their own time off; the reason of a day off is a manager's to read;
+ *   - two offers of one shift at the same moment: one is saved, the other is SWAP_ACTIVE;
+ *   - removing a person who accepted a swap works and reopens the offer (20261130000120).
  */
 import { randomUUID } from 'crypto';
 
@@ -113,7 +115,10 @@ describeIfDb('staff requests (local Supabase)', () => {
     expect(done.body).toMatchObject({ outcome: 'approved', daysOff: 2, removedShifts: 1 });
     expect(await rosterRow(shift)).toBeUndefined();
     const off = await admin({ action: 'listTimeOff', date: day(2) });
-    expect((off.body.timeOff as { workerId: string }[]).map((d) => d.workerId)).toEqual([ids.ana]);
+    expect((off.body.timeOff as { workerId: string; reason: string }[]).map((d) => [d.workerId, d.reason])).toEqual([[ids.ana, 'Family']]);
+    // A coworker sees that Ana is off, not why.
+    const seen = await eve({ action: 'listTimeOff', date: day(2) });
+    expect((seen.body.timeOff as { workerId: string; reason: string }[]).map((d) => [d.workerId, d.reason])).toEqual([[ids.ana, '']]);
 
     // Eve sees none of Ana's time off.
     expect(((await eve({ action: 'listStaffRequests' })).body.timeOff as unknown[])).toEqual([]);
@@ -147,5 +152,31 @@ describeIfDb('staff requests (local Supabase)', () => {
     const res = await admin({ action: 'decideSwap', id: swapId, approve: true, note: '' });
     expect(res).toMatchObject({ status: 409, body: { code: 'SWAP_SHIFT_CHANGED' } });
     expect(await rosterRow(shift)).toMatchObject({ workerId: ids.ana, templateId: ids.late });
+  });
+
+  it('answers SWAP_ACTIVE to the second of two offers of one shift sent at the same moment', async () => {
+    const shift = await addShift(day(11), ids.ana, ids.am);
+    const offer = () => ana({ action: 'offerShift', offer: { id: randomUUID(), rosterId: shift, targetWorkerId: null, note: '' } });
+    const results = await Promise.all([offer(), offer()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.find((r) => r.status === 409)?.body.code).toBe('SWAP_ACTIVE');
+  });
+
+  it('removes a person who accepted a swap, and the offer is open again', async () => {
+    const extra = await admin({ action: 'upsertWorker', worker: { id: randomUUID(), name: 'Zoe', role: 'Cook' } });
+    const zoe = (extra.body.worker as { id: string }).id;
+    const ZOE = `user_szoe_${run}`;
+    const asZoe = as(ZOE, 'org:member');
+    const claim = await asZoe({ action: 'claimWorker', id: randomUUID(), workerId: zoe });
+    expect((await admin({ action: 'decideWorkerClaim', id: (claim.body.claim as { id: string }).id, confirm: true })).status).toBe(200);
+    const shift = await addShift(day(14), ids.ana, ids.am);
+    const offer = await ana({ action: 'offerShift', offer: { id: randomUUID(), rosterId: shift, targetWorkerId: null, note: '' } });
+    const swapId = (offer.body.swap as { id: string }).id;
+    expect((await asZoe({ action: 'respondToSwap', id: swapId, accept: true })).status).toBe(200);
+
+    // Before: the taker's foreign key set to null broke the CHECK on an accepted swap (500).
+    expect((await admin({ action: 'deleteWorker', id: zoe, withShifts: true })).status).toBe(200);
+    const swaps = (await admin({ action: 'listStaffRequests' })).body.swaps as { id: string; status: string; takerWorkerId: string | null }[];
+    expect(swaps.find((x) => x.id === swapId)).toMatchObject({ status: 'offered', takerWorkerId: null });
   });
 });

@@ -28,6 +28,14 @@ export type AttendanceEntry = {
   createdAt: string;
   /** As the server sent it; passed back unchanged as `ifUpdatedAt` by a correction. */
   updatedAt: string;
+  /**
+   * The shift's plan when the person clocked in against it (template start / end, HH:MM, and the
+   * location's IANA zone), kept on the entry so a later template edit does not rewrite it
+   * (20261130000120). Null for an entry without a shift; absent from an older server.
+   */
+  plannedStart?: string | null;
+  plannedEnd?: string | null;
+  plannedTimeZone?: string | null;
 };
 
 export type ClockInInput = { id: string; workerId: string; rosterId: string | null };

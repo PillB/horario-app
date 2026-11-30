@@ -319,8 +319,11 @@ export async function lockedLocationIds(client: SupabaseClient, accountId: strin
   return stored === null ? null : stored.extras.map((location) => location.id);
 }
 
-/** Roster writes, which belong to one location each: refused at a location beyond the plan. */
-const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'setShiftsStatus', 'markShiftNotified']);
+/**
+ * Roster writes, which belong to one location each: refused at a location beyond the plan.
+ * decideSwap moves a roster row to the taker (CHG-111 red-team fix: it skipped the lock before).
+ */
+const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'setShiftsStatus', 'markShiftNotified', 'decideSwap']);
 
 /** Ids per read of stored locations: keeps each request's URL short (a uuid is 36 characters). */
 const STORED_LOCATIONS_CHUNK = 150;
@@ -358,6 +361,19 @@ async function storedShiftLocation(client: SupabaseClient, accountId: string, id
 }
 
 /**
+ * The location of the shift a swap request moves, as it was offered; '' when there is no such
+ * request (the function answers "not found"). decide_swap refuses a shift whose location changed
+ * since, so the offered location is the one an approval writes at. Null on a database error.
+ */
+async function swapShiftLocation(client: SupabaseClient, accountId: string, id: string | null): Promise<string | null> {
+  if (!id) return '';
+  const { data, error } = await client.from('shift_swap_requests').select('shift_location').eq('account_id', accountId).eq('id', id).maybeSingle();
+  if (error) return null;
+  const location = (data as { shift_location?: unknown } | null)?.shift_location;
+  return typeof location === 'string' ? location.trim() : '';
+}
+
+/**
  * The location values a roster write touches: the new shifts' locations, and for an edit, a status
  * change or a notify the stored row's location too (moving a shift away from a locked location is
  * still a change there). Null on a database error.
@@ -365,6 +381,10 @@ async function storedShiftLocation(client: SupabaseClient, accountId: string, id
 async function rosterWriteLocations(client: SupabaseClient, accountId: string, payload: Record<string, unknown>): Promise<string[] | null> {
   if (payload.action === 'addRosterShifts') return Array.isArray(payload.shifts) ? payload.shifts.map(locationOf) : [];
   if (payload.action === 'setShiftsStatus') return storedShiftLocations(client, accountId, payload.ids);
+  if (payload.action === 'decideSwap') {
+    const location = await swapShiftLocation(client, accountId, idOf(payload.id));
+    return location === null ? null : [location];
+  }
   const shift = payload.action === 'upsertRosterShift' ? payload.shift : undefined;
   const stored = await storedShiftLocation(client, accountId, idOf(shift ?? payload.id));
   if (stored === null) return null;
@@ -442,6 +462,15 @@ export const needsPlan = (action: string, writeActions: ReadonlySet<string>): bo
  * the locations beyond the plan are locked (locationRefusal). A plan
  * that cannot be read refuses every gated action except deletes with 503 (fail closed).
  */
+/** Staff-request decisions: approving changes the schedule, declining changes nothing. */
+const DECISION_ACTIONS = new Set(['decideSwap', 'decideTimeOffRequest']);
+
+/**
+ * A manager declining a request writes no shift and no day off, so no plan limit applies: over the
+ * people limit, or at a locked location, the manager can still say no (CHG-111 red-team fix).
+ */
+export const isDecline = (payload: Record<string, unknown>): boolean => DECISION_ACTIONS.has(String(payload.action)) && payload.approve === false;
+
 export async function planGate(
   client: SupabaseClient,
   accountId: string,
@@ -450,7 +479,7 @@ export async function planGate(
   readPlan: () => Promise<PlanResult> = () => resolvePlan(client, accountId),
 ): Promise<GateRefusal | null> {
   const action = typeof payload.action === 'string' ? payload.action : '';
-  if (!needsPlan(action, writeActions)) return null;
+  if (!needsPlan(action, writeActions) || isDecline(payload)) return null;
 
   const resolved = await readPlan();
   if (!resolved.ok) {

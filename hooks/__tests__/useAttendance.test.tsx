@@ -72,6 +72,25 @@ describe('useAttendance', () => {
     hook.unmount();
   });
 
+  // CHG-111 red-team fix: the answer of a saved clock in was lost; the reload lists the entry; after a
+  // clock out the person clocks in again on the same shift. The old id would be refused (closed entry).
+  it('drops a kept id once a reload lists its entry, so the next clock in on that shift is a new one', async () => {
+    (clockIn as jest.Mock)
+      .mockResolvedValueOnce({ success: false, error: 'Network request failed' })
+      .mockImplementation(async (e: { id: string }) => ({ success: true, entry: entry(e.id) }));
+    const hook = renderHook();
+    await flush();
+    await act(async () => { await hook.get().clockIn(W1, R1); });
+    const first = (clockIn as jest.Mock).mock.calls[0][0].id as string;
+    (fetchAttendance as jest.Mock).mockResolvedValue({ ok: true, data: [entry(first, { clockOut: '2026-11-30T17:00:00+00:00' })], truncated: false });
+    await act(async () => { await hook.get().refresh(); });
+    await flush();
+    await act(async () => { await hook.get().clockIn(W1, R1); });
+    const second = (clockIn as jest.Mock).mock.calls[1][0].id as string;
+    expect(second).not.toBe(first);
+    hook.unmount();
+  });
+
   it('removes a refused clock in and sends the same id when it is pressed again', async () => {
     (clockIn as jest.Mock)
       .mockResolvedValueOnce({ success: false, error: 'This person is already clocked in. Clock them out first', status: 409 })

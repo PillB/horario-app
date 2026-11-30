@@ -16,6 +16,12 @@
  *   shift are never late. Peru's DS 004-2006-TR (art. 3) makes the employer
  *   post any tolerance; there is no legal default, so the grace is a parameter.
  * - Difference: clocked minus planned (negative = fewer hours than planned).
+ * - The plan of a shift someone clocked in against is the one stored on its
+ *   first entry at the clock in (start, end, zone; 20261130000120), not the
+ *   template as it is today: editing a template later must not rewrite the
+ *   planned hours and late arrivals of work already done. Shifts without an
+ *   entry, and entries from before that migration without a plan, use the
+ *   template's current times.
  */
 import { localDateTime } from '@/utils/attendanceTime';
 import { isoWeekStart } from '@/utils/autoAssignSettings';
@@ -43,6 +49,8 @@ export type HoursEntry = {
   clockOut: string | null;
   /** Set when a manager corrected the times. */
   correctedAt?: string | null;
+  /** The shift's plan when this entry clocked in against it; null / absent = not known. */
+  planned?: { startTime: string; endTime: string; timeZone: string } | null;
 };
 
 export type HoursWorker = { id: string; name: string; former: boolean };
@@ -87,16 +95,22 @@ const shiftSpan = (shift: HoursShift): { start: number; end: number } | null => 
   }
 };
 
-/** The earliest clock in of each shift that has entries. */
-const firstClockInByShift = (entries: readonly HoursEntry[]): Map<string, number> => {
-  const first = new Map<string, number>();
+/** The earliest entry of each shift that has entries. */
+const firstEntryByShift = (entries: readonly HoursEntry[]): Map<string, { ms: number; entry: HoursEntry }> => {
+  const first = new Map<string, { ms: number; entry: HoursEntry }>();
   for (const entry of entries) {
     if (!entry.rosterId) continue;
     const ms = Date.parse(entry.clockIn);
     const known = first.get(entry.rosterId);
-    if (known === undefined || ms < known) first.set(entry.rosterId, ms);
+    if (known === undefined || ms < known.ms) first.set(entry.rosterId, { ms, entry });
   }
   return first;
+};
+
+/** The shift as it was planned when the person clocked in against it (the template's times today otherwise). */
+const asPlanned = (shift: HoursShift, first: { entry: HoursEntry } | undefined): HoursShift => {
+  const plan = first?.entry.planned;
+  return plan ? { ...shift, startTime: plan.startTime, endTime: plan.endTime, timeZone: plan.timeZone } : shift;
 };
 
 /** The zone an entry is read in: its shift's location, else the account's. */
@@ -111,15 +125,16 @@ export function buildHoursReport(input: HoursReportInput): HoursReport {
     if (!totals) byWorker.set(workerId, (totals = emptyTotals()));
     return totals;
   };
-  const shiftById = new Map(shifts.map((s) => [s.id, s]));
-  const firstIn = firstClockInByShift(entries);
+  const firstIn = firstEntryByShift(entries);
+  const planned = shifts.map((s) => asPlanned(s, firstIn.get(s.id)));
+  const shiftById = new Map(planned.map((s) => [s.id, s]));
 
-  for (const shift of shifts) {
+  for (const shift of planned) {
     if (!inPeriod(shift.date, from, to)) continue;
     const span = shiftSpan(shift);
     if (!span) continue;
     if (shift.status === 'Published') totalsOf(shift.workerId).plannedMinutes += (span.end - span.start) / MS_PER_MINUTE;
-    const arrived = firstIn.get(shift.id);
+    const arrived = firstIn.get(shift.id)?.ms;
     if (arrived !== undefined && arrived > span.start + lateGraceMinutes * MS_PER_MINUTE) totalsOf(shift.workerId).lateArrivals += 1;
   }
 

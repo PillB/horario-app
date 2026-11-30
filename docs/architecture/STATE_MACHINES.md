@@ -26,6 +26,7 @@ Map:
 | 18 | "This is me" claim | `worker_claims`, `workers.user_id`, `claim_worker()` / `decide_worker_claim()` | database (diagram: [features/staff-requests.md](features/staff-requests.md)) |
 | 19 | Time-off request | `time_off_requests`, `request_time_off()` / `decide_time_off_request()` | database (same file) |
 | 20 | Shift swap | `shift_swap_requests`, `offer_shift()` / `respond_to_swap()` / `decide_swap()` | database (same file) |
+| 21 | Attendance entry | `attendance`, `attendance_clock_in()` / `attendance_clock_out()` / `attendance_correct()`, `purge_attendance()` | database (diagram: [features/attendance-and-hours.md](features/attendance-and-hours.md)) |
 
 ---
 
@@ -294,11 +295,12 @@ stateDiagram-v2
   Asking --> OnTeam: Keep
   Asking --> Removing: Confirm (deleteWorker withShifts)
   state Removing {
-    [*] --> Locked: roster lock (the one roster_no_overlap takes)
-    Locked --> UpcomingRemoved: delete shifts dated today or later (today in the shift location's zone)
+    [*] --> Locked: roster lock (the one roster_no_overlap takes), then staff_requests lock
+    Locked --> RequestsClosed: open swaps, claims, time-off requests of the person closed
+    RequestsClosed --> UpcomingRemoved: delete shifts dated today or later without clock-ins (today in the shift location's zone)
     UpcomingRemoved --> [*]
   }
-  Removing --> Former: past shifts remain (archived_at set, availability deleted, days off kept)
+  Removing --> Former: past shifts remain (archived_at set, user_id cleared, availability deleted, days off kept)
   Removing --> Gone: no shift remains (deleted; availability and days off by cascade)
   Former --> OnTeam: Restore (restore_worker under the people-limit lock)
   Former --> Former: Restore refused, 402 (the team is full)
@@ -314,7 +316,9 @@ Fixed (CHG-110): the confirm used to delete the person and every shift of theirs
 
 Trade-offs: "today" on the server is per shift, in the zone of the shift's location, else the account's oldest location, else UTC; the question on screen counts with the screen's zone (the only location, else the device), so the counts can differ for a shift without a location in an account with several locations near midnight; the banner shows the server's counts. A shift dated today counts as upcoming and is removed even when it already started. Availability is deleted on archive (it has no use while former, and is personal data with no record-keeping purpose); a restored person needs it entered again, and the banner says so. Days off are kept with the history.
 
-Open: Analytics fairness still includes former staff who worked part of the period. Compliance names a former person "(former)" on their past shifts but does not say they left. There is no time-boxed purge of former staff after the retention period.
+Fixed (CHG-111 red team, migration `20261130000120`): removing a person who had taken an open swap failed with 500 (the taker CHECK broke when ON DELETE SET NULL cleared the taker), and their open swaps, claims and time-off requests stayed open. Now `private.close_worker_requests` runs first (from `remove_worker` and, for a plain delete, trigger `workers_close_requests`): an open offer they had accepted is open again; any other open swap they are in expires with `person_left`; pending time-off requests are cancelled; pending claims rejected, a confirmed one revoked; on archive `workers.user_id` is cleared, so a former person's account no longer acts as them. Shifts with clock-ins are kept even from today on.
+
+Open: Analytics fairness still includes former staff who worked part of the period. Compliance names a former person "(former)" on their past shifts but does not say they left. There is no time-boxed purge of former staff after the retention period; attendance has one (`purge_attendance`, at least 5 years, section 21) but nothing runs it yet.
 
 ## 17. Adding availability
 
@@ -329,6 +333,22 @@ stateDiagram-v2
 Fixed (CHG-109, F-5): one request per day, so a failure in the middle left some days saved and some not, and the end of the loop cleared the days the manager had already picked for the next person. All the days are one request now (`addAvailabilitySlots`, up to 7, all or nothing, ids from the client so a retry is the same rows).
 
 Also fixed (F-9): the roster form and the publish check required one availability slot to hold the whole shift, while the assigner joins slots that touch across midnight; a night shift auto-fill made could not be published, and a person available all day could not get a night shift by hand. Both now use the assigner's rule (`availabilityCoversShift`), and a refused publish says why next to the shift.
+
+## 18–20. Staff requests: fixes of the CHG-111 red team
+
+Diagrams and guards: [features/staff-requests.md](features/staff-requests.md). Fixed in migration `20261130000120` and the proxy:
+
+- **Lock order.** `roster:<account>` advisory lock, then `staff_requests:<account>`, then rows, then the outbox lock. `offer_shift`, `respond_to_swap` and `decide_worker_claim` locked a request row and then waited on the worker row (foreign key) while `remove_worker` held the worker row and wanted the request row, a cycle that could end in a deadlock (40P01, a 500 before). They now take the roster lock first; `expire_shift_swaps` skips locked rows. A remaining 40P01 answers 409 `RETRY_CONFLICT`. Proof: `server/__tests__/staffRequestLocks.integration.test.ts` (the second connection waits on the advisory lock, not a row).
+- **Time off "remove".** Deleted past and attended shifts (or failed on the attendance foreign key). Now only shifts from today on without clock-ins; the others are named as kept. An existing day off keeps the manager's reason.
+- **Reused client ids.** A retry answers the stored row only while it is the same open request; otherwise `REQUEST_ID_USED`. The hooks drop a kept id once a reload lists the row, and on a tenant switch.
+- **Two offers of one shift at once** answer `SWAP_ACTIVE` (the unique index's 23505), not a generic conflict.
+- **Plan gate.** `decideSwap` goes through the location lock (`shift_location`); over the people limit a decline passes.
+- **Swap approval** runs the labor-rule engine in the app and asks "Approve anyway?" (the server still checks only the row rules).
+- **Unlink** is offered for every current link, not only claims confirmed in the last 30 days.
+
+## 21. Attendance entry
+
+Diagram: [features/attendance-and-hours.md](features/attendance-and-hours.md) ("State of an entry"). Fixed by the CHG-111 red team: a clock in against a shift is refused unless the shift is dated yesterday or today in its zone (409 `ATTENDANCE_SHIFT_NOT_NOW`; a shift 40 days ahead was accepted and then frozen); a client id whose entry is already clocked out answers 409 `ATTENDANCE_ID_CLOSED` instead of the old entry (the person's next clock in after a lost answer); the shift's planned times and zone are copied onto the entry at clock in and never change, so a template edit does not rewrite past plans; `clockIn` is no longer under the people limit; a member's `listAttendance` returns only their own entries and the Hours card is for managers. `purge_attendance(interval)` deletes closed entries older than at least 5 years with their history (service role only); nothing schedules it.
 
 ## Patterns used and why
 

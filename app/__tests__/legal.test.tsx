@@ -299,3 +299,31 @@ describe('privacy inventory covers every table', () => {
     expect(wrong).toEqual([]);
   });
 });
+
+/**
+ * What the policy says about attendance matches the database (CHG-111): the
+ * purge exists, refuses anything younger than the years the policy states, and
+ * the policy no longer claims the records are "never deleted".
+ */
+describe('privacy text and the attendance purge', () => {
+  const sql = fs
+    .readdirSync(path.join(ROOT, 'supabase', 'migrations'))
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(ROOT, 'supabase', 'migrations', f), 'utf8'))
+    .join('\n');
+
+  it('states the purge minimum the SQL enforces, in both languages', () => {
+    const minimum = /p_older_than < interval '(\d+) years'/.exec(sql)?.[1];
+    expect(minimum).toBe('5');
+    expect(en.legal.privacy.data.schedule.body).toMatch(/purge for closed records older than five years/);
+    expect(es.legal.privacy.data.schedule.body).toMatch(/depuración de los registros cerrados de más de cinco años/);
+    // The purge is not scheduled: no migration calls it from pg_cron, and the policy says so.
+    expect(sql).not.toMatch(/cron\.schedule[\s\S]{0,200}purge_attendance/);
+    expect(en.legal.privacy.data.schedule.body).toMatch(/does not run on its own yet/);
+    expect(es.legal.privacy.data.schedule.body).toMatch(/todavía no se ejecuta sola/);
+    expect(en.legal.privacy.data.schedule.body).not.toMatch(/never deleted/);
+    expect(es.legal.privacy.data.schedule.body).not.toMatch(/nunca se borran/);
+  });
+
+});

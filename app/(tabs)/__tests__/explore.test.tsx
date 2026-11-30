@@ -49,6 +49,13 @@ jest.mock('@/components/analytics/InsightsPanel', () => {
   };
 });
 
+// The Hours report loads its own data; the stub shows whether it was rendered.
+jest.mock('@/components/analytics/HoursReport', () => ({ HoursReport: () => 'hours-report-card' }));
+// whoAmI: a member by default; a test makes the viewer a manager.
+const mockFetchViewer = jest.fn();
+jest.mock('@/services/staffRequestService', () => ({ fetchViewer: (...args) => mockFetchViewer(...args) }));
+const viewerAs = (canManage) => ({ ok: true, data: { userId: 'u1', canManage, worker: null } });
+
 // Themed components need useColorScheme.
 jest.mock('@/hooks/useColorScheme', () => ({
   useColorScheme: () => 'light',
@@ -125,6 +132,9 @@ const baseResult = {
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('AnalyticsScreen', () => {
+  beforeEach(() => {
+    mockFetchViewer.mockResolvedValue(viewerAs(false));
+  });
   afterEach(() => {
     jest.clearAllMocks();
   });
@@ -266,5 +276,25 @@ describe('AnalyticsScreen', () => {
     });
     expect(findHostByTestID(tree!, 'analytics-truncated')).toBeDefined();
     act(() => { tree!.unmount(); });
+  });
+
+  it('shows the Hours report and its exports to a manager only (CHG-111)', async () => {
+    (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+    const hasHoursCard = (tree) => JSON.stringify(tree.toJSON()).includes('hours-report-card');
+    let member: renderer.ReactTestRenderer | null = null;
+    await act(async () => {
+      member = renderer.create(<AnalyticsScreen />);
+    });
+    // Before: every member saw the card and could download its exports.
+    expect(hasHoursCard(member!)).toBe(false);
+    act(() => { member!.unmount(); });
+
+    mockFetchViewer.mockResolvedValue(viewerAs(true));
+    let manager: renderer.ReactTestRenderer | null = null;
+    await act(async () => {
+      manager = renderer.create(<AnalyticsScreen />);
+    });
+    expect(hasHoursCard(manager!)).toBe(true);
+    act(() => { manager!.unmount(); });
   });
 });

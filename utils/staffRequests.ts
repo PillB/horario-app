@@ -64,7 +64,8 @@ export type ShiftSwapRequest = {
   note: string;
   managerNote: string;
   status: SwapStatus;
-  expiredReason: 'started' | 'shift_changed' | null;
+  /** Why it closed: the shift started, it changed before approval, or a person in it left the team (20261130000120). */
+  expiredReason: 'started' | 'shift_changed' | 'person_left' | null;
   createdAt: string;
   decidedAt: string | null;
 };

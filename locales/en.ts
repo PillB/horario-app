@@ -1794,6 +1794,7 @@ export const en = {
       unlink: 'Remove link',
       unlinkA11y: 'Remove the account link of {name}',
       unlinkHint: 'They can no longer send requests until linked again. Their shifts stay',
+      linkedTitle: 'Linked accounts',
     },
     timeOff: {
       title: 'Time off',
@@ -1812,6 +1813,8 @@ export const en = {
       remove: 'Approve and remove the shifts',
       removeHint: 'Saves the days off and removes those shifts from the roster',
       approved: 'Approved: {n} day(s) off saved, {removed} shift(s) removed.',
+      approvedKept: 'Approved: {n} day(s) off saved, {removed} shift(s) removed, {kept} kept (past, or with clock-ins).',
+      keptNote: 'Past shifts and shifts with clock-ins stay on the roster either way: {dates}.',
       declined: 'Declined.',
     },
     swaps: {
@@ -1821,7 +1824,14 @@ export const en = {
       anyone: 'anyone with the role {role}',
       approve: 'Approve',
       approveA11y: 'Approve giving the shift on {date} to {taker}',
-      approveHint: 'Moves the shift to {taker} on the roster. Then check the labor-rule findings on the roster step',
+      approveHint: 'Moves the shift to {taker} on the roster. If the labor rules find a problem, you are asked first',
+      violations: 'Labor rule check with {taker} on this shift: {n} violation(s).',
+      unchecked: 'The labor rules could not be checked for this shift (no location with labor rules, or the shift is not loaded).',
+      question: 'Approve anyway?',
+      approveAnyway: 'Approve anyway',
+      approveAnywayHint: 'Moves the shift to {taker} even though the labor rule check found problems',
+      cancelApprove: 'Cancel',
+      cancelApproveHint: 'Nothing changes; the request stays waiting',
       decline: 'Decline',
       declineA11y: 'Decline the swap of the shift on {date}',
       declineHint: 'The shift stays with {from}',
@@ -1843,6 +1853,7 @@ export const en = {
     expired: {
       started: 'closed, the shift started',
       shift_changed: 'closed, the shift was changed',
+      person_left: 'closed, someone in it left the team',
     },
     me: {
       title: 'My requests',
@@ -2046,6 +2057,10 @@ export const en = {
     SWAP_TAKEN: 'Someone else already took this shift',
     SWAP_NOT_FOR_YOU: 'This shift was offered to someone else',
     SWAP_NO_TAKER: 'Nobody has accepted this shift yet. You can approve it once a coworker accepts',
+    REQUEST_ID_USED: 'This request was already sent and is closed now. Reload, then send it again if you still need it',
+    RETRY_CONFLICT: 'Someone else changed this at the same moment. Nothing was saved. Try again',
+    ATTENDANCE_SHIFT_NOT_NOW: 'You can clock in only against a shift of today or yesterday. Choose that shift, or clock in without a shift',
+    ATTENDANCE_ID_CLOSED: 'This clock in was already saved and clocked out. Reload the list, then clock in again if the person is back',
     MESSAGE_REPLACED: 'This message was replaced because the shift changed. Send the new one from Messages to send',
   },
   // ─── Terms of Service and Privacy Policy (/terms, /privacy) ───────────────
@@ -2181,11 +2196,11 @@ export const en = {
         },
         staff: {
           title: 'Your staff (entered by the business)',
-          body: 'Name, role and skills; optionally birth date, night-worker status, opting out of the weekly hours limit and having no fixed hours; contact details if the business adds them; the weekdays and hours each person can work; days off with their reason; and whether the person is former staff. When a staff member links their own account to their name: which account it is, and the claim with who confirmed or rejected it and when. Requests staff make in the app: time off (dates, reason, the answer and who gave it) and shift swaps or give-aways (the shift, who offered it, who took it, and the manager’s answer).',
+          body: 'Name, role and skills; optionally birth date, night-worker status, opting out of the weekly hours limit and having no fixed hours; contact details if the business adds them; the weekdays and hours each person can work; days off with their reason; and whether the person is former staff. When a staff member links their own account to their name: which account it is, and the claim with who confirmed or rejected it and when. Requests staff make in the app: time off (dates, reason, the answer and who gave it) and shift swaps or give-aways (the shift, who offered it, who took it, and the manager’s answer). Who sees what: managers see all of it, and the hours report and its downloads are for managers only. A staff member signed in to the team sees the roster and the team list, their own requests, shifts offered to them or to their role, their own attendance only, and the dates of coworkers’ days off without the reason. When a person leaves, the link to their account is removed and their open requests are closed.',
         },
         schedule: {
           title: 'Schedule',
-          body: 'The shifts on the roster (date, person, shift, location, draft or published, when it was published, whether the manager marked the person as told), shift history used for the forecast, and notes saved on a shift. Notes are sent only when the manager sends them. Messages to staff about their shifts: the text, the person, the shift, the channel (a WhatsApp link the manager opens, or later an automatic sender), whether and when it was sent, and delivery errors. Attendance: when each person clocked in and out (by the server’s clock), which shift it was for, who recorded it, and every correction with the old and new times, who made it and why. Attendance records are never deleted; Peruvian law requires keeping them for five years.',
+          body: 'The shifts on the roster (date, person, shift, location, draft or published, when it was published, whether the manager marked the person as told), shift history used for the forecast, and notes saved on a shift. Notes are sent only when the manager sends them. Messages to staff about their shifts: the text, the person, the shift, the channel (a WhatsApp link the manager opens, or later an automatic sender), whether and when it was sent, and delivery errors. Attendance: when each person clocked in and out (by the server’s clock), which shift it was for, who recorded it, and every correction with the old and new times, who made it and why. With each clock in, the planned start and end of its shift at that moment are kept too, so a later change to the shift does not change the record. A person can clock in only for a shift of today or yesterday. Attendance records cannot be deleted in the app, and neither can a shift or a person that has them (the person moves to former staff). Peruvian law requires keeping them for five years; Horario has a purge for closed records older than five years, with their corrections, but it does not run on its own yet: today the records are kept until Horario runs it.',
         },
         locations: {
           title: 'Business locations',
@@ -2239,7 +2254,7 @@ export const en = {
       },
       retention: {
         title: '8. How long it is kept',
-        p1: 'Account and schedule data are kept while the account is open. The business can delete staff, shifts, templates and locations at any time. A person who never worked a shift is deleted; a former staff member who worked shifts keeps their past shifts and days off so the employer can meet its record-keeping duties (in Peru, work-time records are kept 5 years), and their availability and upcoming shifts are deleted.',
+        p1: 'Account and schedule data are kept while the account is open. The business can delete staff, shifts, templates and locations at any time, except shifts with clock-ins and the attendance record (section 2). A person who never worked a shift is deleted; a former staff member who worked shifts keeps their past shifts and days off so the employer can meet its record-keeping duties (in Peru, work-time records are kept 5 years), and their availability and upcoming shifts are deleted.',
         p2: 'The history of location changes is kept at least 2 years. The plan history and Paddle notifications are kept as the account\'s billing records.',
         p3: 'When an account is closed, its data is deleted within {deletionDays} days, backups included, except what the law requires to keep.',
         p4: 'Clerk and Paddle keep their own data for the periods in their policies.',

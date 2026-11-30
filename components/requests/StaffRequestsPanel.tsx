@@ -6,59 +6,98 @@
  *
  * Approving time off over the person's shifts asks first: the server answers
  * "needs_choice" with the shifts, and the manager chooses keep or remove for
- * exactly those shifts.
+ * exactly those shifts. "Remove" removes only shifts from today on without
+ * clock-ins; the past and attended ones stay, and the panel says so.
+ *
+ * Approving a swap runs the labor-rule check Publish runs (utils/weekPublish.ts
+ * swapApprovalCheck): the week with the shift given to the taker. With findings,
+ * or when it could not be checked, the manager is asked "Approve anyway?".
+ *
+ * Linked accounts are listed from the people's current links, whatever their
+ * age, so a manager can always remove one.
  */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
 import { InputField } from '@/components/scheduler/InputField';
 import { TextActionButton } from '@/components/scheduler/TextActionButton';
 import { useT } from '@/contexts/LocaleContext';
+import type { ComplianceShift } from '@/hooks/useCompliance';
 import { useStaffRequests, type StaffRequestsState } from '@/hooks/useStaffRequests';
-import type { ConflictingShift } from '@/services/staffRequestService';
+import type { ConflictingShift, WorkerLink } from '@/services/staffRequestService';
+import type { Worker } from '@/types/scheduler';
+import type { BusinessLocation } from '@/utils/locationValidation';
 import type { ShiftSwapRequest, TimeOffRequest, WorkerClaim } from '@/utils/staffRequests';
+import { needsConfirm, swapApprovalCheck, type PublishCheck } from '@/utils/weekPublish';
 
 import { Buttons, ErrorText, makeLookup, Muted, RequestRow, type Lookup, type Person, type TemplateInfo } from './shared';
 
 type T = ReturnType<typeof useT>['t'];
 
+/** What the labor-rule check before a swap approval needs: the roster as the scheduler holds it. */
+export type SwapLaborContext = {
+  shifts: readonly ComplianceShift[];
+  workersById: ReadonlyMap<string, Worker>;
+  locations: readonly BusinessLocation[];
+  locationsLoaded: boolean;
+};
+
 type Props = {
+  accountId: string;
   workers: readonly Person[];
   templates: readonly TemplateInfo[];
+  labor?: SwapLaborContext;
   /** Called after an approval changed the roster or days off. */
   onScheduleChanged?: () => void;
 };
 
-export function StaffRequestsPanel({ workers, templates, onScheduleChanged }: Props) {
-  const state = useStaffRequests({ onScheduleChanged });
-  return <StaffRequestsView state={state} workers={workers} templates={templates} />;
+export function StaffRequestsPanel({ accountId, workers, templates, labor, onScheduleChanged }: Props) {
+  const state = useStaffRequests({ accountId, onScheduleChanged });
+  return <StaffRequestsView state={state} workers={workers} templates={templates} labor={labor} />;
 }
 
 type SchedulerTemplate = { id: string; name: string; role: string; start: string; end: string };
 
 /** The panel as the scheduler's team step holds its data: former staff named too, templates as the scheduler keeps them. */
 export function SchedulerRequests(props: {
-  workers: readonly Person[];
+  accountId: string;
+  workers: readonly Worker[];
   formerWorkers: readonly Person[] | undefined;
   shiftTemplates: readonly SchedulerTemplate[];
+  rosterByDate: Readonly<Record<string, readonly ComplianceShift[]>>;
+  scheduleLocations: { locations: readonly BusinessLocation[]; loaded: boolean };
   onScheduleChanged: () => void;
 }) {
-  const people = [...props.workers, ...(props.formerWorkers ?? [])];
-  const templates = props.shiftTemplates.map((tpl) => ({ id: tpl.id, name: tpl.name, role: tpl.role, startTime: tpl.start, endTime: tpl.end }));
-  return <StaffRequestsPanel workers={people} templates={templates} onScheduleChanged={props.onScheduleChanged} />;
+  const { workers, formerWorkers, shiftTemplates, rosterByDate, scheduleLocations } = props;
+  const people = useMemo(() => [...workers, ...(formerWorkers ?? [])], [formerWorkers, workers]);
+  const templates = useMemo(
+    () => shiftTemplates.map((tpl) => ({ id: tpl.id, name: tpl.name, role: tpl.role, startTime: tpl.start, endTime: tpl.end })),
+    [shiftTemplates],
+  );
+  const labor = useMemo<SwapLaborContext>(
+    () => ({
+      shifts: Object.values(rosterByDate).flat(),
+      workersById: new Map(workers.map((w) => [w.id, w])),
+      locations: scheduleLocations.locations,
+      locationsLoaded: scheduleLocations.loaded,
+    }),
+    [rosterByDate, scheduleLocations, workers],
+  );
+  return <StaffRequestsPanel accountId={props.accountId} workers={people} templates={templates} labor={labor} onScheduleChanged={props.onScheduleChanged} />;
 }
 
-type ViewProps = { state: StaffRequestsState; workers: readonly Person[]; templates: readonly TemplateInfo[] };
+type ViewProps = { state: StaffRequestsState; workers: readonly Person[]; templates: readonly TemplateInfo[]; labor?: SwapLaborContext };
 
 /** The inbox itself, given the hook's state (tests pass their own). */
-export function StaffRequestsView({ state, workers, templates }: ViewProps) {
+export function StaffRequestsView({ state, workers, templates, labor }: ViewProps) {
   const { t } = useT();
   if (!state.viewer?.canManage) {
     return state.loadError ? <LoadError state={state} t={t} /> : null;
   }
   const lookup = makeLookup(workers, templates);
-  const claims = state.claims.filter((c) => c.status === 'pending' || c.status === 'confirmed');
+  const claims = state.claims.filter((c) => c.status === 'pending');
+  const links = state.links ?? [];
   const timeOff = state.timeOff.filter((r) => r.status === 'pending');
   const swaps = state.swaps.filter((s) => s.status === 'offered' || s.status === 'accepted');
   const empty = claims.length + timeOff.length + swaps.length === 0;
@@ -73,7 +112,8 @@ export function StaffRequestsView({ state, workers, templates }: ViewProps) {
       {empty ? <Muted>{t('requests.none')}</Muted> : null}
       {claims.length ? <ClaimList claims={claims} state={state} lookup={lookup} t={t} /> : null}
       {timeOff.length ? <TimeOffList requests={timeOff} state={state} lookup={lookup} t={t} /> : null}
-      {swaps.length ? <SwapList swaps={swaps} state={state} lookup={lookup} t={t} /> : null}
+      {swaps.length ? <SwapList swaps={swaps} state={state} lookup={lookup} t={t} labor={labor} /> : null}
+      {links.length ? <LinkList links={links} state={state} lookup={lookup} t={t} /> : null}
     </View>
   );
 }
@@ -102,38 +142,47 @@ function ClaimList({ claims, state, lookup, t }: ListProps<{ claims: WorkerClaim
         const name = lookup.personName(c.workerId);
         return (
           <RequestRow key={c.id} testID={`claim-${c.id}`}>
-            {c.status === 'pending' ? (
-              <>
-                <ThemedText>{t('requests.claims.says', { name })}</ThemedText>
-                <Buttons>
-                  <TextActionButton
-                    label={t('requests.claims.confirm')}
-                    onPress={() => void state.decideClaim(c.id, true)}
-                    accessibilityLabel={t('requests.claims.confirmA11y', { name })}
-                    accessibilityHint={t('requests.claims.confirmHint', { name })}
-                    testID={`claim-confirm-${c.id}`}
-                  />
-                  <TextActionButton
-                    label={t('requests.claims.reject')}
-                    onPress={() => void state.decideClaim(c.id, false)}
-                    accessibilityLabel={t('requests.claims.rejectA11y', { name })}
-                    accessibilityHint={t('requests.claims.rejectHint')}
-                    testID={`claim-reject-${c.id}`}
-                  />
-                </Buttons>
-              </>
-            ) : (
-              <>
-                <ThemedText>{t('requests.claims.linked', { name })}</ThemedText>
-                <TextActionButton
-                  label={t('requests.claims.unlink')}
-                  onPress={() => void state.unlink(c.workerId)}
-                  accessibilityLabel={t('requests.claims.unlinkA11y', { name })}
-                  accessibilityHint={t('requests.claims.unlinkHint')}
-                  testID={`claim-unlink-${c.id}`}
-                />
-              </>
-            )}
+            <ThemedText>{t('requests.claims.says', { name })}</ThemedText>
+            <Buttons>
+              <TextActionButton
+                label={t('requests.claims.confirm')}
+                onPress={() => void state.decideClaim(c.id, true)}
+                accessibilityLabel={t('requests.claims.confirmA11y', { name })}
+                accessibilityHint={t('requests.claims.confirmHint', { name })}
+                testID={`claim-confirm-${c.id}`}
+              />
+              <TextActionButton
+                label={t('requests.claims.reject')}
+                onPress={() => void state.decideClaim(c.id, false)}
+                accessibilityLabel={t('requests.claims.rejectA11y', { name })}
+                accessibilityHint={t('requests.claims.rejectHint')}
+                testID={`claim-reject-${c.id}`}
+              />
+            </Buttons>
+          </RequestRow>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Every person linked to an account now, with Remove link (not only links confirmed in the last 30 days). */
+function LinkList({ links, state, lookup, t }: ListProps<{ links: readonly WorkerLink[] }>) {
+  return (
+    <View>
+      <ThemedText type="defaultSemiBold">{t('requests.claims.linkedTitle')}</ThemedText>
+      {links.map((link) => {
+        const name = lookup.personName(link.workerId);
+        return (
+          <RequestRow key={link.workerId} testID={`link-${link.workerId}`}>
+            <ThemedText>{t('requests.claims.linked', { name })}</ThemedText>
+            <TextActionButton
+              label={t('requests.claims.unlink')}
+              onPress={() => void state.unlink(link.workerId)}
+              accessibilityLabel={t('requests.claims.unlinkA11y', { name })}
+              accessibilityHint={t('requests.claims.unlinkHint')}
+              testID={`link-unlink-${link.workerId}`}
+            />
           </RequestRow>
         );
       })}
@@ -166,11 +215,7 @@ function TimeOffRow({ request: r, state, lookup, t }: ListProps<{ request: TimeO
       return;
     }
     setConflicts(null);
-    setDone(
-      result.outcome === 'approved'
-        ? t('requests.timeOff.approved', { n: String(result.daysOff), removed: String(result.removedShifts) })
-        : t('requests.timeOff.declined'),
-    );
+    setDone(decisionText(result, choice?.action, t));
   };
 
   return (
@@ -215,6 +260,17 @@ function TimeOffRow({ request: r, state, lookup, t }: ListProps<{ request: TimeO
   );
 }
 
+/** What an answer did, in words: on "remove", the shifts kept (past, or with clock-ins) are named too. */
+const decisionText = (
+  result: { outcome: string; daysOff: number; removedShifts: number; keptShifts?: number },
+  action: 'keep' | 'remove' | undefined,
+  t: T,
+): string => {
+  if (result.outcome !== 'approved') return t('requests.timeOff.declined');
+  const params = { n: String(result.daysOff), removed: String(result.removedShifts), kept: String(result.keptShifts ?? 0) };
+  return action === 'remove' && (result.keptShifts ?? 0) > 0 ? t('requests.timeOff.approvedKept', params) : t('requests.timeOff.approved', params);
+};
+
 type ChoiceProps = {
   name: string;
   conflicts: ConflictingShift[];
@@ -225,10 +281,13 @@ type ChoiceProps = {
 };
 
 function ShiftChoice({ name, conflicts, lookup, t, requestId, onChoose }: ChoiceProps) {
-  const dates = conflicts.map((s) => `${s.date} ${lookup.template(s.templateId)?.name ?? ''}`.trim()).join(', ');
+  const label = (s: ConflictingShift) => `${s.date} ${lookup.template(s.templateId)?.name ?? ''}`.trim();
+  const dates = conflicts.map(label).join(', ');
+  const kept = conflicts.filter((s) => s.removable === false).map(label).join(', ');
   return (
     <View style={styles.choice}>
       <ThemedText accessibilityRole="alert">{t('requests.timeOff.hasShifts', { name, n: String(conflicts.length), dates })}</ThemedText>
+      {kept ? <Muted>{t('requests.timeOff.keptNote', { dates: kept })}</Muted> : null}
       <Buttons>
         <TextActionButton
           label={t('requests.timeOff.keep')}
@@ -249,19 +308,38 @@ function ShiftChoice({ name, conflicts, lookup, t, requestId, onChoose }: Choice
   );
 }
 
-function SwapList({ swaps, state, lookup, t }: ListProps<{ swaps: ShiftSwapRequest[] }>) {
+type SwapProps<R> = ListProps<R> & { labor?: SwapLaborContext };
+
+function SwapList({ swaps, state, lookup, t, labor }: SwapProps<{ swaps: ShiftSwapRequest[] }>) {
   return (
     <View>
       <ThemedText type="defaultSemiBold">{t('requests.swaps.title')}</ThemedText>
       {swaps.map((s) => (
-        <SwapRow key={s.id} swap={s} state={state} lookup={lookup} t={t} />
+        <SwapRow key={s.id} swap={s} state={state} lookup={lookup} t={t} labor={labor} />
       ))}
     </View>
   );
 }
 
-function SwapRow({ swap: s, state, lookup, t }: ListProps<{ swap: ShiftSwapRequest }>) {
+/** The labor-rule check of giving the shift to the taker; without the roster here, "not checked". */
+const checkSwap = (s: ShiftSwapRequest, labor: SwapLaborContext | undefined): PublishCheck =>
+  labor
+    ? swapApprovalCheck(s, labor.shifts, s.takerWorkerId ? labor.workersById.get(s.takerWorkerId) : undefined, labor.locations, labor.locationsLoaded)
+    : { violations: 0, unchecked: 1 };
+
+const swapCheckMessage = (check: PublishCheck, taker: string, t: T): string =>
+  [
+    check.violations > 0 ? t('requests.swaps.violations', { taker, n: String(check.violations) }) : '',
+    check.unchecked > 0 ? t('requests.swaps.unchecked') : '',
+    t('requests.swaps.question'),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+function SwapRow({ swap: s, state, lookup, t, labor }: SwapProps<{ swap: ShiftSwapRequest }>) {
   const [note, setNote] = useState('');
+  // The question asked before an approval the labor-rule check has doubts about.
+  const [question, setQuestion] = useState<string | null>(null);
   const template = lookup.template(s.shiftTemplateId);
   const shift = template ? `${template.name} ${template.startTime}–${template.endTime}` : '?';
   const from = lookup.personName(s.fromWorkerId);
@@ -284,11 +362,39 @@ function SwapRow({ swap: s, state, lookup, t }: ListProps<{ swap: ShiftSwapReque
         accessibilityHint={t('requests.noteHint')}
         testID={`swap-note-${s.id}`}
       />
+      {question ? (
+        <View style={styles.choice}>
+          <ThemedText accessibilityRole="alert">{question}</ThemedText>
+          <Buttons>
+            <TextActionButton
+              label={t('requests.swaps.approveAnyway')}
+              onPress={() => {
+                setQuestion(null);
+                void state.decideSwap(s.id, true, note);
+              }}
+              accessibilityLabel={t('requests.swaps.approveAnyway')}
+              accessibilityHint={t('requests.swaps.approveAnywayHint', { taker })}
+              testID={`swap-approve-anyway-${s.id}`}
+            />
+            <TextActionButton
+              label={t('requests.swaps.cancelApprove')}
+              onPress={() => setQuestion(null)}
+              accessibilityLabel={t('requests.swaps.cancelApprove')}
+              accessibilityHint={t('requests.swaps.cancelApproveHint')}
+              testID={`swap-approve-cancel-${s.id}`}
+            />
+          </Buttons>
+        </View>
+      ) : null}
       <Buttons>
-        {s.status === 'accepted' ? (
+        {s.status === 'accepted' && !question ? (
           <TextActionButton
             label={t('requests.swaps.approve')}
-            onPress={() => void state.decideSwap(s.id, true, note)}
+            onPress={() => {
+              const check = checkSwap(s, labor);
+              if (needsConfirm(check)) setQuestion(swapCheckMessage(check, taker, t));
+              else void state.decideSwap(s.id, true, note);
+            }}
             accessibilityLabel={t('requests.swaps.approveA11y', { date: s.shiftDate, taker })}
             accessibilityHint={t('requests.swaps.approveHint', { taker })}
             testID={`swap-approve-${s.id}`}

@@ -7,7 +7,10 @@
 import { mutate, proxyPost } from '@/services/rosterService';
 import type { ShiftSwapRequest, TimeOffRequest, Viewer, WorkerClaim } from '@/utils/staffRequests';
 
-export type StaffRequestLists = { claims: WorkerClaim[]; timeOff: TimeOffRequest[]; swaps: ShiftSwapRequest[]; truncated: boolean };
+/** A person on the team linked to a signed-in user; listed for a manager whatever the link's age. */
+export type WorkerLink = { workerId: string; userId: string };
+
+export type StaffRequestLists = { claims: WorkerClaim[]; timeOff: TimeOffRequest[]; swaps: ShiftSwapRequest[]; links: WorkerLink[]; truncated: boolean };
 
 export type Loaded<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -24,7 +27,7 @@ export async function fetchViewer(): Promise<Loaded<Viewer>> {
 export async function fetchStaffRequests(): Promise<Loaded<StaffRequestLists>> {
   try {
     const r = await proxyPost<Partial<StaffRequestLists>>({ action: 'listStaffRequests' });
-    return { ok: true, data: { claims: r.claims ?? [], timeOff: r.timeOff ?? [], swaps: r.swaps ?? [], truncated: r.truncated === true } };
+    return { ok: true, data: { claims: r.claims ?? [], timeOff: r.timeOff ?? [], swaps: r.swaps ?? [], links: r.links ?? [], truncated: r.truncated === true } };
   } catch (err) {
     return { ok: false, error: messageOf(err, 'Unable to load requests') };
   }
@@ -48,8 +51,11 @@ export const requestTimeOff = (request: { id: string; startDate: string; endDate
 export const cancelTimeOffRequest = (id: string) =>
   mutate<{ request: TimeOffRequest }>({ action: 'cancelTimeOffRequest', id }, 'Unable to cancel the request');
 
-/** A shift on the requested days, as decide_time_off_request lists it. */
-export type ConflictingShift = { id: string; date: string; templateId: string; status: string };
+/**
+ * A shift on the requested days, as decide_time_off_request lists it. `removable`: from the
+ * business's today on and without clock-ins; "remove" keeps the others (past work is the record).
+ */
+export type ConflictingShift = { id: string; date: string; templateId: string; status: string; removable: boolean };
 
 export type TimeOffDecision = {
   outcome: 'approved' | 'declined' | 'needs_choice';
@@ -57,6 +63,8 @@ export type TimeOffDecision = {
   shifts?: ConflictingShift[];
   daysOff: number;
   removedShifts: number;
+  /** Shifts on those days left in place: all of them on "keep", the past or attended ones on "remove". */
+  keptShifts: number;
 };
 
 export const decideTimeOffRequest = (

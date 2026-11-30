@@ -154,14 +154,14 @@ select is(
 select is(
   public.decide_time_off_request('acct_sr', 'u_boss', '00000000-0000-0000-0000-000000005401', true, 'Enjoy',
     'remove', array['00000000-0000-0000-0000-000000005501']::uuid[]) - 'request',
-  '{"outcome": "approved", "daysOff": 3, "removedShifts": 1, "replayed": false}'::jsonb,
+  '{"outcome": "approved", "daysOff": 3, "removedShifts": 1, "keptShifts": 0, "keptShiftIds": [], "replayed": false}'::jsonb,
   'approving with "remove" writes three days off and removes the shift');
 select is(
   (select count(*)::integer from public.roster where id = '00000000-0000-0000-0000-000000005501'),
   0, 'the shift is gone');
 select is(
   (select id::text || ' ' || reason from public.worker_time_off where worker_id = '00000000-0000-0000-0000-000000005101' and date = '2099-02-01'),
-  '00000000-0000-0000-0000-000000005601 Wedding', 'a day already off keeps its id and takes the request''s reason (upsert_time_off)');
+  '00000000-0000-0000-0000-000000005601 Old reason', 'a day already off keeps its id and the reason the manager gave (20261130000120)');
 select is(
   (select status || ' ' || manager_note || ' ' || shift_action from public.time_off_requests where id = '00000000-0000-0000-0000-000000005401'),
   'approved Enjoy remove', 'the request records the decision, the note and the choice');

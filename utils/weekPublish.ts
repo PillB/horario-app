@@ -55,6 +55,27 @@ export const shiftPublishCheck = (
   return { violations: result.byVerdict.violation.filter((f) => f.shiftIds.includes(shift.id)).length, unchecked: 0 };
 };
 
+/**
+ * The check before approving a swap (CHG-111): the week with the shift given to
+ * the taker, counting the violations that involve that shift (the taker's rest
+ * before and after it, their daily and weekly hours, minors' rules). The same
+ * question Publish asks, so approving never moves a shift into a violation
+ * without the manager seeing it. A shift that is not on screen (another week
+ * not loaded, or removed meanwhile) or a taker unknown here is "not checked".
+ */
+export const swapApprovalCheck = (
+  swap: { rosterId: string; takerWorkerId: string | null },
+  allShifts: readonly ComplianceShift[],
+  taker: ComplianceShift['worker'],
+  locations: readonly BusinessLocation[],
+  locationsLoaded: boolean,
+): PublishCheck => {
+  const shift = allShifts.find((s) => s.id === swap.rosterId);
+  if (!shift || !swap.takerWorkerId) return { violations: 0, unchecked: 1 };
+  const moved: ComplianceShift = { ...shift, workerId: swap.takerWorkerId, worker: taker };
+  return shiftPublishCheck(moved, allShifts.map((s) => (s.id === shift.id ? moved : s)), locations, locationsLoaded);
+};
+
 export const needsConfirm = (check: PublishCheck): boolean => check.violations > 0 || check.unchecked > 0;
 
 /** The question shown before publishing anyway, in the user's language. */

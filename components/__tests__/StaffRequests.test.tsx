@@ -4,14 +4,20 @@
  * - approving time off over shifts asks keep / remove for exactly those shifts;
  * - a member sees no manager button; a manager's buttons send the right event;
  * - the member picks their name in a radio group (aria-checked);
- * - an open offer for another role is not offered to take.
+ * - an open offer for another role is not offered to take;
+ * - CHG-111 fixes: approving a swap runs the labor-rule check first and asks
+ *   "Approve anyway?" on a finding; "remove" names the shifts it keeps;
+ *   current links are listed with Remove link whatever their age.
  */
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { en } from '@/locales/en';
 import { es } from '@/locales/es';
-import { StaffRequestsView } from '../requests/StaffRequestsPanel';
+import { StaffRequestsView, type SwapLaborContext } from '../requests/StaffRequestsPanel';
+import type { ComplianceShift } from '@/hooks/useCompliance';
+import type { Worker } from '@/types/scheduler';
+import type { BusinessLocation } from '@/utils/locationValidation';
 import { MyRequestsView } from '../requests/MyRequestsCard';
 import { RequestsSummaryCard } from '../requests/RequestsSummaryCard';
 import type { StaffRequestsState } from '@/hooks/useStaffRequests';
@@ -63,7 +69,7 @@ const ok = <T extends object>(extra: T) => Promise.resolve({ success: true as co
 
 function makeState(viewer: Viewer, over: Partial<StaffRequestsState> = {}): StaffRequestsState {
   return {
-    viewer, claims: [], timeOff: [], swaps: [], truncated: false, loading: false, loadError: null, actionError: null, busy: null,
+    viewer, claims: [], timeOff: [], swaps: [], links: [], truncated: false, loading: false, loadError: null, actionError: null, busy: null,
     pendingCount: 0, reload: jest.fn(async () => {}),
     claimMe: jest.fn(() => ok({})), askTimeOff: jest.fn(() => ok({})), offerShift: jest.fn(() => ok({})),
     decideTimeOff: jest.fn(), cancelClaim: jest.fn(), decideClaim: jest.fn(), unlink: jest.fn(), cancelTimeOff: jest.fn(),
@@ -75,11 +81,31 @@ function makeState(viewer: Viewer, over: Partial<StaffRequestsState> = {}): Staf
 const manager: Viewer = { userId: 'u_boss', canManage: true, worker: null, claim: null };
 const memberBen: Viewer = { userId: 'u_ben', canManage: false, worker: { id: 'w_ben', name: 'Ben', role: 'Cook', archived: false }, claim: null };
 
+// Spain (Estatuto de los Trabajadores art. 34.3): 12 h between working days. Ben closes 2027-05-02
+// at 23:00; Ana's AM shift on 2027-05-03 starts at 08:00, 9 h later: a violation if Ben takes it.
+const MADRID: BusinessLocation = {
+  id: '00000000-0000-0000-0000-0000000000e1', name: 'Madrid', countryCode: 'ES', regionCode: null, cityCode: null,
+  jurisdictionCode: 'ES', timeZone: 'Europe/Madrid', industry: 'retail', employerHeadcount: null, locationsCount: null,
+  detectedHint: null, overrides: [], confirmedBy: 'u', confirmedAt: '2026-10-20T00:00:00Z',
+};
+const benWorker: Worker = { id: 'w_ben', displayId: 'W-2', name: 'Ben', role: 'Cook', skills: [], availability: [] };
+const anaWorker: Worker = { id: 'w_ana', displayId: 'W-1', name: 'Ana', role: 'Cook', skills: [], availability: [] };
+const amTemplate = { id: 't_am', name: 'AM', role: 'Cook', start: '08:00', end: '14:00', coverage: 1 };
+const closeTemplate = { id: 't_close', name: 'Close', role: 'Cook', start: '17:00', end: '23:00', coverage: 1 };
+const anasShift: ComplianceShift = { id: 'shift1', date: '2027-05-03', workerId: 'w_ana', templateId: 't_am', location: MADRID.id, status: 'Published', template: amTemplate, worker: anaWorker };
+const labor = (bensShifts: ComplianceShift[]): SwapLaborContext => ({
+  shifts: [anasShift, ...bensShifts],
+  workersById: new Map([['w_ben', benWorker], ['w_ana', anaWorker]]),
+  locations: [MADRID],
+  locationsLoaded: true,
+});
+const bensClose = (date: string): ComplianceShift => ({ id: `ben-${date}`, date, workerId: 'w_ben', templateId: 't_close', location: MADRID.id, status: 'Published', template: closeTemplate, worker: benWorker });
+
 describe('StaffRequestsView (manager inbox)', () => {
-  const mount = (state: StaffRequestsState) => {
+  const mount = (state: StaffRequestsState, context?: SwapLaborContext) => {
     let tree!: ReactTestRenderer;
     act(() => {
-      tree = renderer.create(<StaffRequestsView state={state} workers={[ANA, BEN, CAI]} templates={[AM, BAR]} />);
+      tree = renderer.create(<StaffRequestsView state={state} workers={[ANA, BEN, CAI]} templates={[AM, BAR]} labor={context} />);
     });
     return tree;
   };
@@ -104,16 +130,66 @@ describe('StaffRequestsView (manager inbox)', () => {
 
   it('shows an accepted swap with Approve, an open one with Decline only', async () => {
     const decideSwap = jest.fn(() => ok({}));
+    // Ben has no other shift: the check finds nothing and the approval goes straight through.
     const tree = mount(makeState(manager, {
       swaps: [swap({ id: 'acc', status: 'accepted', takerWorkerId: 'w_ben' }), swap({ id: 'open' })],
       decideSwap,
-    }));
+    }), labor([]));
     const text = textOf(tree);
     expect(text).toContain('Ana gives AM 08:00–16:00 on 2027-05-03 to Ben.');
     expect(text).toContain('Ana offers AM 08:00–16:00 on 2027-05-03 to anyone with the role Cook. Waiting for a coworker to accept.');
     expect(byTestId(tree, 'swap-approve-open')).toEqual([]);
     await press(tree, 'swap-approve-acc');
     expect(decideSwap).toHaveBeenCalledWith('acc', true, '');
+  });
+
+  it('asks "Approve anyway?" when giving the shift to the taker breaks a labor rule, and approves only on yes', async () => {
+    const decideSwap = jest.fn(() => ok({}));
+    const tree = mount(makeState(manager, { swaps: [swap({ id: 'acc', status: 'accepted', takerWorkerId: 'w_ben' })], decideSwap }), labor([bensClose('2027-05-02')]));
+    await press(tree, 'swap-approve-acc');
+    // Before: the approval was sent with no check at all.
+    expect(decideSwap).not.toHaveBeenCalled();
+    expect(textOf(tree)).toContain('Labor rule check with Ben on this shift: 1 violation(s). Approve anyway?');
+    await press(tree, 'swap-approve-cancel-acc');
+    expect(decideSwap).not.toHaveBeenCalled();
+    await press(tree, 'swap-approve-acc');
+    await press(tree, 'swap-approve-anyway-acc');
+    expect(decideSwap).toHaveBeenCalledWith('acc', true, '');
+  });
+
+  it('asks before approving a swap it could not check (no roster here)', async () => {
+    const decideSwap = jest.fn(() => ok({}));
+    const tree = mount(makeState(manager, { swaps: [swap({ id: 'acc', status: 'accepted', takerWorkerId: 'w_ben' })], decideSwap }));
+    await press(tree, 'swap-approve-acc');
+    expect(decideSwap).not.toHaveBeenCalled();
+    expect(textOf(tree)).toContain('The labor rules could not be checked for this shift');
+  });
+
+  it('"remove" over a past or attended shift says which shifts stay, then how many were kept', async () => {
+    const decideTimeOff = jest
+      .fn()
+      .mockResolvedValueOnce({
+        success: true, outcome: 'needs_choice', request, daysOff: 0, removedShifts: 0, keptShifts: 0,
+        shifts: [
+          { id: 'past', date: '2027-02-01', templateId: 't_am', status: 'Published', removable: false },
+          { id: 'next', date: '2027-02-02', templateId: 't_am', status: 'Published', removable: true },
+        ],
+      })
+      .mockResolvedValueOnce({ success: true, outcome: 'approved', request, daysOff: 3, removedShifts: 1, keptShifts: 1 });
+    const tree = mount(makeState(manager, { timeOff: [request], decideTimeOff }));
+    await press(tree, 'time-off-approve-r1');
+    expect(textOf(tree)).toContain('Past shifts and shifts with clock-ins stay on the roster either way: 2027-02-01 AM.');
+    await press(tree, 'time-off-remove-r1');
+    expect(decideTimeOff).toHaveBeenLastCalledWith('r1', true, '', { action: 'remove', shiftIds: ['past', 'next'] });
+    expect(textOf(tree)).toContain('Approved: 3 day(s) off saved, 1 shift(s) removed, 1 kept (past, or with clock-ins).');
+  });
+
+  it('lists every current link with Remove link, whatever its age (the old confirmed claim is not needed)', async () => {
+    const unlink = jest.fn(() => ok({}));
+    const tree = mount(makeState(manager, { links: [{ workerId: 'w_ana', userId: 'u_ana' }], unlink } as Partial<StaffRequestsState>));
+    expect(textOf(tree)).toContain('Ana is linked to an account.');
+    await press(tree, 'link-unlink-w_ana');
+    expect(unlink).toHaveBeenCalledWith('w_ana');
   });
 
   it('confirms a claim with the claim id', async () => {

@@ -99,7 +99,7 @@ describe('secure proxy attendance', () => {
   };
 
   it('clocks in with the session user as the actor and no time from the client', async () => {
-    mockRpc.mockResolvedValue({ data: row(), error: null });
+    mockRpc.mockResolvedValue({ data: row({ planned_start: '08:00', planned_end: '16:00', planned_time_zone: 'America/Lima' }), error: null });
     // A time sent by a client is not part of the request to the database.
     const res = await call({ action: 'clockIn', entry: { id: E1, workerId: W1, rosterId: R1, clockIn: '2020-01-01T00:00:00Z' } });
     expect(res.status).toBe(200);
@@ -110,15 +110,18 @@ describe('secure proxy attendance', () => {
       id: E1, accountId: 'user_mgr', workerId: W1, rosterId: R1, clockIn: '2026-11-30T13:00:00+00:00', clockOut: null,
       source: 'manager', correctedAt: null, createdBy: 'user_mgr', updatedBy: 'user_mgr',
       createdAt: '2026-11-30T13:00:00+00:00', updatedAt: STORED,
+      // The shift's plan as it was at the clock in (20261130000120).
+      plannedStart: '08:00', plannedEnd: '16:00', plannedTimeZone: 'America/Lima',
     });
   });
 
-  it('gates a clock in by the plan, never a clock out or a correction (the record of work done)', () => {
+  // CHG-111 red-team fix: a clock in was gated by the people limit; the record of entry is a legal duty.
+  it('gates no attendance action by the plan: clock in, clock out and corrections are the record of work', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- the route module, loaded above with its env
     const { SCHEDULING_WRITE_ACTIONS } = require('../../app/api/secure-proxy+api') as { SCHEDULING_WRITE_ACTIONS: Set<string> };
     const { needsPlan } = jest.requireActual('@/server/plans') as typeof import('@/server/plans');
     expect(['clockIn', 'clockOut', 'correctAttendance', 'listAttendance'].map((a) => [a, needsPlan(a, SCHEDULING_WRITE_ACTIONS)])).toEqual([
-      ['clockIn', true], ['clockOut', false], ['correctAttendance', false], ['listAttendance', false],
+      ['clockIn', false], ['clockOut', false], ['correctAttendance', false], ['listAttendance', false],
     ]);
   });
 

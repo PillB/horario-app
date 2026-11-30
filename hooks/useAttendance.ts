@@ -9,7 +9,10 @@
  *
  * A clock in carries a client id, kept per person and shift until the save
  * succeeds, so pressing again after a lost answer is the same entry (the
- * server answers the stored one).
+ * server answers the stored one while it is open). The id is also dropped once
+ * a reload lists the entry (the save went through though its answer was lost):
+ * otherwise the person's next clock in on that shift, after a clock out, would
+ * send the old id and be refused (CHG-111 fix). A tenant switch drops them all.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -51,6 +54,13 @@ export const useAttendance = (accountId: string, range: AttendanceRange | null) 
   const { items, write } = list;
   /** Client ids of clock ins not saved yet, by person and shift. */
   const pendingIdsRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    pendingIdsRef.current = new Map();
+  }, [accountId]);
+  useEffect(() => {
+    const saved = new Set(items.filter((item) => !item.pending).map((item) => item.id));
+    for (const [slot, id] of pendingIdsRef.current) if (saved.has(id)) pendingIdsRef.current.delete(slot);
+  }, [items]);
 
   const clockIn = useCallback(
     async (workerId: string, rosterId: string | null): Promise<AttendanceWriteResult> => {

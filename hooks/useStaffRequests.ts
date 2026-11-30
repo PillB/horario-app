@@ -6,8 +6,12 @@
  * The server decides every transition, so nothing is applied optimistically:
  * each event is sent, then the lists reload (also after a refusal, which may
  * mean the request changed meanwhile). A new request carries a client id kept
- * until it is saved, so a retry after a lost answer is the same request.
+ * until it is saved, so a retry after a lost answer is the same request; it
+ * is also dropped once a reload lists it (the save went through even if its
+ * answer was lost), so asking again later is a new request (CHG-111 fix).
  * Loads are guarded by a request id: an older answer never overwrites a newer one.
+ * A tenant switch (`accountId`) clears the lists, the viewer and the kept ids,
+ * drops answers of the old account and loads again.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -16,9 +20,11 @@ import type { StaffRequestLists, TimeOffDecision } from '@/services/staffRequest
 import { newUuid } from '@/utils/schedulingValidation';
 import { pendingForManager, type Viewer } from '@/utils/staffRequests';
 
-const EMPTY: StaffRequestLists = { claims: [], timeOff: [], swaps: [], truncated: false };
+const EMPTY: StaffRequestLists = { claims: [], timeOff: [], swaps: [], links: [], truncated: false };
 
 type Options = {
+  /** The tenant the lists belong to; a change reloads from scratch. */
+  accountId?: string;
   /** Called after a decision that changed the roster or days off, so the screen reloads them. */
   onScheduleChanged?: () => void;
 };
@@ -34,7 +40,13 @@ export function clientIdFor(ids: Map<string, string>, slot: string): string {
 
 type Outcome = { success: true } | { success: false; error: string };
 
-export function useStaffRequests({ onScheduleChanged }: Options = {}) {
+/** Forgets the kept ids of requests a reload lists: they were saved. */
+export function dropSavedIds(ids: Map<string, string>, lists: Pick<StaffRequestLists, 'claims' | 'timeOff' | 'swaps'>): void {
+  const saved = new Set([...lists.claims, ...lists.timeOff, ...lists.swaps].map((r) => r.id));
+  for (const [slot, id] of ids) if (saved.has(id)) ids.delete(slot);
+}
+
+export function useStaffRequests({ accountId = '', onScheduleChanged }: Options = {}) {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [lists, setLists] = useState<StaffRequestLists>(EMPTY);
   const [loading, setLoading] = useState(true);
@@ -44,6 +56,7 @@ export function useStaffRequests({ onScheduleChanged }: Options = {}) {
   const requestId = useRef(0);
   const clientIds = useRef(new Map<string, string>());
   const mounted = useRef(true);
+  const accountRef = useRef(accountId);
 
   useEffect(() => {
     mounted.current = true;
@@ -65,19 +78,28 @@ export function useStaffRequests({ onScheduleChanged }: Options = {}) {
     setLoadError(null);
     setViewer(who.data);
     setLists(list.data);
+    dropSavedIds(clientIds.current, list.data);
   }, []);
 
   useEffect(() => {
+    // Nothing of the previous account stays: its lists, its viewer, its unsaved ids.
+    accountRef.current = accountId;
+    clientIds.current = new Map();
+    setViewer(null);
+    setLists(EMPTY);
+    setActionError(null);
     void reload();
-  }, [reload]);
+  }, [accountId, reload]);
 
   /** Sends one event; shows its refusal; reloads either way. */
   const send = useCallback(
     async <R extends { success: boolean; error?: string }>(key: string, call: () => Promise<R>, changesSchedule: (r: R) => boolean = () => false): Promise<R> => {
       setBusy(key);
       setActionError(null);
+      const sentFor = accountRef.current;
       const result = await call();
-      if (!mounted.current) return result;
+      // Unmounted, or the tenant changed meanwhile: the answer is the old account's.
+      if (!mounted.current || sentFor !== accountRef.current) return result;
       setBusy(null);
       if (!result.success) setActionError(result.error ?? null);
       else if (changesSchedule(result)) onScheduleChanged?.();

@@ -46,6 +46,23 @@ const workers = [
 const input = { from: '2026-11-02', to: '2026-11-08', shifts, entries, workers, defaultTimeZone: LIMA, lateGraceMinutes: 5 };
 
 describe('buildHoursReport', () => {
+  // CHG-111 red-team fix: the AM template moved from 08:00–16:00 to 10:00–18:00 after Ana worked s1.
+  it('counts an attended shift by the plan kept at the clock in, not by the template as edited later', () => {
+    const edited = shifts.map((s) => (s.id === 's1' ? { ...s, startTime: '10:00', endTime: '18:00' } : s));
+    const withPlan = entries.map((e) => (e.id === 'e1' ? { ...e, planned: { startTime: '08:00', endTime: '16:00', timeZone: LIMA } } : e));
+    const ana = (list: typeof entries) => buildHoursReport({ ...input, shifts: edited, entries: list }).rows.find((r) => r.workerId === 'ana');
+    // With the plan: as worked on the day. s1 8 h + s2 8 h planned; e1 at 08:04 is within the 5-minute grace; e2 is late.
+    expect(ana(withPlan)).toMatchObject({ plannedMinutes: 960, lateArrivals: 1 });
+    // Without it (an entry from before the plan was kept): the edited template makes e1 early, not late; still 960 planned
+    // here because the edit keeps 8 h. The point is that s1's start moved: e1 at 08:04 vs 10:00 is not late either way,
+    // so check the start the report used through a late clock-in instead.
+    const lateIn = withPlan.map((e) => (e.id === 'e1' ? { ...e, clockIn: '2026-11-02T14:30:00Z' } : e)); // 09:30 Lima
+    // 09:30 is 90 min after the planned 08:00: late. Against the edited 10:00 it would be early.
+    expect(ana(lateIn)).toMatchObject({ lateArrivals: 2 });
+    const lateInNoPlan = lateIn.map((e) => (e.id === 'e1' ? { ...e, planned: null } : e));
+    expect(ana(lateInNoPlan)).toMatchObject({ lateArrivals: 1 });
+  });
+
   it('counts planned, clocked, difference, late arrivals and open entries per person (hand-worked week in Lima)', () => {
     const report = buildHoursReport(input);
     expect(report.rows.map((r) => ({ ...r, clockedMinutes: Math.round(r.clockedMinutes * 60) / 60, differenceMinutes: Math.round(r.differenceMinutes * 60) / 60 }))).toEqual([

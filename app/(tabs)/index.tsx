@@ -55,7 +55,7 @@ export default function HomeScreen() {
   // published) must show it, and a location added on Profile hides the setup
   // card. The first focus is the mount, which already loads.
   // Staff requests waiting for a manager (CHG-111).
-  const staffRequests = useStaffRequests();
+  const staffRequests = useStaffRequests({ accountId: ACCOUNT_ID });
   useRefreshOnFocus(() => {
     refresh();
     postingHabit.refresh();

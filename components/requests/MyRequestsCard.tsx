@@ -15,6 +15,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { InputField } from '@/components/scheduler/InputField';
 import { TextActionButton } from '@/components/scheduler/TextActionButton';
 import { Colors } from '@/constants/Colors';
+import { useIdentity } from '@/contexts/IdentityContext';
 import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useStaffRequests, type StaffRequestsState } from '@/hooks/useStaffRequests';
@@ -53,7 +54,8 @@ function useTeamData(reloadKey: number): { data: TeamData | null; error: string 
 export function MyRequestsCard() {
   const [reloadKey, setReloadKey] = useState(0);
   // A swap approval moves a shift: reload the roster with the requests.
-  const state = useStaffRequests({ onScheduleChanged: () => setReloadKey((k) => k + 1) });
+  const { accountId } = useIdentity();
+  const state = useStaffRequests({ accountId, onScheduleChanged: () => setReloadKey((k) => k + 1) });
   const team = useTeamData(reloadKey);
   return <MyRequestsView state={state} team={team.data} teamError={team.error} />;
 }

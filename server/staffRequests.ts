@@ -67,6 +67,8 @@ export const STAFF_REQUEST_REFUSALS: Record<string, { status: number; code: Serv
   SWAP_TAKEN: { status: 409, code: 'SWAP_TAKEN' },
   SWAP_NOT_FOR_YOU: { status: 403, code: 'SWAP_NOT_FOR_YOU' },
   SWAP_NO_TAKER: { status: 409, code: 'SWAP_NO_TAKER' },
+  // A client id reused for a request that is over (20261130000120).
+  REQUEST_ID_USED: { status: 409, code: 'REQUEST_ID_USED' },
 };
 
 const REFUSAL_MESSAGE = /^staff_request:([A-Z_]+)$/;
@@ -162,6 +164,15 @@ async function linkedWorker(client: SupabaseClient, ctx: AuthContext): Promise<{
   return { worker: (data as LinkedWorker | null) ?? null, error };
 }
 
+/**
+ * The id of the person the signed-in user is on the team, or null. The proxy
+ * narrows a member's reads of coworkers' data (attendance) to it.
+ */
+export async function linkedWorkerId(client: SupabaseClient, ctx: AuthContext): Promise<{ id: string | null; error: DbError }> {
+  const { worker, error } = await linkedWorker(client, ctx);
+  return { id: worker?.id ?? null, error };
+}
+
 /** Who the signed-in user is here: role, the person they are on the team, their open claim. */
 export async function whoAmI(client: SupabaseClient, ctx: AuthContext, dbFailure: DbFailure): Promise<Result> {
   const [linked, claim] = await Promise.all([
@@ -195,10 +206,28 @@ export function visibleSwapsForMember(swaps: readonly ShiftSwapRequest[], me: { 
   });
 }
 
+/** A person on the team linked to a signed-in user (workers.user_id). */
+export type WorkerLink = { workerId: string; userId: string };
+
+/**
+ * Every current link, whatever its age, so a manager can always unlink (the
+ * confirmed claim that made it leaves the list after 30 days). A member gets none.
+ */
+async function currentLinks(client: SupabaseClient, ctx: AuthContext): Promise<{ data: unknown; error: DbError }> {
+  if (!ctx.canManage) return { data: [], error: null };
+  return client
+    .from('workers')
+    .select('id, user_id')
+    .eq('account_id', ctx.accountId)
+    .not('user_id', 'is', null)
+    .order('id')
+    .limit(STAFF_REQUEST_LIST_MAX);
+}
+
 /**
  * Claims, time-off requests and swaps: open ones, and those decided in the last
- * 30 days. A manager sees the account's; a member sees their own (see
- * visibleSwapsForMember). Swaps whose shift started are expired first.
+ * 30 days. A manager sees the account's, and every current link; a member sees
+ * their own (see visibleSwapsForMember). Swaps whose shift started are expired first.
  */
 export async function listStaffRequests(client: SupabaseClient, ctx: AuthContext, dbFailure: DbFailure, now = new Date()): Promise<Result> {
   const expired = await client.rpc('expire_shift_swaps', { p_account_id: ctx.accountId });
@@ -212,25 +241,27 @@ export async function listStaffRequests(client: SupabaseClient, ctx: AuthContext
     timeOff = timeOff.eq('requested_by', ctx.userId);
   }
   const swaps = client.from('shift_swap_requests').select(SWAP_COLUMNS).eq('account_id', ctx.accountId).or(recentOrOpen(OPEN_SWAP_STATUSES, since));
-  const [c, t, s, linked, templates] = await Promise.all([
+  const [c, t, s, linked, templates, links] = await Promise.all([
     claims.order('created_at', { ascending: false }).order('id').limit(STAFF_REQUEST_LIST_MAX),
     timeOff.order('created_at', { ascending: false }).order('id').limit(STAFF_REQUEST_LIST_MAX),
     swaps.order('created_at', { ascending: false }).order('id').limit(STAFF_REQUEST_LIST_MAX),
     ctx.canManage ? Promise.resolve({ worker: null, error: null }) : linkedWorker(client, ctx),
     ctx.canManage ? Promise.resolve({ data: [], error: null }) : client.from('shift_templates').select('id, role').eq('account_id', ctx.accountId).limit(STAFF_REQUEST_LIST_MAX),
+    currentLinks(client, ctx),
   ]);
-  const failed = [c, t, s, linked, templates].find((r) => r.error);
+  const failed = [c, t, s, linked, templates, links].find((r) => r.error);
   if (failed) return dbFailure('listStaffRequests', failed.error);
 
   const rows = <T>(data: unknown, map: (r: Row) => T): T[] => (Array.isArray(data) ? data.map((r) => map(asRow(r))) : []);
   const allSwaps = rows(s.data, rowToSwap);
   const roleOf = new Map(rows(templates.data, (r) => [str(r.id), str(r.role)] as const));
   const visible = ctx.canManage ? allSwaps : visibleSwapsForMember(allSwaps, { userId: ctx.userId, worker: linked.worker }, roleOf);
-  const lengths = [c.data, t.data, s.data].map((d) => (Array.isArray(d) ? d.length : 0));
+  const lengths = [c.data, t.data, s.data, links.data].map((d) => (Array.isArray(d) ? d.length : 0));
   return ok({
     claims: rows(c.data, rowToClaim),
     timeOff: rows(t.data, rowToTimeOffRequest),
     swaps: visible,
+    links: rows(links.data, (r): WorkerLink => ({ workerId: str(r.id), userId: str(r.user_id) })),
     truncated: lengths.some((n) => n >= STAFF_REQUEST_LIST_MAX),
   });
 }
@@ -306,7 +337,8 @@ export async function cancelTimeOffRequest(client: SupabaseClient, ctx: AuthCont
   );
 }
 
-type NeedsChoiceShift = { id: string; date: string; templateId: string; status: string };
+/** A shift on the requested days; `removable` = from today on and without clock-ins ("remove" keeps the others). */
+type NeedsChoiceShift = { id: string; date: string; templateId: string; status: string; removable: boolean };
 
 /**
  * Approve or decline. Approving over shifts answers `outcome: "needs_choice"`
@@ -342,6 +374,7 @@ export async function decideTimeOffRequest(client: SupabaseClient, ctx: AuthCont
         ...(Array.isArray(d.shifts) ? { shifts: d.shifts as NeedsChoiceShift[] } : {}),
         daysOff: typeof d.daysOff === 'number' ? d.daysOff : 0,
         removedShifts: typeof d.removedShifts === 'number' ? d.removedShifts : 0,
+        keptShifts: typeof d.keptShifts === 'number' ? d.keptShifts : 0,
       });
     },
   );

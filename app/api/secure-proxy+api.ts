@@ -126,14 +126,8 @@ export const SCHEDULING_WRITE_ACTIONS = new Set([
   'deleteDemandTarget',
   // POS sales feed the demand forecast.
   'uploadPosSales',
-  // Attendance (CHG-111): the manager records it until members are linked to
-  // their worker row. A clock in starts new work, so it is under the people
-  // limit like every scheduling write. Clocking out and correcting are in
-  // MANAGER_ACTIONS only: they complete or fix the legal record of work already
-  // done (DS 004-2006-TR art. 4: the exit must be recorded), which a plan
-  // that ended must not block.
-  'clockIn',
-  // Staff requests (CHG-111): approving writes days off (and may remove shifts) or moves a roster shift.
+  // Staff requests (CHG-111): approving writes days off (and may remove shifts) or moves a roster
+  // shift. A decline writes nothing and passes the plan gate (server/plans.ts isDecline).
   'decideTimeOffRequest',
   'decideSwap',
 ]);
@@ -146,6 +140,10 @@ export const SCHEDULING_WRITE_ACTIONS = new Set([
  */
 const MANAGER_ACTIONS = new Set([
   ...SCHEDULING_WRITE_ACTIONS,
+  // Attendance (CHG-111): the manager records it until members clock themselves. None of it is
+  // plan-gated (red-team fix): the record of entry and exit is a legal duty (DS 004-2006-TR
+  // arts. 1-2) that a plan over its people limit must not block. A clock in creates no shift.
+  'clockIn',
   'clockOut',
   'correctAttendance',
   // A location decides which labor rules apply, so only admins set it (QA, CHG-080).
@@ -209,12 +207,28 @@ const ATTENDANCE_SENTENCES: Record<string, ServerErrorCode> = {
   'This shift has clock-in records. Its date, person and template stay as they were': 'SHIFT_HAS_ATTENDANCE',
   'A corrected time cannot be in the future': 'ATTENDANCE_FUTURE',
   'The exit time must be after the entry time': 'ATTENDANCE_ORDER',
+  // attendance_clock_in (20261130000120): only a shift of today or yesterday.
+  'Clock in against a shift of today or yesterday': 'ATTENDANCE_SHIFT_NOT_NOW',
+};
+
+/** 23505 from our functions and indexes that the app can explain; any other is a generic conflict. */
+const UNIQUE_SENTENCES: Record<string, ServerErrorCode> = {
+  'This person is already clocked in': 'ALREADY_CLOCKED_IN',
+  'This clock in was already saved and clocked out': 'ATTENDANCE_ID_CLOSED',
+};
+const uniqueFailure = (message: string): Result => {
+  if (Object.hasOwn(UNIQUE_SENTENCES, message)) return failCoded(409, UNIQUE_SENTENCES[message]);
+  if (message.includes('shift_swap_requests_one_open_per_shift')) return failCoded(409, 'SWAP_ACTIVE');
+  return failCoded(409, 'CONFLICT');
 };
 
 /** Database refusals the manager can act on, by SQLSTATE; null = not one of ours (a 500). */
 const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
-  // attendance_clock_in (CHG-111): one open entry per person.
-  '23505': (message) => failCoded(409, message === 'This person is already clocked in' ? 'ALREADY_CLOCKED_IN' : 'CONFLICT'),
+  // attendance_clock_in (CHG-111): one open entry per person; a retried id whose entry is closed.
+  // offer_shift: two offers of one shift at once meet the one-open-request index.
+  '23505': uniqueFailure,
+  // A deadlock the database broke by cancelling this request: nothing was saved, a retry works.
+  '40P01': () => failCoded(409, 'RETRY_CONFLICT'),
   '23503': () => failCoded(409, 'STILL_REFERENCED'),
   '23P01': exclusionFailure,
   // The staff-request functions' refusals, 'staff_request:<CODE>' (CHG-111).
@@ -1166,7 +1180,11 @@ const rowToTimeOff = (row: TimeOffRow) => ({
   id: row.id, accountId: row.account_id, workerId: row.worker_id, date: row.date, reason: row.reason, createdAt: row.created_at,
 });
 
-/** Days off of the tenant's workers, oldest date first; `date` narrows to one day (auto-assign). */
+/**
+ * Days off of the tenant's workers, oldest date first; `date` narrows to one day (auto-assign).
+ * The reason (a time-off request's reason is copied there on approval) is a manager's to read:
+ * a member gets the dates with an empty reason (CHG-111 red-team fix).
+ */
 async function listTimeOff(client: SupabaseClient, ctx: AuthContext, payload: unknown): Promise<Result> {
   const p = isRecord(payload) ? payload : {};
   const page = readPage(p.page);
@@ -1180,7 +1198,8 @@ async function listTimeOff(client: SupabaseClient, ctx: AuthContext, payload: un
     .range(...pageRange(page));
   if (error) return dbFailure('list worker_time_off', error);
   const { rows, ...meta } = pageOf(data as TimeOffRow[] | null, page);
-  return ok({ ...meta, timeOff: rows.map(rowToTimeOff) });
+  const visible = ctx.canManage ? rows : rows.map((row) => ({ ...row, reason: '' }));
+  return ok({ ...meta, timeOff: visible.map(rowToTimeOff) });
 }
 
 type TimeOffValues = { id?: string; worker_id: string; date: string; reason: string };
@@ -1835,10 +1854,12 @@ async function listLocationHistory(client: SupabaseClient, ctx: AuthContext, p: 
 // time with the database clock, record who and keep a history; the service
 // role can read the table and nothing else.
 
-const ATTENDANCE_COLUMNS = 'id, account_id, worker_id, roster_id, clock_in, clock_out, source, corrected_at, created_by, updated_by, created_at, updated_at';
+const ATTENDANCE_COLUMNS =
+  'id, account_id, worker_id, roster_id, clock_in, clock_out, source, corrected_at, created_by, updated_by, created_at, updated_at, planned_start, planned_end, planned_time_zone';
 type AttendanceRow = {
   id: string; account_id: string; worker_id: string; roster_id: string | null; clock_in: string; clock_out: string | null;
   source: string; corrected_at: string | null; created_by: string; updated_by: string; created_at: string; updated_at: string;
+  planned_start?: string | null; planned_end?: string | null; planned_time_zone?: string | null;
 };
 
 const rowToAttendance = (row: AttendanceRow): AttendanceEntry => ({
@@ -1855,16 +1876,33 @@ const rowToAttendance = (row: AttendanceRow): AttendanceEntry => ({
   createdAt: row.created_at,
   // Through to_jsonb the database prints "2026-11-30T10:00:00.123456+00:00", the same text PostgREST prints.
   updatedAt: row.updated_at,
+  // The plan the clock in was made against (20261130000120).
+  plannedStart: row.planned_start ?? null,
+  plannedEnd: row.planned_end ?? null,
+  plannedTimeZone: row.planned_time_zone ?? null,
 });
 
 /** Longest period one list request covers. */
 export const ATTENDANCE_MAX_DAYS = 400;
 
 /**
+ * Whose entries the caller may read: a manager every person's (null), a member
+ * only their own linked person's ('' when they are nobody on the team, so they
+ * read none). Coworkers' clock times and late arrivals are not a member's to see.
+ */
+async function attendanceReader(client: SupabaseClient, ctx: AuthContext): Promise<{ workerId: string | null } | { failed: Result }> {
+  if (ctx.canManage) return { workerId: null };
+  const own = await staff.linkedWorkerId(client, ctx);
+  if (own.error) return { failed: dbFailure('attendance reader', own.error) };
+  return { workerId: own.id ?? '' };
+}
+
+/**
  * Entries whose clock in falls in [fromDate - 1 day, toDate + 2 days) UTC, so
  * every business zone's local dates fromDate..toDate are inside (UTC-12 to
  * UTC+14); the app keeps those of its own dates. Open entries come too,
  * whatever their date: someone still on the clock from last week is news.
+ * A member reads only their own (attendanceReader).
  */
 async function listAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> {
   if (!isISODate(p.fromDate) || !isISODate(p.toDate)) return badRequest('fromDate and toDate must be real YYYY-MM-DD dates');
@@ -1873,12 +1911,14 @@ async function listAttendance(client: SupabaseClient, ctx: AuthContext, p: Recor
   }
   const page = readPage(p.page);
   if (typeof page === 'string') return badRequest(page);
+  const reader = await attendanceReader(client, ctx);
+  if ('failed' in reader) return reader.failed;
+  if (reader.workerId === '') return ok({ page, pageSize: LIST_PAGE_SIZE, hasMore: false, entries: [] });
   const from = `${addDaysToKey(p.fromDate, -1)}T00:00:00Z`;
   const to = `${addDaysToKey(p.toDate, 2)}T00:00:00Z`;
-  const { data, error } = await client
-    .from('attendance')
-    .select(ATTENDANCE_COLUMNS)
-    .eq('account_id', ctx.accountId)
+  let query = client.from('attendance').select(ATTENDANCE_COLUMNS).eq('account_id', ctx.accountId);
+  if (reader.workerId) query = query.eq('worker_id', reader.workerId);
+  const { data, error } = await query
     .or(`clock_out.is.null,and(clock_in.gte.${from},clock_in.lt.${to})`)
     .order('clock_in', { ascending: true })
     .order('id', { ascending: true })
