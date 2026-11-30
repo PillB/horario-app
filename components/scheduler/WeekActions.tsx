@@ -208,7 +208,7 @@ export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWee
             <ThemedText style={styles.primaryText}>{publishButtonLabel(t, draftIds.length, checking, busy)}</ThemedText>
           </Pressable>
         ) : (
-          <ThemedText style={styles.muted}>{t('weekActions.noDrafts')}</ThemedText>
+          <ThemedText style={styles.muted}>{t(shifts.length === 0 ? 'weekActions.noShifts' : 'weekActions.noDrafts')}</ThemedText>
         )}
         <TextActionButton
           label={t('weekActions.share.button')}

@@ -20,15 +20,17 @@
 
 - Spanish on every screen: `hooks/__tests__/localeKeys.test.ts` requires es to hold every en key with the same placeholders (143 were missing, plus 118 literal keys); voseo replaced by tú; hardcoded English in about 22 files moved into `t()` (scheduler form errors and banners, CSV errors, forecast reasons, playbook content, shared components), guarded by an AST scan (`hooks/__tests__/hardcodedText.test.ts`, 5 files allowed: diagnostics, admin, the pre-provider "Loading", an unused hook). Server refusals carry a `code` and `params` beside the unchanged English `error` (`utils/serverErrors.ts`, 34 codes); the client shows the chosen language's sentence and falls back to `error` (`serverErrorText`, `services/serverErrorLocale.ts`). Still English: shared validation 400s, billing refusals, Clerk errors.
 
+- Found by CI on PR #68 (browser tests): a single Publish on an account with no location now asks first ("could not be checked … Publish anyway?"), which SC-6 did not expect (test updated, the question is intended); and auto-assign pressed while the team was still loading reported "no worker has this role" for shifts people could fill. Auto-assign now waits until the team, templates and roster have loaded without error (`utils/autoAssignReady.ts`, test), and `openStep` in the browser tests waits for the load. The week box says "No shifts this week yet." for an empty week instead of "Every shift of this week is published." (test fails without the fix).
+
 **Red team (4 rounds):**
 1. Click sweep on the branch: 296 controls, no page error or 5xx; Advanced Controls headers could not be clicked, the POS paste button was labelled like the file chooser, the labor switches had no state (all fixed).
 2. Independent review of features against the research: found the dead Advanced Controls inputs, the dishonest invite / message copy, the template import loop, the availability overlap gap and the fail-open count (all fixed above).
 3. Sweep and flows on the merged code: 295 controls, 0 problems (silent presses are already-selected tabs, the file chooser, the external citation link and redirects); flows 15/15.
 4. Full gate on the merged branch: tsc, lint, complexity gate, Jest, integration and every pgTAP file.
 
-**Trade-offs and open items:** not built yet and named in the research: attendance clock, push or WhatsApp delivery, shift swaps, time-off requests, hours export, date pickers, copy week, skills in the engines; no Terms / Privacy pages; brand name Horario vs Equipara undecided; no interviews with real customers yet; the server overlap check stays wall-clock.
+**Trade-offs and open items:** not built yet and named in the research: attendance clock, push or WhatsApp delivery, shift swaps, time-off requests, hours export, date pickers, copy week, skills in the engines; no Terms / Privacy pages; brand name Horario vs Equipara undecided; no interviews with real customers yet; the server overlap check stays wall-clock; the roster calendar and week publish use Sunday-to-Saturday weeks while Home and auto-assign use Monday-to-Sunday.
 
-**Tests:** Jest 137 suites, 1752 passed (66 skipped: database); integration 66/66; pgTAP 14 files, 0 failures; sweep 295 controls, 0 problems; flows 15/15; tsc, lint and the complexity gate pass.
+**Tests:** Jest 138 suites, 1756 passed (66 skipped: database); integration 66/66; pgTAP 14 files, 0 failures; sweep 295 controls, 0 problems; flows 15/15; tsc, lint and the complexity gate pass.
 
 ---
 

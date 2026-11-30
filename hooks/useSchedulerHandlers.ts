@@ -14,6 +14,7 @@ import { useSessionWellness } from '@/hooks/useSessionWellness';
 import { type DemandForecast } from '@/services/demandForecast';
 import { type DayOfWeek } from '@/services/rosterService';
 import { type Shift, type ShiftTemplate } from '@/utils/schedulerMetrics';
+import { autoAssignNotReady } from '@/utils/autoAssignReady';
 import { type OnboardingStep, type Worker } from '@/types/scheduler';
 import {
   createChangeHandler,
@@ -1651,11 +1652,22 @@ export function useSchedulerHandlers() {
   /** Runs auto-assign (ILP in a Web Worker on web, greedy on native) for the whole week
    *  (Monday to Sunday) that contains shiftForm.date, and stores suggestions. One run is one
    *  auto-schedule of the plan (CHG-108). The user must call applyAutoAssign to commit them. */
+  const autoAssignLists = useMemo(() => [
+    { loading: workersLoading, loaded: workersLoaded, error: workersError },
+    { loading: templatesLoading, loaded: templatesLoaded, error: templatesError },
+    { loading: rosterLoading, loaded: rosterLoaded, error: rosterError },
+  ], [workersLoading, workersLoaded, workersError, templatesLoading, templatesLoaded, templatesError, rosterLoading, rosterLoaded, rosterError]);
+
   const handleAutoAssign = useCallback(async () => {
     // While Apply is saving, a new run would replace what is being saved.
     if (autoAssignApplying) return;
     if (!canAutoAssign) {
       showAutoAssignLimitReached(showActionBanner, t);
+      return;
+    }
+    const notReady = autoAssignNotReady(autoAssignLists);
+    if (notReady) {
+      showActionBanner(t(notReady), 'error');
       return;
     }
     const date = shiftForm.date.trim();
@@ -1664,7 +1676,7 @@ export function useSchedulerHandlers() {
       return;
     }
     await runAutoAssignFor(date);
-  }, [autoAssignApplying, canAutoAssign, runAutoAssignFor, shiftForm.date, showActionBanner, t]);
+  }, [autoAssignApplying, autoAssignLists, canAutoAssign, runAutoAssignFor, shiftForm.date, showActionBanner, t]);
 
   /**
    * Persists all pending auto-assign suggestions to the roster, under the

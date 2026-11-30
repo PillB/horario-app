@@ -90,6 +90,17 @@ describe('WeekActions: Publish week (CHG-110)', () => {
     expect(onSetWeekStatus.mock.calls).toEqual([[['s-mon', 's-tue'], 'Published', WEEK]]);
   });
 
+  it('says an empty week has no shifts, not that every shift is published', () => {
+    const all = (tree: ReactTestRenderer): string => {
+      const collect = (n: ReactTestInstance | string): string => (typeof n === 'string' ? n : n.children.map(collect).join(' '));
+      return collect(tree.root);
+    };
+    const empty = all(render([]).tree);
+    expect(empty).toContain('No shifts this week yet.');
+    expect(empty).not.toContain('Every shift of this week is published.');
+    expect(all(render([shift('s-fri', '2026-11-06', open, 'Published')]).tree)).toContain('Every shift of this week is published.');
+  });
+
   it('shows why nothing was published when the request fails', async () => {
     const { tree } = render(rested, jest.fn(async () => ({ success: false, error: 'Nothing was changed: Not found' })));
     await press(tree, 'week-publish');

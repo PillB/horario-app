@@ -37,6 +37,8 @@ export const open = async (page: Page, path: string) => {
 export const openStep = async (page: Page, step: 'workers' | 'templates' | 'forecast' | 'shifts') => {
   await open(page, `/scheduler?section=${step}`);
   await expect(page.getByTestId(`section-tab-${step}`)).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+  // The stored team, templates and roster have loaded (auto-assign refuses to run before that).
+  await expect(page.getByTestId('sync-notice-loading')).toHaveCount(0, { timeout: 60_000 });
 };
 
 export const addWorker = async (page: Page, name: string, role: string) => {
