@@ -13,6 +13,7 @@ import { useSignIn } from '@clerk/expo/legacy';
 import { Link, useRouter, useLocalSearchParams } from 'expo-router';
 import { ThemedText } from '@/components/ThemedText';
 import { brand } from '@/constants/Colors';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PageTitle } from '@/components/PageTitle';
 import { useT } from '@/contexts/LocaleContext';
 
@@ -251,6 +252,7 @@ export default function SignInScreen() {
         {/* Trust signals */}
         <View style={styles.trust}>
           <ThemedText style={styles.trustText}>{t('auth.signIn.trustText')}</ThemedText>
+          <LegalLinks />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

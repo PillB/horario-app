@@ -13,6 +13,7 @@ import { useSignUp } from '@clerk/expo/legacy';
 import { Link, useRouter } from 'expo-router';
 import { ThemedText } from '@/components/ThemedText';
 import { brand } from '@/constants/Colors';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PageTitle } from '@/components/PageTitle';
 import { trackEvent } from '@/services/analytics';
 import { useT } from '@/contexts/LocaleContext';
@@ -261,6 +262,7 @@ export default function SignUpScreen() {
             </Pressable>
 
             <ThemedText style={styles.legalText}>{t('auth.signUp.terms')}</ThemedText>
+            <LegalLinks />
             <ThemedText style={styles.pricingNote}>
               {t('auth.signUp.pricing')}
             </ThemedText>

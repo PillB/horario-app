@@ -38,6 +38,7 @@ import { Linking, Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 
 import { PricingModal } from '@/components/PricingModal';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import * as service from '@/services/subscriptionService';
 
 const subscription = (over: Record<string, unknown> = {}) => ({
@@ -124,5 +125,20 @@ describe('PricingModal with checkout on', () => {
     const tree = render('ios');
     expect(labels(tree).filter((l) => l.startsWith('Choose') || l.startsWith('Switch'))).toEqual([]);
     expect(text(tree)).toContain('Plans are bought on the website');
+  });
+
+  // CHG-111: Paddle reviews the terms and privacy pages; the plans screen links both and closes before leaving.
+  it('links the Terms of Service and the Privacy Policy, closing the plans screen first', () => {
+    mockSubscription = subscription();
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'android' });
+    const onClose = jest.fn();
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(<PricingModal visible onClose={onClose} />);
+    });
+    const links = tree.root.findAllByType(LegalLinks);
+    expect(links).toHaveLength(1);
+    expect(links[0].props.onNavigate).toBe(onClose);
+    expect(labels(tree)).toEqual(expect.arrayContaining(['Terms of Service', 'Privacy Policy']));
   });
 });
