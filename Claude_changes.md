@@ -18,6 +18,8 @@
 - Advanced Controls: the inputs nothing read are gone; minimum rest and maximum weekly hours are saved per location as stricter-only overrides (`utils/businessLimits.ts`); collapsed sections are not rendered (they blocked clicks on web) and headers expose `aria-expanded`.
 - Honest UI: invite code and team code say joining is not built; shift-message buttons say they save a note; `CapabilityMatrix` built from `TIER_LIMITS`; `lockedLocationIds` in `getSubscription` marks locked locations; Pro-only notice on forecast and POS upload (`useProLocks`, `ProOnlyNotice`); POS upload uses the shared proxy helper and the paste button reads "Preview pasted rows"; insights use `t()` and the chosen period; "Sales-adjusted forecast" names the number of sales days; unused `incrementAutoAssign` action and anon-key message reads removed.
 
+- Spanish on every screen: `hooks/__tests__/localeKeys.test.ts` requires es to hold every en key with the same placeholders (143 were missing, plus 118 literal keys); voseo replaced by tú; hardcoded English in about 22 files moved into `t()` (scheduler form errors and banners, CSV errors, forecast reasons, playbook content, shared components), guarded by an AST scan (`hooks/__tests__/hardcodedText.test.ts`, 5 files allowed: diagnostics, admin, the pre-provider "Loading", an unused hook). Server refusals carry a `code` and `params` beside the unchanged English `error` (`utils/serverErrors.ts`, 34 codes); the client shows the chosen language's sentence and falls back to `error` (`serverErrorText`, `services/serverErrorLocale.ts`). Still English: shared validation 400s, billing refusals, Clerk errors.
+
 **Red team (4 rounds):**
 1. Click sweep on the branch: 296 controls, no page error or 5xx; Advanced Controls headers could not be clicked, the POS paste button was labelled like the file chooser, the labor switches had no state (all fixed).
 2. Independent review of features against the research: found the dead Advanced Controls inputs, the dishonest invite / message copy, the template import loop, the availability overlap gap and the fail-open count (all fixed above).
@@ -26,7 +28,7 @@
 
 **Trade-offs and open items:** not built yet and named in the research: attendance clock, push or WhatsApp delivery, shift swaps, time-off requests, hours export, date pickers, copy week, skills in the engines; no Terms / Privacy pages; brand name Horario vs Equipara undecided; no interviews with real customers yet; the server overlap check stays wall-clock.
 
-**Tests:** Jest 134 suites, 1730 passed (66 skipped: database); integration 66/66; pgTAP 14 files, 0 failures; sweep 295 controls, 0 problems; flows 15/15; tsc, lint and the complexity gate pass.
+**Tests:** Jest 137 suites, 1752 passed (66 skipped: database); integration 66/66; pgTAP 14 files, 0 failures; sweep 295 controls, 0 problems; flows 15/15; tsc, lint and the complexity gate pass.
 
 ---
 
