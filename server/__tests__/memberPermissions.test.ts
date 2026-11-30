@@ -43,6 +43,10 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   upsertTargets: { targets: [{ date: '2026-11-02', role: 'Cook', required: 2 }] },
   deleteDemandTarget: { target: { date: '2026-11-02', role: 'Cook' } },
   uploadPosSales: { rows: [{ date: '2026-11-02', revenue: 100 }] },
+  // Attendance (CHG-111): the manager records it.
+  clockIn: { entry: { id: W1, workerId: W1, rosterId: null } },
+  clockOut: { id: W1 },
+  correctAttendance: { correction: { id: W1, clockIn: '2026-11-02T08:00:00Z', clockOut: null, reason: 'late' }, ifUpdatedAt: '2026-11-02T08:00:00Z' },
   upsertLocation: { location: { name: 'HQ' } },
   deleteLocation: { id: W1 },
   // Spends the business's monthly auto-schedule allowance without saving anything (CHG-109).
@@ -69,6 +73,7 @@ const MEMBER_OPEN = [
   'listShiftMessages',
   'listLocations',
   'listLocationHistory',
+  'listAttendance',
   'getUsageLimit',
   'listPosSales',
   'getSubscription',

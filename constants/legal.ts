@@ -96,6 +96,8 @@ export const TABLE_PRIVACY: Record<string, { category: DataCategory } | { person
   worker_availability: { category: 'staff' },
   worker_time_off: { category: 'staff' },
   roster: { category: 'schedule' },
+  attendance: { category: 'schedule' },
+  attendance_history: { category: 'schedule' },
   shifts: { category: 'schedule' },
   shift_messages: { category: 'schedule' },
   locations: { category: 'locations' },

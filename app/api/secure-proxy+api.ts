@@ -49,13 +49,14 @@ import { resolvePack } from '@/services/labor/engine';
 import { READ_LIMIT, WRITE_LIMIT, rateLimiter } from '@/server/rateLimit';
 import { validateOverrides } from '@/services/labor/overrides';
 import { OnboardingProgress } from '@/services/onboardingProgress';
-import { inOneIsoWeek, isDateKey, todayKey } from '@/utils/dateKeys';
+import { addDaysToKey, inOneIsoWeek, isDateKey, todayKey } from '@/utils/dateKeys';
 import {
   type BusinessLocation,
   type LocationHistoryEntry,
   type LocationHistoryValues,
   validateLocationInput,
 } from '@/utils/locationValidation';
+import { isInstant, validateClockIn, validateCorrection, type AttendanceEntry } from '@/utils/attendanceValidation';
 import {
   isShiftStatus,
   isUuid,
@@ -94,7 +95,7 @@ const notFound = () => fail(404, 'Not found');
  * them notified. Members keep every read. Reversible: drop an action from
  * this set to open it to members again.
  */
-const SCHEDULING_WRITE_ACTIONS = new Set([
+export const SCHEDULING_WRITE_ACTIONS = new Set([
   'upsertWorker', // includes the labor attributes (birth date, night worker, weekly-limit opt-out, no fixed hours)
   'deleteWorker',
   // Un-archives a former person: counted against the people limit like an add (CHG-110).
@@ -120,6 +121,13 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
   'deleteDemandTarget',
   // POS sales feed the demand forecast.
   'uploadPosSales',
+  // Attendance (CHG-111): the manager records it until members are linked to
+  // their worker row. A clock in starts new work, so it is under the people
+  // limit like every scheduling write. Clocking out and correcting are in
+  // MANAGER_ACTIONS only: they complete or fix the legal record of work already
+  // done (DS 004-2006-TR art. 4: the exit must be recorded), which a plan
+  // that ended must not block.
+  'clockIn',
 ]);
 
 /**
@@ -130,6 +138,8 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
  */
 const MANAGER_ACTIONS = new Set([
   ...SCHEDULING_WRITE_ACTIONS,
+  'clockOut',
+  'correctAttendance',
   // A location decides which labor rules apply, so only admins set it (QA, CHG-080).
   'upsertLocation',
   'deleteLocation',
@@ -160,15 +170,26 @@ const exclusionFailure = (message: string): Result => {
   // worker_availability_no_overlap (CHG-110): the slot it names is the one in the way.
   const slot = AVAILABILITY_CLASH.exec(message);
   if (slot) return failCoded(409, 'AVAILABILITY_OVERLAP', { day: slot[1], from: slot[2], to: slot[3] });
+  // attendance_correct (CHG-111).
+  if (message === 'This correction overlaps another attendance entry of this person') return failCoded(409, 'ATTENDANCE_OVERLAP');
   if (message.startsWith('This person is already available')) {
     return fail(409, `${message}. Nothing was saved. Change the hours, or remove that slot first`);
   }
   return failCoded(409, 'CONFLICT');
 };
 
+/** Sentences of the attendance functions and the roster trigger (CHG-111), by their code. */
+const ATTENDANCE_SENTENCES: Record<string, ServerErrorCode> = {
+  'This person is former staff. Restore them on the team step before clocking them in': 'WORKER_ARCHIVED_CLOCK',
+  'This shift has clock-in records. Its date, person and template stay as they were': 'SHIFT_HAS_ATTENDANCE',
+  'A corrected time cannot be in the future': 'ATTENDANCE_FUTURE',
+  'The exit time must be after the entry time': 'ATTENDANCE_ORDER',
+};
+
 /** Database refusals the manager can act on, by SQLSTATE; null = not one of ours (a 500). */
 const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
-  '23505': () => failCoded(409, 'CONFLICT'),
+  // attendance_clock_in (CHG-111): one open entry per person.
+  '23505': (message) => failCoded(409, message === 'This person is already clocked in' ? 'ALREADY_CLOCKED_IN' : 'CONFLICT'),
   '23503': () => failCoded(409, 'STILL_REFERENCED'),
   '23P01': exclusionFailure,
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
@@ -176,6 +197,8 @@ const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
     if (message.includes('roster_notified_needs_published')) return failCoded(409, 'NOTIFY_NEEDS_PUBLISHED');
     // Trigger roster_worker_active (CHG-110): its sentence is written for the manager.
     if (message === 'This person is former staff. Restore them on the team step before giving them shifts') return failCoded(409, 'WORKER_ARCHIVED');
+    if (Object.hasOwn(ATTENDANCE_SENTENCES, message)) return failCoded(409, ATTENDANCE_SENTENCES[message]);
+    if (message.includes('attendance_out_after_in')) return failCoded(409, 'ATTENDANCE_ORDER');
     if (message.startsWith('This person is former staff')) return fail(409, message);
     return null;
   },
@@ -259,7 +282,12 @@ async function updateOrInsert<Row>(
  * What a refused delete (23503: roster shifts still point at the row) tells the
  * manager to do, per table (F-11, CHG-109; before, "Record is still referenced").
  */
-const IN_USE_CODES: Record<string, ServerErrorCode> = { workers: 'IN_USE_WORKER', shift_templates: 'IN_USE_TEMPLATE' };
+const IN_USE_CODES: Record<string, ServerErrorCode> = {
+  workers: 'IN_USE_WORKER',
+  shift_templates: 'IN_USE_TEMPLATE',
+  // A shift someone clocked in on is part of the attendance record (CHG-111).
+  roster: 'IN_USE_SHIFT',
+};
 export const IN_USE_MESSAGES: Record<string, string> = Object.fromEntries(
   Object.entries(IN_USE_CODES).map(([table, code]) => [table, codedError(code).error]),
 );
@@ -1807,6 +1835,111 @@ async function listLocationHistory(client: SupabaseClient, ctx: AuthContext, p: 
   return ok({ history: (data as unknown as LocationHistoryRow[]).map(rowToHistoryEntry) });
 }
 
+// ─── Attendance (CHG-111) ─────────────────────────────────────────────────────
+// Written only by SQL functions (20261130000117_attendance.sql) that stamp the
+// time with the database clock, record who and keep a history; the service
+// role can read the table and nothing else.
+
+const ATTENDANCE_COLUMNS = 'id, account_id, worker_id, roster_id, clock_in, clock_out, source, corrected_at, created_by, updated_by, created_at, updated_at';
+type AttendanceRow = {
+  id: string; account_id: string; worker_id: string; roster_id: string | null; clock_in: string; clock_out: string | null;
+  source: string; corrected_at: string | null; created_by: string; updated_by: string; created_at: string; updated_at: string;
+};
+
+const rowToAttendance = (row: AttendanceRow): AttendanceEntry => ({
+  id: row.id,
+  accountId: row.account_id,
+  workerId: row.worker_id,
+  rosterId: row.roster_id,
+  clockIn: row.clock_in,
+  clockOut: row.clock_out,
+  source: 'manager',
+  correctedAt: row.corrected_at,
+  createdBy: row.created_by,
+  updatedBy: row.updated_by,
+  createdAt: row.created_at,
+  // Through to_jsonb the database prints "2026-11-30T10:00:00.123456+00:00", the same text PostgREST prints.
+  updatedAt: row.updated_at,
+});
+
+/** Longest period one list request covers. */
+export const ATTENDANCE_MAX_DAYS = 400;
+
+/**
+ * Entries whose clock in falls in [fromDate - 1 day, toDate + 2 days) UTC, so
+ * every business zone's local dates fromDate..toDate are inside (UTC-12 to
+ * UTC+14); the app keeps those of its own dates. Open entries come too,
+ * whatever their date: someone still on the clock from last week is news.
+ */
+async function listAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> {
+  if (!isISODate(p.fromDate) || !isISODate(p.toDate)) return badRequest('fromDate and toDate must be real YYYY-MM-DD dates');
+  if (p.toDate < p.fromDate || daysBetweenIso(p.fromDate, p.toDate) > ATTENDANCE_MAX_DAYS) {
+    return badRequest(`toDate must be on or after fromDate, at most ${ATTENDANCE_MAX_DAYS} days later`);
+  }
+  const page = readPage(p.page);
+  if (typeof page === 'string') return badRequest(page);
+  const from = `${addDaysToKey(p.fromDate, -1)}T00:00:00Z`;
+  const to = `${addDaysToKey(p.toDate, 2)}T00:00:00Z`;
+  const { data, error } = await client
+    .from('attendance')
+    .select(ATTENDANCE_COLUMNS)
+    .eq('account_id', ctx.accountId)
+    .or(`clock_out.is.null,and(clock_in.gte.${from},clock_in.lt.${to})`)
+    .order('clock_in', { ascending: true })
+    .order('id', { ascending: true })
+    .range(...pageRange(page));
+  if (error) return dbFailure('list attendance', error);
+  const { rows, ...meta } = pageOf(data as AttendanceRow[] | null, page);
+  return ok({ ...meta, entries: rows.map(rowToAttendance) });
+}
+
+/** The answer of an attendance function: the stored entry, or the refusal its error maps to. */
+const attendanceAnswer = (context: string, data: unknown, error: { message?: string; code?: string } | null): Result => {
+  if (error?.code === 'P0002') return notFound();
+  if (error?.code === '22023') {
+    console.error(`[secure-proxy] ${context}:`, error.code, error.message ?? '');
+    return badRequest((error.message ?? '').replace(/^attendance: /, '') || 'Invalid request');
+  }
+  if (error) return dbFailure(context, error);
+  if (isRecord(data) && data.conflict === true) return failCoded(409, 'EDIT_CONFLICT');
+  return ok({ success: true, entry: rowToAttendance(data as AttendanceRow) });
+};
+
+/** Clocks a person in now (the database's now), against a shift or without one. */
+async function clockIn(client: SupabaseClient, ctx: AuthContext, entry: unknown): Promise<Result> {
+  const checked = validateClockIn(entry);
+  if (!checked.ok) return badRequest(checked.message);
+  const { id, workerId, rosterId } = checked.value;
+  const { data, error } = await client.rpc('attendance_clock_in', {
+    p_account_id: ctx.accountId, p_id: id, p_worker_id: workerId, p_roster_id: rosterId, p_actor: ctx.userId,
+  });
+  return attendanceAnswer('attendance_clock_in', data, error);
+}
+
+/** Closes an open entry now; an entry already closed answers as stored (a retry changes nothing). */
+async function clockOut(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
+  if (!isUuid(id)) return badRequest('id must be a UUID');
+  const { data, error } = await client.rpc('attendance_clock_out', { p_account_id: ctx.accountId, p_id: id, p_actor: ctx.userId });
+  return attendanceAnswer('attendance_clock_out', data, error);
+}
+
+/**
+ * A manager's correction of an entry's times, with a reason. Saved only while
+ * the entry is still the version the editor read (`ifUpdatedAt`, compared in
+ * the function): 409 when it changed, 404 when there is none.
+ */
+async function correctAttendance(client: SupabaseClient, ctx: AuthContext, correction: unknown, ifUpdatedAt: unknown): Promise<Result> {
+  const checked = validateCorrection(correction);
+  if (!checked.ok) return badRequest(checked.message);
+  if (!isStoredTimestamp(ifUpdatedAt) || !isInstant(ifUpdatedAt)) return badRequest('ifUpdatedAt must be the updatedAt of the entry as it was read');
+  const { id, clockIn: inAt, clockOut: outAt, reason } = checked.value;
+  const { data, error } = await client.rpc('attendance_correct', {
+    p_account_id: ctx.accountId, p_id: id, p_clock_in: inAt, p_clock_out: outAt,
+    p_if_updated_at: ifUpdatedAt, p_reason: reason, p_actor: ctx.userId,
+  });
+  return attendanceAnswer('attendance_correct', data, error);
+}
+
 // ─── Usage limits ─────────────────────────────────────────────────────────────
 // Auto-schedule runs are counted per account and calendar month (UTC). The
 // plan decides the limit (Gratis: 1 a month, one week each; paid plans: none).
@@ -2140,6 +2273,22 @@ function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return markShiftNotified(client, ctx, p.id);
     case 'deleteRosterShift':
       return deleteOwned(client, 'roster', ctx, p.id);
+    default:
+      return dispatchAttendance(client, ctx, p);
+  }
+}
+
+/** Attendance (CHG-111); null for any other action. */
+function dispatchAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'listAttendance':
+      return listAttendance(client, ctx, p);
+    case 'clockIn':
+      return clockIn(client, ctx, p.entry);
+    case 'clockOut':
+      return clockOut(client, ctx, p.id);
+    case 'correctAttendance':
+      return correctAttendance(client, ctx, p.correction, p.ifUpdatedAt);
     default:
       return null;
   }
