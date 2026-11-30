@@ -300,6 +300,17 @@ async function extraLocations(client: SupabaseClient, accountId: string, max: nu
   return { count, extras: (data ?? []) as LocationRef[] };
 }
 
+/**
+ * The ids of the locations beyond the plan, by the same rule as the gate (the oldest `max` by
+ * created_at, then id, are covered), so the client can say so before a write is refused
+ * (getSubscription, CHG-110). [] with no limit or no extras; null when the database cannot be read.
+ */
+export async function lockedLocationIds(client: SupabaseClient, accountId: string, max: number | null): Promise<string[] | null> {
+  if (max === null) return [];
+  const stored = await extraLocations(client, accountId, max);
+  return stored === null ? null : stored.extras.map((location) => location.id);
+}
+
 /** Roster writes, which belong to one location each: refused at a location beyond the plan. */
 const ROSTER_LOCATION_ACTIONS = new Set(['upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'markShiftNotified']);
 

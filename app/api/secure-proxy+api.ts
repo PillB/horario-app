@@ -28,6 +28,7 @@ import {
   PlanRefusal,
   gatedClient,
   insertWithinLimit,
+  lockedLocationIds,
   resolvePlan,
   type EntitlementRow,
   type EntitlementSource,
@@ -119,9 +120,6 @@ const MANAGER_ACTIONS = new Set([
   // A location decides which labor rules apply, so only admins set it (QA, CHG-080).
   'upsertLocation',
   'deleteLocation',
-  // Uses up the account's monthly auto-schedule allowance without saving anything; a member
-  // could spend it for the whole business (CHG-109). Applying a run is addRosterShifts.
-  'incrementAutoAssign',
   'cancelSubscription',
   'createCheckoutSession',
   'changeSubscription',
@@ -1644,23 +1642,6 @@ async function getUsageLimit(client: SupabaseClient, ctx: AuthContext): Promise<
   return ok({ count, limit, canAutoAssign: limit === null || count < limit });
 }
 
-async function incrementAutoAssign(client: SupabaseClient, ctx: AuthContext): Promise<Result> {
-  const resolved = await resolvePlan(client, ctx.accountId);
-  if (!resolved.ok) return dbFailure('resolve plan', resolved.error);
-  const limit = resolved.plan.limits.maxAutoSchedulesPerMonth;
-  const { data, error } = await client.rpc('consume_auto_assign', {
-    p_user_id: ctx.userId,
-    p_account_id: ctx.accountId,
-    p_limit: limit,
-  });
-  if (error) return dbFailure('consume_auto_assign', error);
-  const count = Number(data ?? 0);
-  if (count < 0) {
-    return fail(402, `The ${TIER_META[resolved.plan.plan].label} plan includes ${autoWeeks(limit)} a month, already used this month. Upgrade to auto-fill every week`);
-  }
-  return ok({ success: true, count, limit, canAutoAssign: limit === null || count < limit });
-}
-
 // ─── POS sales ────────────────────────────────────────────────────────────────
 
 async function uploadPosSales(client: SupabaseClient, ctx: AuthContext, rows: unknown): Promise<Result> {
@@ -1751,10 +1732,12 @@ async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promis
 
   const resolved = await resolvePlan(client, ctx.accountId);
   if (!resolved.ok) return dbFailure('resolve plan', resolved.error);
-  const [workers, locations, autoAssign] = await Promise.all([
+  const [workers, locations, autoAssign, locked] = await Promise.all([
     client.from('workers').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId),
     client.from('locations').select('id', { count: 'exact', head: true }).eq('account_id', ctx.accountId),
     client.rpc('auto_assign_month_count', { p_account_id: ctx.accountId }),
+    // The locations the gate would refuse writes at (same rule), so the client can say so up front.
+    lockedLocationIds(client, ctx.accountId, resolved.plan.limits.maxLocations),
   ]);
   return ok({
     subscription: rowToSubscription(data as Record<string, unknown>),
@@ -1763,6 +1746,8 @@ async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promis
       workers: workers.count ?? 0,
       locations: locations.count ?? 0,
       autoSchedulesThisMonth: Number(autoAssign.data ?? 0),
+      // null: could not be read (the client then shows no lock; the server still enforces it).
+      lockedLocationIds: locked,
     },
     isPlatformAdmin: isPlatformAdmin(ctx),
   });
@@ -1965,8 +1950,6 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return listLocationHistory(client, ctx, p);
     case 'getUsageLimit':
       return getUsageLimit(client, ctx);
-    case 'incrementAutoAssign':
-      return incrementAutoAssign(client, ctx);
     case 'uploadPosSales':
       return uploadPosSales(client, ctx, p.rows);
     case 'listPosSales':

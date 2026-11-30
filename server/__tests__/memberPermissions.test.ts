@@ -42,7 +42,6 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   upsertLocation: { location: { name: 'HQ' } },
   deleteLocation: { id: W1 },
   // Spends the business's monthly auto-schedule allowance without saving anything (CHG-109).
-  incrementAutoAssign: {},
   cancelSubscription: {},
   createCheckoutSession: { tier: 'pro', billingInterval: 'month' },
   changeSubscription: { tier: 'pro', billingInterval: 'month' },

@@ -40,7 +40,11 @@ export type DemandRecommendation = {
   role: string; // job role (e.g. "Server", "Cook")
   baseRequired: number; // original required headcount from base forecast
   adjustedRequired: number; // seasonality + trend adjusted headcount (rounded up)
-  confidence: number; // [0, 1] — higher means more historical data available
+  /**
+   * Distinct dates of sales history behind the adjustment. Shown as is: the old 0–1
+   * "confidence" was only this count bucketed (CHG-110), not a measured accuracy.
+   */
+  salesDays: number;
   reasons: string[]; // human-readable explanation of adjustments applied
 };
 
@@ -327,8 +331,11 @@ export function computeWMA(sales: PosSalesRow[], days = 7): number {
 // 4 & 5. Core enhancement engine
 // ---------------------------------------------------------------------------
 
-/** Minimum number of historical sales rows to give high confidence. */
-const HIGH_CONFIDENCE_THRESHOLD = 30;
+/**
+ * Below this many days of sales the card says the history is short. A display
+ * threshold (about one month of days), not a statistical guarantee.
+ */
+export const SHORT_SALES_HISTORY_DAYS = 30;
 
 /** Minimum rows for any meaningful statistical inference. */
 const MIN_ROWS_FOR_STATS = 7;
@@ -355,14 +362,13 @@ const EFFICIENCY_DEVIATION_THRESHOLD = 0.2;
  *    avg-revenue-per-worker-hour; if gap vs scheduled > 0.5 workers, append a
  *    capacity warning reason.
  *
- * ### Confidence score
- * - 0.0  → no sales data at all
- * - 0.5  → fewer than MIN_ROWS_FOR_STATS rows
- * - 0.75 → MIN_ROWS_FOR_STATS ≤ rows < HIGH_CONFIDENCE_THRESHOLD
- * - 1.0  → ≥ HIGH_CONFIDENCE_THRESHOLD rows
+ * ### Sales history
+ * `salesDays` is the number of distinct dates in `sales`. No accuracy score is
+ * given: nothing here is backtested (the statistical forecaster in
+ * services/forecasting/ is the one compared against seasonal naive).
  *
  * ### Edge cases
- * - Empty sales array → returns base forecast unchanged with confidence 0.
+ * - Empty sales array → returns base forecast unchanged with salesDays 0.
  * - Empty baseForecast → returns [].
  * - Missing scheduledHours for a date → treated as 0 (efficiency n/a).
  * - Division by zero guarded throughout.
@@ -380,17 +386,7 @@ export function applyForecastEnhancements(
   // --- No base forecast ---
   if (baseForecast.length === 0) return [];
 
-  // --- Confidence score based on available data volume ---
-  let confidence: number;
-  if (sales.length === 0) {
-    confidence = 0;
-  } else if (sales.length < MIN_ROWS_FOR_STATS) {
-    confidence = 0.5;
-  } else if (sales.length < HIGH_CONFIDENCE_THRESHOLD) {
-    confidence = 0.75;
-  } else {
-    confidence = 1.0;
-  }
+  const salesDays = new Set(sales.map((row) => row.date)).size;
 
   // --- No sales data: return base forecast unchanged ---
   if (sales.length === 0) {
@@ -399,7 +395,7 @@ export function applyForecastEnhancements(
       role: item.role,
       baseRequired: item.required,
       adjustedRequired: item.required,
-      confidence: 0,
+      salesDays: 0,
       reasons: ["No historical sales data available; using base forecast only."],
     }));
   }
@@ -586,7 +582,7 @@ export function applyForecastEnhancements(
       role: item.role,
       baseRequired: item.required,
       adjustedRequired,
-      confidence,
+      salesDays,
       reasons,
     };
   });

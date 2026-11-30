@@ -16,7 +16,9 @@ import {
 } from 'react-native';
 import { useT } from '@/contexts/LocaleContext';
 import { Colors, brand } from '@/constants/Colors';
-import { getSessionToken } from '@/services/authToken';
+import { ProOnlyNotice } from '@/components/ProOnlyNotice';
+import type { ProLock } from '@/hooks/useProLocks';
+import { uploadPosSales } from '@/services/rosterService';
 import { normaliseDateInput } from '@/utils/dateKeys';
 
 // Design tokens (light-mode defaults for static StyleSheet)
@@ -28,8 +30,9 @@ const PRIMARY = brand.primary;
 // ---------------------------------------------------------------------------
 
 export type PosUploadSectionProps = {
-  accountId: string;
   onUploadComplete?: (rowCount: number) => void;
+  /** The plan leaves the upload out (Pro only): the input is replaced by a notice (CHG-110). */
+  locked?: ProLock;
 };
 
 type ParsedRow = {
@@ -323,8 +326,8 @@ const previewStyles = StyleSheet.create({
 // ---------------------------------------------------------------------------
 
 export default function PosUploadSection({
-  accountId,
   onUploadComplete,
+  locked = null,
 }: PosUploadSectionProps) {
   const { t } = useT();
 
@@ -391,41 +394,15 @@ export default function PosUploadSection({
 
     setUploadState({ stage: 'uploading' });
 
-    try {
-      const token = await getSessionToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch('/api/secure-proxy', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          action: 'uploadPosSales',
-          accountId,
-          rows,
-        }),
-      });
-
-      if (!response.ok) {
-        const errBody = await response.text();
-        setUploadState({ stage: 'error', message: errBody || String(response.status) });
-        return;
-      }
-
-      const json = (await response.json()) as { count?: number };
-      const count = json.count ?? rows.length;
-      setUploadState({ stage: 'success', count });
-      setPasteText('');
-      onUploadComplete?.(count);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setUploadState({ stage: 'error', message: msg });
+    const result = await uploadPosSales(rows);
+    if (!result.success) {
+      setUploadState({ stage: 'error', message: result.error });
+      return;
     }
-  }, [uploadState, accountId, onUploadComplete]);
+    setUploadState({ stage: 'success', count: result.inserted });
+    setPasteText('');
+    onUploadComplete?.(result.inserted);
+  }, [uploadState, onUploadComplete]);
 
   const handleReset = useCallback(() => {
     setUploadState({ stage: 'idle' });
@@ -459,9 +436,13 @@ export default function PosUploadSection({
               onPress={handlePasteSubmit}
               disabled={!pasteText.trim()}
               accessibilityRole="button"
+              accessibilityLabel={t('scheduler.pos.previewPasted')}
+              accessibilityHint={t('scheduler.pos.previewPastedHint')}
+              accessibilityState={{ disabled: !pasteText.trim() }}
+              testID="pos-preview-pasted"
             >
               <Text style={styles.uploadButtonText}>
-                {t('scheduler.pos.uploadButton')}
+                {t('scheduler.pos.previewPasted')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -469,6 +450,8 @@ export default function PosUploadSection({
               onPress={handleChooseFile}
               accessibilityRole="button"
               accessibilityLabel={t('scheduler.pos.uploadButton')}
+              accessibilityHint={t('scheduler.pos.chooseFileHint')}
+              testID="pos-choose-file"
             >
               <Text style={styles.uploadButtonText}>
                 {t('scheduler.pos.uploadButton')}
@@ -499,9 +482,13 @@ export default function PosUploadSection({
           onPress={handlePasteSubmit}
           disabled={!pasteText.trim()}
           accessibilityRole="button"
+          accessibilityLabel={t('scheduler.pos.previewPasted')}
+          accessibilityHint={t('scheduler.pos.previewPastedHint')}
+          accessibilityState={{ disabled: !pasteText.trim() }}
+          testID="pos-preview-pasted"
         >
           <Text style={styles.uploadButtonText}>
-            {t('scheduler.pos.uploadButton')}
+            {t('scheduler.pos.previewPasted')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -550,6 +537,7 @@ export default function PosUploadSection({
               style={styles.actionButton}
               onPress={handleUpload}
               accessibilityRole="button"
+              testID="pos-upload-rows"
             >
               <Text style={styles.actionButtonText}>
                 {t('scheduler.pos.uploadAction').replace('{n}', String(rows.length))}
@@ -608,7 +596,11 @@ export default function PosUploadSection({
         <Text style={styles.tooltipText}>{t('scheduler.pos.tooltip')}</Text>
       </View>
 
-      {uploadState.stage === 'idle' && renderInput()}
+      {locked ? (
+        <ProOnlyNotice text={t('scheduler.pos.proOnly', { plan: locked.planLabel })} testID="pos-pro-only" />
+      ) : null}
+
+      {uploadState.stage === 'idle' && !locked && renderInput()}
 
       {uploadState.stage === 'preview' && renderPreview()}
 

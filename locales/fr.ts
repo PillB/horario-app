@@ -182,12 +182,6 @@ export const fr = {
       scheduled: 'Quarts planifiés',
       gaps: 'Rôles à pourvoir',
     },
-    invite: {
-      title: 'Constituez votre équipe',
-      desc: 'Ajoutez des travailleurs pour activer l\'attribution automatique et le suivi de la couverture. Chaque travailleur ajouté signifie moins de lacunes dans la planification.',
-      cta: 'Inviter un membre de l\'équipe →',
-      ctaA11y: 'Inviter un membre de l\'équipe à rejoindre votre effectif',
-    },
         personalizedActions: {
       title: 'Actions personnalisées',
     },
@@ -371,7 +365,6 @@ export const fr = {
       confidence: '{pct}% de confiance',
       source: 'Source : {src}',
       requiredLabel: '{n} requis',
-      tooltip: "📈 Les objectifs de demande indiquent au planificateur le nombre d'employés dont vous avez besoin par rôle et par jour. Commencez par « Configuration rapide » pour alimenter une semaine de demande de base, puis lancez une prévision pour obtenir des objectifs basés sur l'IA à partir de vos équipes historiques et signaux externes.",
       forecastRunning: 'En cours…',
       forecastWaiting: 'En attente de modifications…',
       forecastNeedInput: 'Ajoutez une date et un rôle pour prévoir',
@@ -381,7 +374,6 @@ export const fr = {
       forecastHelperPending: 'En attente de la stabilisation des données avant la prévision…',
       forecastHelperRunning: 'Prévision en cours...',
       forecastHelperReady: 'Prêt à exécuter la prévision avec les signaux d\'aujourd\'hui.',
-      sourceLabelModel: 'Prévision AI',
       sourceLabelOverride: 'Saisie manuelle',
       sourceLabelPos: 'Import POS',
       sourceLabelFallback: 'Configuration rapide',
@@ -506,7 +498,6 @@ export const fr = {
   analytics: {
     title: 'Analyses',
     subtitle: "Performances de planification en un coup d'œil.",
-    tooltip: "📊 Métriques de planification en temps réel. Le taux de couverture indique dans quelle mesure vous répondez à la demande. Les revenus à risque estiment le coût des créneaux non couverts. Les heures des employés suivent l'équité au sein de votre équipe. Consultez cet onglet après avoir publié des équipes.",
     coverageLabel: 'Couverture',
     coverageSub: 'de la demande satisfaite',
     draftsPending: 'Brouillons en attente',
@@ -571,7 +562,6 @@ export const fr = {
       hasAccount: 'Vous avez déjà un compte ?',
       signInLink: 'Se connecter',
       signInLinkA11y: 'Se connecter',
-      trustText: 'Sans carte · Si vous arrêtez de payer, vous gardez vos données et passez au plan gratuit',
       verify: {
         title: 'Vérifiez votre e-mail',
         emoji: '📬',
@@ -652,80 +642,6 @@ export const fr = {
     startWorker: 'Démarrer la visite Membre de l\'équipe',
     goToTab: 'Aller à {tab} →',
   },
-  manager: {
-    step1: {
-      title: 'Bienvenue dans votre centre de commande',
-      desc: 'Voici votre tableau de bord Accueil — un aperçu en temps réel de la couverture du jour, des approbations en attente et de l\'activité de l\'équipe dès votre connexion.',
-      why: 'Les responsables qui consultent leur tableau de bord quotidiennement détectent les lacunes de couverture avant qu\'elles ne se transforment en absences coûteuses. Commencer ici vous offre une visibilité complète sur l\'ensemble de vos opérations en un coup d\'œil.',
-    },
-    step2: {
-      title: 'Construisez votre série de planifications',
-      desc: 'Votre série suit la régularité avec laquelle vous publiez vos plannings dans les délais, offrant à votre équipe le préavis nécessaire pour organiser leur vie.',
-      why: 'Des recherches menées par 7shifts montrent que les équipes dont les plannings sont communiqués au moins une semaine à l\'avance connaissent jusqu\'à 40% moins d\'absences imprévues — votre série ancre cette bonne habitude.',
-    },
-    step3: {
-      title: 'Découvrez le planificateur',
-      desc: 'L\'onglet Planificateur vous permet de créer, modifier et publier des plannings hebdomadaires grâce à une chronologie visuelle par glisser-déposer pour chaque rôle et chaque site.',
-      why: 'Un planificateur visuel centralisé élimine les doubles réservations et réduit les échanges d\'e-mails qui vous font perdre des heures chaque semaine.',
-    },
-    step4: {
-      title: 'Ajoutez votre premier membre d\'équipe',
-      desc: 'Invitez un travailleur en saisissant son nom et ses coordonnées afin que Horario puisse l\'associer à des quarts et lui envoyer des notifications automatiques.',
-      why: 'L\'intégration de votre effectif dans le système active la planification automatique, la détection des conflits et les alertes de couverture en temps réel, permettant aux responsables d\'économiser en moyenne 5 heures par semaine.',
-      action: 'Ajoutez votre premier travailleur ci-dessus ↑',
-    },
-    step5: {
-      title: 'Enregistrez les disponibilités de l\'équipe',
-      desc: 'Définissez ou consultez les plages de disponibilité de vos membres d\'équipe afin que le planificateur ne propose que des quarts qu\'ils peuvent réellement effectuer.',
-      why: 'Planifier en tenant compte des disponibilités confirmées est le principal facteur d\'amélioration du taux d\'acceptation des quarts — les équipes utilisant Horario constatent jusqu\'à 35% moins de demandes d\'échange lorsque les disponibilités sont renseignées dès le départ.',
-      action: 'Définissez les disponibilités d\'un membre de l\'équipe ci-dessus ↑',
-    },
-    step6: {
-      title: 'Créez un modèle de quart',
-      desc: 'Enregistrez un modèle de quart réutilisable — nom, rôle, heure de début et durée — pour ajouter des quarts cohérents au calendrier en quelques secondes.',
-      why: 'Les modèles réduisent le temps de construction des plannings jusqu\'à 60% en supprimant les saisies répétitives, vous permettant de vous concentrer sur l\'optimisation de la couverture plutôt que de ressaisir les mêmes quarts chaque semaine.',
-      action: 'Créez votre premier modèle de quart ci-dessus ↑',
-    },
-    step7: {
-      title: 'Attribuez votre premier quart',
-      desc: 'Faites glisser votre nouveau modèle sur la chronologie ou appuyez sur une cellule pour attribuer un quart à un membre de l\'équipe pour un jour à venir.',
-      why: 'La publication d\'un seul quart attribué active le pipeline de notifications de Horario, afin que votre équipe bénéficie immédiatement de la fiabilité qui favorise un engagement et une fidélisation accrus.',
-      action: 'Attribuez un quart à un membre de l\'équipe ci-dessus ↑',
-    },
-    step8: {
-      title: 'Anticipez la demande comme un expert',
-      desc: 'Horario analyse les données historiques de fréquentation, de ventes et d\'effectifs pour recommander des niveaux d\'effectif optimaux avant même que vous n\'ouvriez le planificateur.',
-      why: 'Une planification basée sur la demande aide les opérateurs à réduire les coûts de main-d\'œuvre excédentaires de 15% en moyenne tout en maintenant la qualité de service — vous disposez désormais de tout ce qu\'il vous faut pour planifier plus intelligemment dès le premier jour.',
-    },
-  },
-  worker: {
-    step1: {
-      title: 'Bienvenue dans votre centre de planification',
-      desc: 'Voici votre écran Accueil — consultez votre prochain quart, les messages de votre responsable et le planning en temps réel de votre équipe dès l\'ouverture de l\'application.',
-      why: 'Avoir votre planning et vos communications au même endroit signifie plus aucun quart manqué à cause de fils de messages perdus ou d\'impressions papier oubliées.',
-    },
-    step2: {
-      title: 'Développez votre série de fiabilité',
-      desc: 'Votre série reflète la régularité avec laquelle vous maintenez vos disponibilités à jour, aidant votre responsable à vous planifier des quarts qui correspondent vraiment à votre vie.',
-      why: 'Les travailleurs disposant de profils de disponibilité complets et à jour reçoivent davantage de quarts préférés et sont les premiers servis lorsque des heures supplémentaires se libèrent.',
-    },
-    step3: {
-      title: 'Consultez le planning complet de l\'équipe',
-      desc: 'L\'onglet Planificateur affiche le planning publié pour votre site afin que vous sachiez toujours avec qui vous travaillez et puissiez vous organiser en fonction des quarts de vos collègues.',
-      why: 'La visibilité sur le planning complet de l\'équipe facilite les échanges de quarts et réduit la confusion qui mène à des journées sous-staffées et à des imprévus stressants.',
-    },
-    step4: {
-      title: 'Définissez vos disponibilités maintenant',
-      desc: 'Indiquez à votre responsable exactement quand vous êtes disponible pour travailler afin que chaque quart qui vous est proposé soit un quart que vous pouvez véritablement accepter.',
-      why: 'Les équipes utilisant Horario signalent 35% moins de conflits de dernière minute lorsque tous les membres renseignent leurs disponibilités dès le départ — votre contribution améliore directement la qualité du planning pour toute l\'équipe.',
-      action: 'Définissez vos disponibilités hebdomadaires ci-dessus ↑',
-    },
-    step5: {
-      title: 'Vous êtes prêt à commencer',
-      desc: 'Vous avez exploré votre tableau de bord, découvert les séries, consulté le planning de l\'équipe et confirmé vos disponibilités — votre expérience de planification démarre sur de bonnes bases.',
-      why: 'Les travailleurs qui complètent l\'intégration sont nettement plus à l\'aise pour gérer les changements de quart, demander des congés et communiquer avec leur équipe entièrement dans Horario.',
-    },
-  },
   mode: {
     pickTitle: 'Choisissez votre guide',
     pickDesc: 'Sélectionnez une visite pour explorer différentes parties de l\'application.',
@@ -746,112 +662,61 @@ export const fr = {
     step1: {
       title: 'Bienvenue sur Horario',
       desc: 'Voici votre tableau de bord — consultez d\'un coup d\'œil l\'état de votre planification, les prochains quarts et les lacunes en personnel.',
-      why: 'Une vérification quotidienne du tableau de bord vous garde en avance sur les lacunes avant qu\'elles ne deviennent des absences.',
     },
     step2: {
       title: 'Votre série de planification',
       desc: 'Votre série mesure la régularité avec laquelle vous maintenez le planning de votre équipe à jour. Plus votre série est élevée, plus votre planning est fiable.',
-      why: 'Les équipes avec une planification cohérente enregistrent jusqu\'à 40 % moins d\'échanges de quarts de dernière minute.',
     },
     step3: {
       title: 'L\'onglet Planificateur',
       desc: 'Le Planificateur vous permet de constituer votre équipe, de définir les disponibilités, de créer des modèles de quarts et de publier le planning.',
-      why: 'La planification centralisée élimine les doubles réservations et fournit à toute votre équipe une source unique de vérité.',
     },
     step4: {
       title: 'Prévision de la demande',
       desc: 'Utilisez les données historiques et les importations TPV pour prédire le nombre de collaborateurs dont vous avez besoin chaque jour.',
-      why: 'La planification basée sur la demande réduit les coûts de main-d\'œuvre excessifs tout en maintenant une haute qualité de service.',
     },
     step5: {
       title: 'Tableau de bord Analyses',
-      desc: 'Suivez le taux de couverture, les revenus à risque, la répartition des heures et le score d\'équité — tout en temps réel.',
-      why: 'Ce qui est mesuré s\'améliore. Les opérateurs qui suivent ces KPIs réduisent les quarts non couverts de 30 % en un mois.',
-    },
-  },
-  home: {
-    step1: {
-      title: 'Votre centre de commandement',
-      desc: 'L\'onglet Accueil vous donne un contrôle instantané : quarts programmés cette semaine, lacunes ouvertes et votre série de fiabilité de planning.',
-      why: 'Les responsables qui consultent ce tableau de bord quotidiennement détectent les lacunes avant qu\'elles ne deviennent une crise.',
-    },
-    step2: {
-      title: 'La semaine en un coup d\'œil',
-      desc: 'La carte des statistiques hebdomadaires indique combien de quarts sont programmés et combien de postes doivent encore être pourvus.',
-      why: 'Un seul chiffre pour les lacunes vs. les quarts programmés est plus facile à traiter que de défiler dans un planning complet.',
-    },
-    step3: {
-      title: 'Série de fiabilité',
-      desc: 'Votre série compte les jours consécutifs où vous avez tenu le planning à jour. Appuyez sur « Enregistrer les progrès d\'aujourd\'hui » pour l\'avancer.',
-      why: 'Les équipes avec une série de 7 jours voient 40 % moins d\'absences grâce à la visibilité anticipée.',
-    },
-    step4: {
-      title: 'Prochains quarts',
-      desc: 'Consultez d\'un coup d\'œil chaque quart programmé pour les prochains jours — nom du travailleur, modèle et heure.',
-      why: 'Savoir ce qui vient vous permet de repérer une couverture insuffisante avant le début du quart.',
-    },
-    step5: {
-      title: 'Lacunes en personnel',
-      desc: 'Tout poste ayant moins de travailleurs assignés que requis apparaît ici comme une lacune ouverte.',
-      why: 'Chaque lacune non couverte représente un manque à gagner potentiel. Les fermer tôt maintient un service fluide.',
-    },
-    step6: {
-      title: 'Actions rapides',
-      desc: 'Accédez directement à Ajouter une disponibilité, Créer des quarts ou Publier le planning — les trois tâches de planification les plus courantes.',
-      why: 'Un seul appui sur le bon écran économise le temps de navigation et de défilement, rendant la planification quotidienne 30 % plus rapide.',
     },
   },
   scheduler: {
     step1: {
       title: 'Ajouter un membre de l\'équipe',
       desc: 'Saisissez le nom du travailleur, son rôle (ex. Barista, Serveur) et ses compétences séparées par des virgules.',
-      why: 'Chaque personne dans votre planning a besoin d\'un profil pour que le moteur d\'attribution automatique puisse la correspondre aux bons quarts.',
-      action: 'Remplissez le formulaire de travailleur ci-dessus et appuyez sur « Ajouter un travailleur » pour continuer ↑',
     },
     step2: {
       title: 'Définir les disponibilités',
       desc: 'Indiquez à Horario quand vos membres d\'équipe sont disponibles — jour de la semaine, heure de début et heure de fin.',
-      why: 'Planifier selon les disponibilités confirmées est le principal moteur d\'acceptation des quarts — les équipes voient 35 % moins de demandes d\'échange.',
-      action: 'Ajoutez une fenêtre de disponibilité ci-dessus et appuyez sur « Ajouter une disponibilité » pour continuer ↑',
     },
     step3: {
       title: 'Créer un modèle de quart',
       desc: 'Un modèle est une définition de quart réutilisable — nom, rôle, heure de début, heure de fin et nombre minimum de travailleurs requis.',
-      why: 'Les modèles réduisent le temps de création du planning de 60 % en éliminant la saisie répétitive chaque semaine.',
-      action: 'Remplissez le formulaire de modèle ci-dessus et appuyez sur « Ajouter un modèle » pour continuer ↑',
     },
     step4: {
       title: 'Attribuer votre premier quart',
       desc: 'Choisissez un travailleur, un modèle, saisissez une date et publiez. Horario valide automatiquement la disponibilité et la correspondance de rôle.',
-      why: 'Publier même un quart attribué active le pipeline de notifications, donnant à votre équipe fiabilité dès le premier jour.',
-      action: 'Attribuez un quart ci-dessus et appuyez sur « Enregistrer et notifier l\'équipe » pour continuer ↑',
     },
     step5: {
       title: 'Prévoir la demande',
       desc: 'Définissez le nombre de collaborateurs nécessaires par rôle et par jour. Utilisez le mode Homogène pour les semaines uniformes, Manuel pour les dates spécifiques ou l\'import CSV TPV pour des prévisions basées sur les données.',
-      why: 'La planification basée sur la demande aide les opérateurs à réduire les coûts de main-d\'œuvre excessifs de 15 % en moyenne tout en maintenant la qualité de service.',
     },
   },
   analytics: {
     step1: {
       title: 'KPIs de couverture',
       desc: 'Le taux de couverture indique le pourcentage de quarts requis qui sont pourvus. Les quarts en brouillon attendent d\'être publiés.',
-      why: 'Maintenir une couverture au-dessus de 80 % est le seuil où la qualité de service est maintenue de manière fiable.',
     },
     step2: {
       title: 'Revenus à risque',
       desc: 'Chaque lacune non couverte a un coût. Ce chiffre estime le manque à gagner potentiel dû aux quarts sous-staffés.',
-      why: 'Les opérateurs qui suivent les revenus à risque comblent les lacunes 2x plus vite que ceux qui ne le font pas.',
     },
     step3: {
       title: 'Répartition des heures',
       desc: 'Voyez comment les heures totales programmées sont réparties dans votre équipe. Des barres inégales indiquent qu\'un travailleur porte plus de charge.',
-      why: 'Des heures équilibrées améliorent le moral de l\'équipe et réduisent l\'épuisement — les deux principaux facteurs d\'absences inattendues.',
     },
     step4: {
       title: 'Score d\'équité',
       desc: 'La jauge d\'équité mesure l\'égalité de répartition des heures. Un score plus bas (plus vert) signifie un planning plus juste.',
-      why: 'Les équipes avec un score d\'équité inférieur à 4 rapportent des taux d\'acceptation des quarts 25 % plus élevés.',
     },
   },
   completed: {
@@ -861,58 +726,7 @@ export const fr = {
   },
 },
 
-  teamInvite: {
-    managerTitle: 'Inviter un membre de l\'équipe',
-    workerTitle: 'Rejoindre l\'équipe de votre responsable',
-    managerSubtitle: 'Partagez ce code avec votre employé pour qu\'il puisse rejoindre votre équipe.',
-    workerSubtitle: 'Saisissez le code d\'invitation que votre responsable vous a communiqué.',
-    inviteCodeLabel: 'Code d\'invitation',
-    workerEmailLabel: 'E-mail de l\'employé (optionnel)',
-    workerEmailPlaceholder: 'employe@exemple.com',
-    emailNote: 'Pour votre référence uniquement — aucun e-mail ne sera envoyé.',
-    copyCode: 'Copier le code',
-    codeShared: '✓ Code partagé !',
-    regenerate: 'Régénérer',
-    joinTeam: 'Rejoindre l\'équipe',
-    joinedTitle: 'Vous avez rejoint l\'équipe !',
-    joinedSub: 'Inscription confirmée ! Bienvenue dans l\'équipe.',
-    invalidCode: 'Code invalide. Demandez le code correct à votre responsable.',
-    close: 'Fermer',
-    closeA11y: 'Fermer la fenêtre',
-    inviteCodeInputA11y: 'Saisir le code d\'invitation',
-    copyA11y: 'Copier le code d\'invitation',
-    regenerateA11y: 'Régénérer le code d\'invitation',
-    joinA11y: 'Rejoindre l\'équipe avec le code d\'invitation',
-    emailInputA11y: 'Champ de saisie de l\'adresse e-mail de l\'employé',
-    errorRegenerate: 'Impossible de régénérer le code. Veuillez réessayer.',
-    errorShare: 'Impossible de partager le code. Veuillez le copier manuellement.',
-  },
 
-  capability: {
-    header: {
-      feature: 'Fonctionnalité',
-      free: 'Gratuit',
-      pro: 'Pro',
-    },
-    unlimitedWorkers: 'Employés illimités',
-    shiftTemplates: 'Modèles de quart',
-    availabilityTracking: 'Suivi des disponibilités',
-    rosterAssignment: 'Attribution des quarts',
-    demandTargets: 'Objectifs de demande',
-    posCsvImport: 'Import CSV caisse',
-    autoAssign: 'Planification automatique illimitée',
-    advancedAnalytics: 'Analyses avancées',
-    multiLocation: 'Multi-sites',
-    messaging: 'Messagerie & communication',
-    prioritySupport: 'Support prioritaire',
-    upgrade: {
-      title: 'Débloquer les fonctions Pro',
-      body: 'Supprimez les restrictions et accédez aux outils avancés.',
-      cta: 'Passer à Pro',
-      ctaHint: 'Ouvre la page de facturation pour démarrer votre abonnement Pro',
-      price: 'Formules dès 19 $ US par établissement et par mois · Résiliation à tout moment',
-    },
-  },
   advancedControls: {
     title: 'Contrôles avancés',
     constraints: {

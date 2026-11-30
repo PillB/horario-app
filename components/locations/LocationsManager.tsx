@@ -2,6 +2,10 @@
  * LocationsManager — the business's locations on the profile screen: list,
  * add, edit and delete (delete is admin-only on the server), plus a read-only
  * change history (CHG-089).
+ *
+ * A location beyond the plan is marked as read-only before an edit is refused
+ * (CHG-110, red team M4). The ids come from the server (`lockedLocationIds`,
+ * from getSubscription's usage, same rule as the gate); the screen passes them.
  */
 import React, { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -22,11 +26,15 @@ type Editing = { mode: 'add' } | { mode: 'edit'; location: BusinessLocation } | 
 
 type Props = {
   accountId: string;
+  /** Locations beyond the plan, as the server reported them. */
+  lockedLocationIds?: readonly string[] | null;
+  /** The plan's name, for the locked notice. */
+  planLabel?: string;
   /** Bumped by the screen when it regains focus: each change after mount reloads the list (the mount loads it anyway). */
   reloadSignal?: number;
 };
 
-export function LocationsManager({ accountId, reloadSignal }: Props) {
+export function LocationsManager({ accountId, reloadSignal, lockedLocationIds, planLabel }: Props) {
   const { t } = useT();
   const colorScheme = useColorScheme() ?? 'light';
   const styles = makeStyles(Colors[colorScheme]);
@@ -89,43 +97,19 @@ export function LocationsManager({ accountId, reloadSignal }: Props) {
       {loaded && locations.length === 0 ? <ThemedText style={styles.muted}>{t('locations.empty')}</ThemedText> : null}
 
       {locations.map((location) => (
-        <View key={location.id} style={styles.locationRow} testID={`location-row-${location.id}`}>
-          <View style={styles.locationInfo}>
-            <ThemedText type="defaultSemiBold">{location.name}</ThemedText>
-            <ThemedText style={styles.muted}>
-              {getJurisdiction(location.jurisdictionCode)?.name ?? location.jurisdictionCode} · {location.timeZone}
-            </ThemedText>
-            {locationNeedsReconfirm(location) ? (
-              <ThemedText style={styles.reconfirm} accessibilityRole="alert">
-                {t('locations.reconfirm')}
-              </ThemedText>
-            ) : null}
-          </View>
-          <Pressable
-            onPress={() => {
-              setMessage(null);
-              setEditing({ mode: 'edit', location });
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t('locations.editA11y', { name: location.name })}
-            accessibilityHint={t('locations.editHint')}
-            style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
-          >
-            <ThemedText style={styles.smallButtonText}>{t('locations.edit')}</ThemedText>
-          </Pressable>
-          <Pressable
-            onPress={() => void handleDelete(location)}
-            testID={`location-delete-${location.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={t('locations.deleteA11y', { name: location.name })}
-            accessibilityHint={t('locations.deleteHint')}
-            style={({ pressed }) => [styles.smallButton, styles.deleteButton, pressed && styles.pressed]}
-          >
-            <ThemedText style={styles.deleteText}>
-              {confirmingDelete === location.id ? t('locations.deleteConfirm') : t('locations.delete')}
-            </ThemedText>
-          </Pressable>
-        </View>
+        <LocationRow
+          key={location.id}
+          location={location}
+          locked={lockedLocationIds?.includes(location.id) === true}
+          planLabel={planLabel ?? ''}
+          confirmingDelete={confirmingDelete === location.id}
+          onEdit={() => {
+            setMessage(null);
+            setEditing({ mode: 'edit', location });
+          }}
+          onDelete={() => void handleDelete(location)}
+          styles={styles}
+        />
       ))}
 
       {message ? <ThemedText style={styles.muted} testID="locations-message">{message}</ThemedText> : null}
@@ -162,6 +146,61 @@ export function LocationsManager({ accountId, reloadSignal }: Props) {
         </Pressable>
       ) : null}
       {loaded && showHistory ? <LocationHistoryList version={historyVersion} /> : null}
+    </View>
+  );
+}
+
+type RowProps = {
+  location: BusinessLocation;
+  locked: boolean;
+  planLabel: string;
+  confirmingDelete: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  styles: ReturnType<typeof makeStyles>;
+};
+
+function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, onDelete, styles }: RowProps) {
+  const { t } = useT();
+  return (
+    <View style={styles.locationRow} testID={`location-row-${location.id}`}>
+      <View style={styles.locationInfo}>
+        <ThemedText type="defaultSemiBold">{location.name}</ThemedText>
+        <ThemedText style={styles.muted}>
+          {getJurisdiction(location.jurisdictionCode)?.name ?? location.jurisdictionCode} · {location.timeZone}
+        </ThemedText>
+        {locationNeedsReconfirm(location) ? (
+          <ThemedText style={styles.reconfirm} accessibilityRole="alert">
+            {t('locations.reconfirm')}
+          </ThemedText>
+        ) : null}
+        {locked ? (
+          <ThemedText style={styles.reconfirm} testID={`location-locked-${location.id}`}>
+            {t('locations.locked', { plan: planLabel })}
+          </ThemedText>
+        ) : null}
+      </View>
+      <Pressable
+        onPress={onEdit}
+        accessibilityRole="button"
+        accessibilityLabel={t('locations.editA11y', { name: location.name })}
+        accessibilityHint={t('locations.editHint')}
+        style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
+      >
+        <ThemedText style={styles.smallButtonText}>{t('locations.edit')}</ThemedText>
+      </Pressable>
+      <Pressable
+        onPress={onDelete}
+        testID={`location-delete-${location.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={t('locations.deleteA11y', { name: location.name })}
+        accessibilityHint={t('locations.deleteHint')}
+        style={({ pressed }) => [styles.smallButton, styles.deleteButton, pressed && styles.pressed]}
+      >
+        <ThemedText style={styles.deleteText}>
+          {confirmingDelete ? t('locations.deleteConfirm') : t('locations.delete')}
+        </ThemedText>
+      </Pressable>
     </View>
   );
 }

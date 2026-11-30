@@ -45,7 +45,8 @@ export type AccountPlan = {
   limits: { maxWorkers: number | null; maxLocations: number | null; maxAutoSchedulesPerMonth: number | null };
 };
 
-export type PlanUsage = { workers: number; locations: number; autoSchedulesThisMonth: number };
+/** `lockedLocationIds`: locations beyond the plan (the server refuses writes there); null or absent when unknown. */
+export type PlanUsage = { workers: number; locations: number; autoSchedulesThisMonth: number; lockedLocationIds?: string[] | null };
 
 export type AccountPlanResponse = {
   subscription: DbSubscription;

@@ -15,14 +15,21 @@ import { ThemedText } from '@/components/ThemedText';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useT } from '@/contexts/LocaleContext';
 
+/**
+ * TeamInviteModal — the team code kept on this device.
+ *
+ * Joining a team with a code is not built: no screen accepts the code and no
+ * account is linked by it (CLAUDE.md §11 item 15). The modal says so and keeps
+ * only what is true: the code, a way to share or replace it, and where people
+ * are really added (the Scheduler's Team step). The old "Join Team" path
+ * stored any six characters and said "You've joined the team!" (red team H3).
+ */
 export type TeamInviteModalProps = {
   visible: boolean;
   onClose: () => void;
-  mode: 'manager' | 'worker';
 };
 
 const INVITE_CODE_KEY = 'horario.inviteCode';
-const TEAM_CODE_KEY = 'horario.teamCode';
 
 const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -34,18 +41,13 @@ function generateCode(): string {
   return code;
 }
 
-export function TeamInviteModal({ visible, onClose, mode }: TeamInviteModalProps): React.JSX.Element {
+export function TeamInviteModal({ visible, onClose }: TeamInviteModalProps): React.JSX.Element {
   const colorScheme = useColorScheme() ?? 'light';
   const { t } = useT();
 
-  // Manager state
   const [inviteCode, setInviteCode] = useState<string>('');
   const [workerEmail, setWorkerEmail] = useState<string>('');
   const [codeCopied, setCodeCopied] = useState<boolean>(false);
-
-  // Worker state
-  const [enteredCode, setEnteredCode] = useState<string>('');
-  const [joinStatus, setJoinStatus] = useState<'idle' | 'success' | 'error'>('idle');
 
   const loadOrCreateCode = useCallback(async (): Promise<void> => {
     try {
@@ -58,8 +60,7 @@ export function TeamInviteModal({ visible, onClose, mode }: TeamInviteModalProps
         setInviteCode(newCode);
       }
     } catch {
-      const fallback = generateCode();
-      setInviteCode(fallback);
+      setInviteCode(generateCode());
     }
   }, []);
 
@@ -70,319 +71,135 @@ export function TeamInviteModal({ visible, onClose, mode }: TeamInviteModalProps
       setInviteCode(newCode);
       setCodeCopied(false);
     } catch {
-      Alert.alert('Error', t('teamInvite.errorRegenerate'));
+      Alert.alert(t('teamInvite.errorTitle'), t('teamInvite.errorRegenerate'));
     }
   }, [t]);
 
   useEffect(() => {
-    if (visible && mode === 'manager') {
+    if (visible) {
       void loadOrCreateCode();
       setWorkerEmail('');
       setCodeCopied(false);
     }
-    if (visible && mode === 'worker') {
-      setEnteredCode('');
-      setJoinStatus('idle');
-    }
-  }, [visible, mode, loadOrCreateCode]);
+  }, [visible, loadOrCreateCode]);
 
   const handleCopyCode = useCallback(async (): Promise<void> => {
     try {
-      await Share.share({
-        message: `Join my Horario team with code: ${inviteCode}`,
-      });
+      await Share.share({ message: t('teamInvite.shareMessage', { code: inviteCode }) });
       setCodeCopied(true);
     } catch {
-      Alert.alert('Error', t('teamInvite.errorShare'));
+      Alert.alert(t('teamInvite.errorTitle'), t('teamInvite.errorShare'));
     }
   }, [inviteCode, t]);
 
-  const handleJoinTeam = useCallback(async (): Promise<void> => {
-    const trimmed = enteredCode.trim().toUpperCase();
-    if (trimmed.length !== 6) {
-      setJoinStatus('error');
-      return;
-    }
-
-    try {
-      const storedCode = await AsyncStorage.getItem(INVITE_CODE_KEY);
-
-      // In dev/simulation: any 6-char code works if no stored code exists,
-      // or if it matches the stored code
-      if (!storedCode || storedCode === trimmed) {
-        await AsyncStorage.setItem(TEAM_CODE_KEY, trimmed);
-        setJoinStatus('success');
-      } else {
-        setJoinStatus('error');
-      }
-    } catch {
-      // Fallback: accept any valid 6-char code
-      try {
-        await AsyncStorage.setItem(TEAM_CODE_KEY, trimmed);
-        setJoinStatus('success');
-      } catch {
-        setJoinStatus('error');
-      }
-    }
-  }, [enteredCode]);
-
-  const handleClose = useCallback((): void => {
-    onClose();
-  }, [onClose]);
-
+  const dark = colorScheme === 'dark';
   const dynamicStyles = {
-    overlay: {
-      backgroundColor: 'rgba(0,0,0,0.55)',
-    },
-    card: {
-      backgroundColor: colorScheme === 'dark' ? '#1C1C1E' : '#FFFFFF',
-      shadowColor: colorScheme === 'dark' ? '#000' : '#333',
-    },
-    codeBox: {
-      backgroundColor: colorScheme === 'dark' ? '#2C2C2E' : '#F2F2F7',
-      borderColor: colorScheme === 'dark' ? '#3A3A3C' : '#D1D1D6',
-    },
-    codeText: {
-      color: colorScheme === 'dark' ? '#FFD60A' : '#1C1C1E',
-    },
-    input: {
-      backgroundColor: colorScheme === 'dark' ? '#2C2C2E' : '#F2F2F7',
-      borderColor: colorScheme === 'dark' ? '#3A3A3C' : '#D1D1D6',
-      color: colorScheme === 'dark' ? '#FFFFFF' : '#1C1C1E',
-    },
-    primaryButton: {
-      backgroundColor: '#007AFF',
-    },
-    secondaryButton: {
-      backgroundColor: colorScheme === 'dark' ? '#3A3A3C' : '#E5E5EA',
-    },
-    closeIconButton: {
-      backgroundColor: colorScheme === 'dark' ? '#2C2C2E' : '#F2F2F7',
-    },
-    divider: {
-      backgroundColor: colorScheme === 'dark' ? '#3A3A3C' : '#E5E5EA',
-    },
-    successText: {
-      color: '#34C759',
-    },
-    errorText: {
-      color: '#FF3B30',
-    },
-    copiedText: {
-      color: '#34C759',
-    },
+    overlay: { backgroundColor: 'rgba(0,0,0,0.55)' },
+    card: { backgroundColor: dark ? '#1C1C1E' : '#FFFFFF', shadowColor: dark ? '#000' : '#333' },
+    codeBox: { backgroundColor: dark ? '#2C2C2E' : '#F2F2F7', borderColor: dark ? '#3A3A3C' : '#D1D1D6' },
+    codeText: { color: dark ? '#FFD60A' : '#1C1C1E' },
+    primaryButton: { backgroundColor: '#0F766E' },
+    secondaryButton: { backgroundColor: dark ? '#3A3A3C' : '#E5E5EA' },
+    closeIconButton: { backgroundColor: dark ? '#2C2C2E' : '#F2F2F7' },
+    divider: { backgroundColor: dark ? '#3A3A3C' : '#E5E5EA' },
+    copiedText: { color: dark ? '#34C759' : '#15803D' },
     emailInput: {
-      backgroundColor: colorScheme === 'dark' ? '#2C2C2E' : '#F2F2F7',
-      borderColor: colorScheme === 'dark' ? '#3A3A3C' : '#D1D1D6',
-      color: colorScheme === 'dark' ? '#FFFFFF' : '#1C1C1E',
+      backgroundColor: dark ? '#2C2C2E' : '#F2F2F7',
+      borderColor: dark ? '#3A3A3C' : '#D1D1D6',
+      color: dark ? '#FFFFFF' : '#1C1C1E',
     },
   };
 
-  const renderManagerContent = (): React.JSX.Element => (
-    <>
-      <ThemedText style={styles.subtitle}>
-        {t('teamInvite.managerSubtitle')}
-      </ThemedText>
-
-      <View style={styles.codeSectionLabel}>
-        <ThemedText style={styles.sectionLabel}>{t('teamInvite.inviteCodeLabel')}</ThemedText>
-      </View>
-
-      <View style={[styles.codeBox, dynamicStyles.codeBox]}>
-        <ThemedText
-          style={[styles.codeText, dynamicStyles.codeText]}
-          accessibilityLabel={`${t('teamInvite.inviteCodeLabel')}: ${inviteCode.split('').join(' ')}`}
-        >
-          {inviteCode || '------'}
-        </ThemedText>
-      </View>
-
-      {codeCopied && (
-        <ThemedText style={[styles.copiedFeedback, dynamicStyles.copiedText]}>
-          {t('teamInvite.codeShared')}
-        </ThemedText>
-      )}
-
-      <View style={styles.buttonRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            styles.buttonFlex,
-            dynamicStyles.primaryButton,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={() => { void handleCopyCode(); }}
-          accessibilityRole="button"
-          accessibilityLabel={t('teamInvite.copyA11y')}
-        >
-          <ThemedText style={styles.buttonTextLight}>{t('teamInvite.copyCode')}</ThemedText>
-        </Pressable>
-
-        <View style={styles.buttonGap} />
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            styles.buttonFlex,
-            dynamicStyles.secondaryButton,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={() => { void regenerateCode(); }}
-          accessibilityRole="button"
-          accessibilityLabel={t('teamInvite.regenerateA11y')}
-        >
-          <ThemedText style={styles.buttonTextSecondary}>{t('teamInvite.regenerate')}</ThemedText>
-        </Pressable>
-      </View>
-
-      <View style={[styles.divider, dynamicStyles.divider]} />
-
-      <ThemedText style={styles.sectionLabel}>{t('teamInvite.workerEmailLabel')}</ThemedText>
-      <TextInput
-        style={[styles.input, dynamicStyles.emailInput]}
-        placeholder={t('teamInvite.workerEmailPlaceholder')}
-        placeholderTextColor={colorScheme === 'dark' ? '#8E8E93' : '#AEAEB2'}
-        value={workerEmail}
-        onChangeText={setWorkerEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        accessibilityLabel={t('teamInvite.emailInputA11y')}
-        accessibilityRole="none"
-        maxLength={254}
-      />
-
-      <ThemedText style={styles.emailNote}>
-        {t('teamInvite.emailNote')}
-      </ThemedText>
-    </>
-  );
-
-  const renderWorkerContent = (): React.JSX.Element => (
-    <>
-      <ThemedText style={styles.subtitle}>
-        {t('teamInvite.workerSubtitle')}
-      </ThemedText>
-
-      {joinStatus === 'success' ? (
-        <View style={styles.successContainer}>
-          <ThemedText style={[styles.successEmoji]}>🎉</ThemedText>
-          <ThemedText style={[styles.successMessage, dynamicStyles.successText]}>
-            {t('teamInvite.joinedTitle')}
-          </ThemedText>
-          <ThemedText style={styles.successSub}>
-            {t('teamInvite.joinedSub')}
-          </ThemedText>
-        </View>
-      ) : (
-        <>
-          <View style={styles.codeSectionLabel}>
-            <ThemedText style={styles.sectionLabel}>{t('teamInvite.inviteCodeLabel')}</ThemedText>
-          </View>
-
-          <TextInput
-            style={[
-              styles.codeInput,
-              dynamicStyles.input,
-              joinStatus === 'error' && styles.inputError,
-            ]}
-            placeholder="A3F7KP"
-            placeholderTextColor={colorScheme === 'dark' ? '#8E8E93' : '#AEAEB2'}
-            value={enteredCode}
-            onChangeText={(text) => {
-              setEnteredCode(text.toUpperCase());
-              if (joinStatus === 'error') setJoinStatus('idle');
-            }}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={6}
-            accessibilityLabel={t('teamInvite.inviteCodeInputA11y')}
-            accessibilityRole="none"
-            keyboardType="default"
-          />
-
-          {joinStatus === 'error' && (
-            <ThemedText style={[styles.errorText, dynamicStyles.errorText]}>
-              {t('teamInvite.invalidCode')}
-            </ThemedText>
-          )}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              styles.buttonFullWidth,
-              dynamicStyles.primaryButton,
-              pressed && styles.buttonPressed,
-              enteredCode.length !== 6 && styles.buttonDisabled,
-            ]}
-            onPress={() => { void handleJoinTeam(); }}
-            disabled={enteredCode.length !== 6}
-            accessibilityRole="button"
-            accessibilityLabel={t('teamInvite.joinA11y')}
-            accessibilityState={{ disabled: enteredCode.length !== 6 }}
-          >
-            <ThemedText style={styles.buttonTextLight}>{t('teamInvite.joinTeam')}</ThemedText>
-          </Pressable>
-        </>
-      )}
-    </>
-  );
-
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={handleClose}
-      statusBarTranslucent
-    >
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoid}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView style={styles.keyboardAvoid} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.overlay, dynamicStyles.overlay]}>
-          <View
-            style={[styles.card, dynamicStyles.card]}
-            accessibilityRole="none"
-            accessible={false}
-          >
-            {/* Header */}
+          <View style={[styles.card, dynamicStyles.card]} accessibilityRole="none" accessible={false}>
             <View style={styles.header}>
               <ThemedText style={styles.title} accessibilityRole="header">
-                {mode === 'manager' ? t('teamInvite.managerTitle') : t('teamInvite.workerTitle')}
+                {t('teamInvite.title')}
               </ThemedText>
               <Pressable
-                style={({ pressed }) => [
-                  styles.closeIconButton,
-                  dynamicStyles.closeIconButton,
-                  pressed && styles.buttonPressed,
-                ]}
-                onPress={handleClose}
+                style={({ pressed }) => [styles.closeIconButton, dynamicStyles.closeIconButton, pressed && styles.buttonPressed]}
+                onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel={t('teamInvite.closeA11y')}
+                accessibilityHint={t('teamInvite.closeHint')}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <ThemedText style={styles.closeIcon}>✕</ThemedText>
               </Pressable>
             </View>
 
-            {/* Body */}
             <View style={styles.body}>
-              {mode === 'manager' ? renderManagerContent() : renderWorkerContent()}
+              <ThemedText style={styles.subtitle} testID="team-code-not-built">
+                {t('teamInvite.notBuilt')}
+              </ThemedText>
+
+              <ThemedText style={styles.sectionLabel}>{t('teamInvite.codeLabel')}</ThemedText>
+              <View style={[styles.codeBox, dynamicStyles.codeBox]}>
+                <ThemedText
+                  style={[styles.codeText, dynamicStyles.codeText]}
+                  accessibilityLabel={`${t('teamInvite.codeLabel')}: ${inviteCode.split('').join(' ')}`}
+                  testID="team-code"
+                >
+                  {inviteCode || '------'}
+                </ThemedText>
+              </View>
+
+              {codeCopied ? (
+                <ThemedText style={[styles.copiedFeedback, dynamicStyles.copiedText]}>{t('teamInvite.codeShared')}</ThemedText>
+              ) : null}
+
+              <View style={styles.buttonRow}>
+                <Pressable
+                  style={({ pressed }) => [styles.button, styles.buttonFlex, dynamicStyles.primaryButton, pressed && styles.buttonPressed]}
+                  onPress={() => { void handleCopyCode(); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('teamInvite.copyA11y')}
+                  accessibilityHint={t('teamInvite.copyHint')}
+                >
+                  <ThemedText style={styles.buttonTextLight}>{t('teamInvite.copyCode')}</ThemedText>
+                </Pressable>
+
+                <View style={styles.buttonGap} />
+
+                <Pressable
+                  style={({ pressed }) => [styles.button, styles.buttonFlex, dynamicStyles.secondaryButton, pressed && styles.buttonPressed]}
+                  onPress={() => { void regenerateCode(); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('teamInvite.regenerateA11y')}
+                  accessibilityHint={t('teamInvite.regenerateHint')}
+                >
+                  <ThemedText style={styles.buttonTextSecondary}>{t('teamInvite.regenerate')}</ThemedText>
+                </Pressable>
+              </View>
+
+              <View style={[styles.divider, dynamicStyles.divider]} />
+
+              <ThemedText style={styles.sectionLabel}>{t('teamInvite.workerEmailLabel')}</ThemedText>
+              <TextInput
+                style={[styles.input, dynamicStyles.emailInput]}
+                placeholder={t('teamInvite.workerEmailPlaceholder')}
+                placeholderTextColor={dark ? '#8E8E93' : '#6B7280'}
+                value={workerEmail}
+                onChangeText={setWorkerEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                accessibilityLabel={t('teamInvite.emailInputA11y')}
+                accessibilityHint={t('teamInvite.emailNote')}
+                maxLength={254}
+              />
+              <ThemedText style={styles.emailNote}>{t('teamInvite.emailNote')}</ThemedText>
             </View>
 
-            {/* Footer close */}
             <Pressable
-              style={({ pressed }) => [
-                styles.button,
-                styles.buttonFullWidth,
-                dynamicStyles.secondaryButton,
-                pressed && styles.buttonPressed,
-                styles.closeButton,
-              ]}
-              onPress={handleClose}
+              style={({ pressed }) => [styles.button, styles.buttonFullWidth, dynamicStyles.secondaryButton, pressed && styles.buttonPressed]}
+              onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel={t('teamInvite.closeA11y')}
+              accessibilityLabel={t('teamInvite.close')}
+              accessibilityHint={t('teamInvite.closeHint')}
             >
               <ThemedText style={styles.buttonTextSecondary}>{t('teamInvite.close')}</ThemedText>
             </Pressable>
@@ -449,9 +266,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 16,
   },
-  codeSectionLabel: {
-    marginBottom: 6,
-  },
   sectionLabel: {
     fontSize: 12,
     fontWeight: '600',
@@ -506,9 +320,6 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.72,
   },
-  buttonDisabled: {
-    opacity: 0.4,
-  },
   buttonTextLight: {
     color: '#FFFFFF',
     fontSize: 14,
@@ -534,51 +345,8 @@ const styles = StyleSheet.create({
   },
   emailNote: {
     fontSize: 11,
-    opacity: 0.45,
+    opacity: 0.7,
     marginTop: 4,
     lineHeight: 15,
-  },
-  codeInput: {
-    borderRadius: 10,
-    borderWidth: 1.5,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: 6,
-    textAlign: 'center',
-    fontFamily: Platform.OS === 'ios' ? 'Courier New' : 'monospace',
-    marginBottom: 8,
-  },
-  inputError: {
-    borderColor: '#FF3B30',
-  },
-  errorText: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginBottom: 12,
-    lineHeight: 16,
-  },
-  successContainer: {
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
-  successEmoji: {
-    fontSize: 44,
-    marginBottom: 10,
-  },
-  successMessage: {
-    fontSize: 17,
-    fontWeight: '700',
-    marginBottom: 4,
-    textAlign: 'center',
-  },
-  successSub: {
-    fontSize: 13,
-    opacity: 0.6,
-    textAlign: 'center',
-  },
-  closeButton: {
-    marginTop: 0,
   },
 });

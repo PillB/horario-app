@@ -1,316 +1,194 @@
 // components/CapabilityMatrix.tsx
 /**
- * CapabilityMatrix — displays a feature comparison table (Free vs Pro).
+ * CapabilityMatrix — what each plan includes (Gratis, Esencial, Pro), on Profile.
  *
- * - 3-column layout: Feature | Free | Pro
- * - Highlights rows listed in `highlightMissing` with amber background
- * - Shows an "Upgrade to Pro" CTA when any pro-only row is highlighted
- * - Fully accessible and i18n-ready
+ * Every cell comes from `constants/pricing.ts`, the definition the proxy
+ * enforces: the limits from TIER_LIMITS and the features from FEATURE_GATES.
+ * Only features that exist in the app are listed (CAPABILITY_FEATURES); gates
+ * for planned features (swaps, PIN clock, hours export…) are not shown as
+ * included. Before (red team H4) it was a hand-written Free / Pro table that
+ * put unlimited people and auto-schedule on Pro only although Esencial has 40
+ * people and unlimited auto-schedule, and listed messaging, advanced analytics
+ * and priority support, which do not exist.
  */
 import React from 'react';
-import {
-  View,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-} from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import { brand, Colors, ThemeColors } from '@/constants/Colors';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { brand, Colors, type ThemeColors } from '@/constants/Colors';
+import {
+  PAID_TIERS,
+  TIER_LIMITS,
+  TIER_META,
+  TIERS,
+  tierCanAccessFeature,
+  type SubscriptionTier,
+  type TierLimits,
+} from '@/constants/pricing';
 import { useT } from '@/contexts/LocaleContext';
+import { useColorScheme } from '@/hooks/useColorScheme';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Rows (pure, from pricing.ts) ─────────────────────────────────────────────
 
-type Tier = 'free' | 'pro';
+/** A cell: included or not, a number, unlimited, or one per paid location. */
+export type CapabilityCell =
+  | { kind: 'included' }
+  | { kind: 'notIncluded' }
+  | { kind: 'count'; n: number }
+  | { kind: 'unlimited' }
+  | { kind: 'perPaidLocation' };
 
-type FeatureRow = {
-  /** Stable key used for i18n lookup and highlighting */
-  key: string;
-  /** i18n key, e.g. "capability.autoAssign" */
-  i18nKey: string;
-  /** English fallback — for developer debugging only, never rendered directly */
-  fallback: string;
-  /** Which tier includes this feature */
-  tier: Tier;
-};
+export type CapabilityRow = { key: string; cells: Record<SubscriptionTier, CapabilityCell> };
+
+/** Features that exist in the app today, in display order, by their FEATURE_GATES name. */
+export const CAPABILITY_FEATURES = [
+  'scheduling.manual_assign',
+  'availability',
+  'labor_law.warnings',
+  'uncovered_loss_metric',
+  'demand_forecast',
+  'integrations.pos',
+] as const;
+
+const limitCell = (value: number): CapabilityCell =>
+  Number.isFinite(value) ? { kind: 'count', n: value } : { kind: 'unlimited' };
+
+const limitRow = (key: string, pick: (limits: TierLimits) => number): CapabilityRow => ({
+  key,
+  cells: Object.fromEntries(TIERS.map((tier) => [tier, limitCell(pick(TIER_LIMITS[tier]))])) as Record<SubscriptionTier, CapabilityCell>,
+});
+
+/**
+ * The table's rows. A paid plan is bought per location (server/plans.ts: the
+ * subscription's quantity is the location quota), so its location cell says so
+ * instead of a fixed number.
+ */
+export function buildCapabilityRows(): CapabilityRow[] {
+  const locations: CapabilityRow = {
+    key: 'locations',
+    cells: Object.fromEntries(
+      TIERS.map((tier) => [
+        tier,
+        (PAID_TIERS as SubscriptionTier[]).includes(tier) ? { kind: 'perPaidLocation' } : limitCell(TIER_LIMITS[tier].maxLocations),
+      ]),
+    ) as Record<SubscriptionTier, CapabilityCell>,
+  };
+  const features = CAPABILITY_FEATURES.map((feature) => ({
+    key: feature,
+    cells: Object.fromEntries(
+      TIERS.map((tier) => [tier, tierCanAccessFeature(tier, feature) ? { kind: 'included' } : { kind: 'notIncluded' }]),
+    ) as Record<SubscriptionTier, CapabilityCell>,
+  }));
+  return [
+    limitRow('people', (limits) => limits.maxWorkers),
+    locations,
+    limitRow('autoSchedule', (limits) => limits.maxAutoSchedulesPerMonth),
+    ...features,
+  ];
+}
+
+const ROWS = buildCapabilityRows();
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export type CapabilityMatrixProps = {
-  /** Called when the user taps the "Upgrade to Pro" CTA */
+  /** Shows a "See plans" button under the table. */
   onUpgradePress?: () => void;
-  /**
-   * Feature keys (matching FeatureRow.key) that should be highlighted in amber,
-   * typically because the current user is blocked from using them.
-   */
-  highlightMissing?: string[];
 };
 
-// ─── Feature definitions ─────────────────────────────────────────────────────
+type T = ReturnType<typeof useT>['t'];
 
-const FEATURE_ROWS: FeatureRow[] = [
-  // Free features
-  {
-    key: 'unlimitedWorkers',
-    i18nKey: 'capability.unlimitedWorkers',
-    fallback: 'Unlimited workers',
-    tier: 'pro',
-  },
-  {
-    key: 'shiftTemplates',
-    i18nKey: 'capability.shiftTemplates',
-    fallback: 'Shift templates',
-    tier: 'free',
-  },
-  {
-    key: 'availabilityTracking',
-    i18nKey: 'capability.availabilityTracking',
-    fallback: 'Availability tracking',
-    tier: 'free',
-  },
-  {
-    key: 'rosterAssignment',
-    i18nKey: 'capability.rosterAssignment',
-    fallback: 'Roster assignment',
-    tier: 'free',
-  },
-  {
-    key: 'demandTargets',
-    i18nKey: 'capability.demandTargets',
-    fallback: 'Demand targets',
-    tier: 'free',
-  },
-  {
-    key: 'posCsvImport',
-    i18nKey: 'capability.posCsvImport',
-    fallback: 'POS CSV import',
-    tier: 'pro',
-  },
-  // Pro-only features
-  {
-    key: 'autoAssign',
-    i18nKey: 'capability.autoAssign',
-    fallback: 'Auto-assign',
-    tier: 'pro',
-  },
-  {
-    key: 'advancedAnalytics',
-    i18nKey: 'capability.advancedAnalytics',
-    fallback: 'Advanced analytics',
-    tier: 'pro',
-  },
-  {
-    key: 'multiLocation',
-    i18nKey: 'capability.multiLocation',
-    fallback: 'Multi-location',
-    tier: 'pro',
-  },
-  {
-    key: 'messaging',
-    i18nKey: 'capability.messaging',
-    fallback: 'Messaging & comms',
-    tier: 'pro',
-  },
-  {
-    key: 'prioritySupport',
-    i18nKey: 'capability.prioritySupport',
-    fallback: 'Priority support',
-    tier: 'pro',
-  },
-];
+/** The row's label: the feature name with dots replaced, e.g. capability.row.labor_law_warnings. */
+const rowLabel = (key: string, t: T): string => t(`capability.row.${key.replace(/\./g, '_')}`);
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
-function CheckIcon({ color, includedLabel }: { color: string; includedLabel: string }) {
-  return (
-    <ThemedText
-      style={{ color, fontSize: 16, fontWeight: '700' }}
-      accessibilityLabel={includedLabel}>
-      {'✓'}
-    </ThemedText>
-  );
+function cellText(row: CapabilityRow, cell: CapabilityCell, t: T): string {
+  switch (cell.kind) {
+    case 'included':
+      return '✓';
+    case 'notIncluded':
+      return '–';
+    case 'unlimited':
+      return t('capability.unlimited');
+    case 'perPaidLocation':
+      return t('capability.perPaidLocation');
+    case 'count':
+      return row.key === 'autoSchedule' ? t('capability.weeksPerMonth', { n: String(cell.n) }) : String(cell.n);
+  }
 }
 
-function LockIcon({ color, proOnlyLockedLabel }: { color: string; proOnlyLockedLabel: string }) {
-  return (
-    <ThemedText
-      style={{ color, fontSize: 14 }}
-      accessibilityLabel={proOnlyLockedLabel}>
-      {'🔒'}
-    </ThemedText>
-  );
+function cellA11y(row: CapabilityRow, cell: CapabilityCell, t: T): string {
+  if (cell.kind === 'included') return t('capability.icon.included');
+  if (cell.kind === 'notIncluded') return t('capability.icon.notIncluded');
+  return cellText(row, cell, t);
 }
 
-function DashIcon({ color, notIncludedLabel }: { color: string; notIncludedLabel: string }) {
-  return (
-    <ThemedText
-      style={{ color, fontSize: 16, fontWeight: '300' }}
-      accessibilityLabel={notIncludedLabel}>
-      {'–'}
-    </ThemedText>
-  );
-}
-
-// ─── Main component ───────────────────────────────────────────────────────────
-
-export function CapabilityMatrix({
-  onUpgradePress,
-  highlightMissing = [],
-}: CapabilityMatrixProps) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
+export function CapabilityMatrix({ onUpgradePress }: CapabilityMatrixProps) {
+  const colors = Colors[useColorScheme() ?? 'light'];
   const styles = makeStyles(colors);
   const { t } = useT();
 
-  const highlightSet = new Set(highlightMissing);
-  const hasHighlightedPro = FEATURE_ROWS.some(
-    (row) => row.tier === 'pro' && highlightSet.has(row.key),
-  );
-
-  // Icon accessibility labels resolved through t() once and reused
-  const iconLabelIncluded = t('capability.icon.included');
-  const iconLabelNotIncluded = t('capability.icon.notIncluded');
-  const iconLabelProOnlyLocked = t('capability.icon.proOnlyLocked');
-
   return (
-    <ThemedView style={styles.container}>
-      {/* Table header */}
-      <View
-        style={styles.headerRow}
-        accessibilityRole="header"
-        accessible>
+    <ThemedView style={styles.container} testID="capability-matrix">
+      <View style={styles.headerRow} accessibilityRole="header">
         <View style={[styles.cell, styles.featureCell]}>
-          <ThemedText style={styles.headerText}>
-            {t('capability.header.feature')}
-          </ThemedText>
+          <ThemedText style={styles.headerText}>{t('capability.header.feature')}</ThemedText>
         </View>
-        <View style={[styles.cell, styles.tierCell]}>
-          <ThemedText style={styles.headerText}>
-            {t('capability.header.free')}
-          </ThemedText>
-        </View>
-        <View style={[styles.cell, styles.tierCell]}>
-          <View style={styles.proHeaderContent}>
-            <ThemedText style={[styles.headerText, styles.proHeaderText]}>
-              {t('capability.header.pro')}
-            </ThemedText>
-            <View style={styles.proBadge}>
-              <ThemedText style={styles.proBadgeText}>
-                {'★'}
-              </ThemedText>
-            </View>
+        {TIERS.map((tier) => (
+          <View key={tier} style={[styles.cell, styles.tierCell, styles.centeredCell]}>
+            <ThemedText style={[styles.headerText, { color: TIER_META[tier].color }]}>{TIER_META[tier].label}</ThemedText>
           </View>
-        </View>
+        ))}
       </View>
 
       <View style={styles.divider} accessibilityElementsHidden />
 
-      {/* Table rows */}
-      <ScrollView
-        scrollEnabled={false}
-        accessible={false}>
-        {FEATURE_ROWS.map((row, index) => {
-          const isHighlighted = highlightSet.has(row.key);
-          const isPro = row.tier === 'pro';
-          const isLastRow = index === FEATURE_ROWS.length - 1;
-          const label = t(row.i18nKey as Parameters<typeof t>[0]);
-
-          const rowA11yLabel = isPro
-            ? `${label}, ${t('capability.a11y.proOnly')}, ${isHighlighted ? t('capability.a11y.currentlyLocked') : t('capability.a11y.availableWithPro')}`
-            : `${label}, ${t('capability.a11y.includedInFreeAndPro')}`;
-
-          return (
-            <View key={row.key}>
-              <View
-                style={[
-                  styles.row,
-                  index % 2 === 0 ? styles.rowEven : styles.rowOdd,
-                  isHighlighted && styles.rowHighlighted,
-                  isLastRow && styles.rowLast,
-                ]}
-                accessible
-                accessibilityLabel={rowA11yLabel}>
-                {/* Feature label */}
-                <View style={[styles.cell, styles.featureCell]}>
-                  <View style={styles.featureLabelRow}>
-                    {isHighlighted && (
-                      <View
-                        style={styles.highlightDot}
-                        accessibilityElementsHidden
-                      />
-                    )}
-                    <ThemedText
-                      style={[
-                        styles.featureText,
-                        isHighlighted && styles.featureTextHighlighted,
-                      ]}
-                      numberOfLines={2}>
-                      {label}
-                    </ThemedText>
-                  </View>
-                </View>
-
-                {/* Free column */}
-                <View
-                  style={[styles.cell, styles.tierCell, styles.centeredCell]}
-                  accessibilityElementsHidden>
-                  {isPro ? (
-                    <DashIcon color={colors.textSecondary} notIncludedLabel={iconLabelNotIncluded} />
-                  ) : (
-                    <CheckIcon color={colors.tintText} includedLabel={iconLabelIncluded} />
-                  )}
-                </View>
-
-                {/* Pro column */}
-                <View
-                  style={[styles.cell, styles.tierCell, styles.centeredCell]}
-                  accessibilityElementsHidden>
-                  {isPro ? (
-                    isHighlighted ? (
-                      <LockIcon color={brand.accentDark} proOnlyLockedLabel={iconLabelProOnlyLocked} />
-                    ) : (
-                      <CheckIcon color={brand.pro} includedLabel={iconLabelIncluded} />
-                    )
-                  ) : (
-                    <CheckIcon color={brand.pro} includedLabel={iconLabelIncluded} />
-                  )}
-                </View>
-              </View>
-
-              {!isLastRow && (
-                <View style={styles.rowDivider} accessibilityElementsHidden />
-              )}
+      {ROWS.map((row, index) => {
+        const label = rowLabel(row.key, t);
+        const a11y = `${label}: ${TIERS.map((tier) => `${TIER_META[tier].label} ${cellA11y(row, row.cells[tier], t)}`).join(', ')}`;
+        return (
+          <View
+            key={row.key}
+            style={[styles.row, index % 2 === 0 ? styles.rowEven : styles.rowOdd]}
+            accessible
+            accessibilityLabel={a11y}
+            testID={`capability-row-${row.key}`}
+          >
+            <View style={[styles.cell, styles.featureCell]}>
+              <ThemedText style={styles.featureText}>{label}</ThemedText>
             </View>
-          );
-        })}
-      </ScrollView>
-
-      {/* Upgrade CTA */}
-      {hasHighlightedPro && onUpgradePress && (
-        <>
-          <View style={styles.divider} accessibilityElementsHidden />
-          <View style={styles.ctaContainer}>
-            <ThemedText style={styles.ctaHint}>
-              {t('capability.upgrade.ctaHint')}
-            </ThemedText>
-            <Pressable
-              onPress={onUpgradePress}
-              style={({ pressed }) => [
-                styles.ctaButton,
-                pressed && styles.ctaButtonPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={t('capability.upgrade.title')}
-              accessibilityHint={t('capability.upgrade.body')}>
-              <ThemedText style={styles.ctaButtonText}>
-                {t('capability.upgrade.cta')}
-              </ThemedText>
-            </Pressable>
-            <ThemedText style={styles.ctaPricingNote}>
-              {t('capability.upgrade.price')}
-            </ThemedText>
+            {TIERS.map((tier) => {
+              const cell = row.cells[tier];
+              return (
+                <View key={tier} style={[styles.cell, styles.tierCell, styles.centeredCell]} accessibilityElementsHidden>
+                  <ThemedText
+                    style={[styles.cellText, cell.kind === 'included' && styles.included, cell.kind === 'notIncluded' && styles.notIncluded]}
+                    testID={`capability-${row.key}-${tier}`}
+                  >
+                    {cellText(row, cell, t)}
+                  </ThemedText>
+                </View>
+              );
+            })}
           </View>
-        </>
-      )}
+        );
+      })}
+
+      <View style={styles.divider} accessibilityElementsHidden />
+      <View style={styles.footer}>
+        <ThemedText style={styles.note}>{t('capability.note')}</ThemedText>
+        {onUpgradePress ? (
+          <Pressable
+            onPress={onUpgradePress}
+            style={({ pressed }) => [styles.ctaButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('capability.seePlans')}
+            accessibilityHint={t('capability.seePlansHint')}
+          >
+            <ThemedText style={styles.ctaButtonText}>{t('capability.seePlans')}</ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
     </ThemedView>
   );
 }
@@ -324,154 +202,34 @@ const makeStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.border ?? '#E2E8F0',
       overflow: 'hidden',
-      marginHorizontal: 16,
       marginVertical: 8,
     },
-
-    // ── Header ──
-    headerRow: {
-      flexDirection: 'row',
-      backgroundColor: colors.surfaceSecondary,
-      paddingVertical: 10,
-    },
-    headerText: {
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.6,
-      color: colors.textSecondary,
-      textTransform: 'uppercase',
-    },
-    proHeaderContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 4,
-    },
-    proHeaderText: {
-      color: brand.pro,
-    },
-    proBadge: {
-      backgroundColor: brand.pro,
-      borderRadius: 4,
-      paddingHorizontal: 4,
-      paddingVertical: 1,
-    },
-    proBadgeText: {
-      color: '#FFFFFF',
-      fontSize: 9,
-      fontWeight: '800',
-    },
-
-    // ── Cells ──
-    cell: {
-      paddingVertical: 12,
-      paddingHorizontal: 10,
-    },
-    featureCell: {
-      flex: 1,
-    },
-    tierCell: {
-      width: 64,
-    },
-    centeredCell: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-
-    // ── Rows ──
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    rowEven: {
-      backgroundColor: colors.background,
-    },
-    rowOdd: {
-      backgroundColor: colors.surfaceSecondary,
-    },
-    rowHighlighted: {
-      backgroundColor: brand.accentSurface,
-    },
-    rowLast: {
-      // No bottom border radius rounding needed — container clips it
-    },
-    rowDivider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: colors.border ?? '#E2E8F0',
-      marginHorizontal: 10,
-    },
-
-    // ── Feature label ──
-    featureLabelRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    highlightDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: brand.accentDark,
-      flexShrink: 0,
-    },
-    featureText: {
-      fontSize: 14,
-      color: colors.text,
-      lineHeight: 20,
-      flex: 1,
-    },
-    featureTextHighlighted: {
-      color: brand.accentDark,
-      fontWeight: '600',
-    },
-
-    // ── Divider ──
-    divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: colors.border ?? '#E2E8F0',
-    },
-
-    // ── CTA ──
-    ctaContainer: {
-      padding: 16,
-      alignItems: 'center',
-      gap: 8,
-      backgroundColor: brand.proSurface,
-    },
-    ctaHint: {
-      fontSize: 13,
-      color: colors.textSecondary,
-      textAlign: 'center',
-      lineHeight: 18,
-    },
+    headerRow: { flexDirection: 'row', backgroundColor: colors.surfaceSecondary, paddingVertical: 4 },
+    headerText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.4, color: colors.textSecondary },
+    cell: { paddingVertical: 10, paddingHorizontal: 6 },
+    featureCell: { flex: 1, paddingLeft: 10 },
+    tierCell: { width: 76 },
+    centeredCell: { alignItems: 'center', justifyContent: 'center' },
+    row: { flexDirection: 'row', alignItems: 'center' },
+    rowEven: { backgroundColor: colors.background },
+    rowOdd: { backgroundColor: colors.surfaceSecondary },
+    featureText: { fontSize: 14, color: colors.text, lineHeight: 20 },
+    cellText: { fontSize: 12, color: colors.text, textAlign: 'center', lineHeight: 16 },
+    included: { color: colors.tintText, fontSize: 16, fontWeight: '700' },
+    notIncluded: { color: colors.textSecondary, fontSize: 16 },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border ?? '#E2E8F0' },
+    footer: { padding: 12, gap: 8 },
+    note: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
     ctaButton: {
-      backgroundColor: brand.pro,
+      alignSelf: 'flex-start',
+      borderWidth: 1.5,
+      borderColor: brand.primary,
       borderRadius: 10,
-      paddingVertical: 12,
-      paddingHorizontal: 28,
-      alignSelf: 'stretch',
-      alignItems: 'center',
-      shadowColor: brand.pro,
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.25,
-      shadowRadius: 6,
-      elevation: 4,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      minHeight: 44,
+      justifyContent: 'center',
     },
-    ctaButtonPressed: {
-      opacity: 0.88,
-      transform: [{ scale: 0.985 }],
-      backgroundColor: brand.proDark,
-    },
-    ctaButtonText: {
-      color: '#FFFFFF',
-      fontSize: 15,
-      fontWeight: '700',
-      letterSpacing: 0.3,
-    },
-    ctaPricingNote: {
-      fontSize: 12,
-      color: colors.textSecondary,
-      textAlign: 'center',
-      lineHeight: 18,
-    },
+    ctaButtonText: { color: colors.tintText, fontSize: 14, fontWeight: '600' },
+    pressed: { opacity: 0.8 },
   });

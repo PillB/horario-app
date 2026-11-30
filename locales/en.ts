@@ -238,10 +238,11 @@ export const en = {
     },
     invite: {
       title: 'Build your team',
-      desc: 'Add workers to unlock auto-assign and coverage tracking. Each worker added means fewer scheduling gaps.',
-      cta: 'Invite a team member →',
-      ctaA11y: 'Invite a team member to your roster',
-      ctaHint: 'Opens the invite code for your team',
+      desc: 'Add the people you schedule in the Scheduler\'s Team step. Workers cannot sign in or join with a code yet.',
+      addPeople: 'Add people →',
+      addPeopleHint: 'Opens the Team step of the Scheduler',
+      cta: 'Team code (joining is coming soon)',
+      ctaHint: 'Shows your team code. Joining a team with it is not built yet',
     },
     personalizedActions: {
       title: 'Personalized actions',
@@ -304,6 +305,8 @@ export const en = {
       help: 'Auto-assign applies this location\'s labor rules and time zone, and new shifts are saved for it.',
       none: 'Pick a location. Until you do, auto-assign applies no labor rules.',
       hint: 'Use this location. Time zone {zone}',
+      lockedName: '{name} (not covered by your plan)',
+      lockedNotice: '{name} is not covered by your {plan} plan. Its shifts are read-only until you add it to your plan or remove a location.',
     },
     edit: {
       edit: 'Edit',
@@ -510,7 +513,7 @@ export const en = {
       ci: 'CI: {low} – {high}',
       confidence: '{pct}% confidence',
       source: 'Source: {src}',
-      sourceLabelModel: 'AI forecast',
+      sourceLabelModel: 'Statistical forecast',
       sourceLabelOverride: 'Manual entry',
       sourceLabelPos: 'POS import',
       sourceLabelFallback: 'Quick setup',
@@ -527,7 +530,7 @@ export const en = {
       intervalRange: '{pct}% range: {low} – {high}',
       historyEndsNote: 'Shift history ends {days} days ago; the days since count as no demand. Log recent shifts for a better forecast.',
       signalsTruncatedNote: 'Too many demand signals to load: the oldest past signals were left out.',
-      tooltip: '📈 Demand targets tell the scheduler how many workers you need per role per day. Start with "Quick setup" to seed a week of baseline demand, then run a forecast to get AI-powered targets based on your historical shifts and external signals.',
+      tooltip: '📈 Demand targets tell the scheduler how many workers you need per role per day. Start with "Quick setup" to seed a week of baseline demand, then run a forecast to get targets from your past shifts and external signals.',
       posTab: 'POS Import',
       posRole: 'Assign to role',
       posRevenuePerHour: 'Revenue / worker-hour ($)',
@@ -570,6 +573,9 @@ export const en = {
       posPreviewHeaderCovers: 'Covers',
       posCsvA11yHint: 'Paste CSV with columns: date, revenue, covers, notes',
       posPreviewCount: '{n} of {total} rows shown',
+      forecastProOnly: 'The demand forecast is part of the Pro plan. You are on {plan}. Manual demand targets still work.',
+      forecastProOnlyHint: 'Not available on your plan',
+      runForecastHint: 'Runs the demand forecast for this date and role',
     },
 
     roster: {
@@ -634,6 +640,10 @@ export const en = {
       noFile: 'No file selected',
       csvHelp: 'Accepted format: date (YYYY-MM-DD), revenue (number), covers (optional integer), notes (optional text). Up to 1,000 rows per upload.',
       dropHint: 'Drag & drop a .csv file here, or tap to browse',
+      proOnly: 'Uploading sales is part of the Pro plan. You are on {plan}.',
+      previewPasted: 'Preview pasted rows',
+      previewPastedHint: 'Checks the pasted rows and shows them before anything is saved',
+      chooseFileHint: 'Opens a file picker for a .csv file',
     },
 
     workerPicker: {
@@ -649,6 +659,14 @@ export const en = {
       notFound: 'No shift template has this ID.',
       chipsLabel: 'Or pick a template:',
       selectTemplate: 'Select template',
+    },
+    salesAdjusted: {
+      title: 'Sales-adjusted forecast',
+      basedOn: 'Based on {n} day(s) of sales.',
+      shortHistory: 'Fewer than {n} days of sales: treat these adjustments as rough.',
+      people: 'people',
+      rowA11y: '{date} {role}: {base} to {adjusted} people',
+      more: '{n} more not shown',
     },
   },
 
@@ -689,6 +707,55 @@ export const en = {
     notDelivered: 'Messages are saved with the shift. They are not delivered yet: no push, SMS or email channel is connected.',
     empty: 'No messages saved for this shift.',
     statusPending: 'Saved, not delivered',
+    saved: '✓ Saved with the shift (not delivered)',
+    saving: 'Saving…',
+    saveFailed: 'The message could not be saved. Try again.',
+    actions: {
+      compose: 'Write a note',
+      composeHint: 'Opens messages you can save with this shift',
+      shiftOpen: 'Save "shift open" note',
+      replacementFound: 'Save "replacement found" note',
+      saveHint: 'Saves the message with the shift. Nobody is notified',
+      templateHint: 'Saves this message with the shift. Nobody is notified',
+    },
+    sheet: {
+      title: 'Save a message with this shift',
+      customTitle: 'Your message',
+      back: 'Templates',
+      backHint: 'Goes back to the message templates',
+      closeHint: 'Closes without saving',
+      custom: 'Write your own…',
+      customHint: 'Type a message to save with this shift.',
+      placeholder: 'Type your message…',
+      inputA11y: 'Message text',
+      save: 'Save message',
+    },
+    template: {
+      needReplacement: {
+        label: 'Need a replacement',
+        body: 'We need a replacement for this shift. Reply if you can cover it.',
+      },
+      shiftAvailable: {
+        label: 'Shift open to pick up',
+        body: 'This shift is open. Reply if you can take it.',
+      },
+      urgentCoverage: {
+        label: 'Urgent: cover needed today',
+        body: 'We need someone to cover this shift today. Reply as soon as you can.',
+      },
+      reminderTomorrow: {
+        label: 'Reminder: shift tomorrow',
+        body: 'Reminder: you have this shift tomorrow. Please confirm you will be there.',
+      },
+      scheduleChange: {
+        label: 'Schedule changed',
+        body: 'The schedule has changed. Check your upcoming shifts.',
+      },
+      replacementConfirmed: {
+        label: 'Replacement found',
+        body: 'A replacement has been confirmed for this shift.',
+      },
+    },
   },
 
   teamTools: {
@@ -744,7 +811,7 @@ export const en = {
     },
     title: 'Analytics',
     subtitle: 'Scheduling performance at a glance.',
-    tooltip: '📊 Real-time scheduling metrics. Coverage rate shows how much demand you\'re filling. Revenue at risk estimates what uncovered slots cost you. Worker hours tracks fairness across your team. Check this tab after publishing shifts.',
+    tooltip: '📊 Scheduling metrics for the period you pick. Coverage rate shows how much demand you\'re filling. Revenue at risk estimates what uncovered slots cost you. Worker hours tracks fairness across your team. Check this tab after publishing shifts.',
     coverageLabel: 'Coverage',
     coverageSub: 'of demand filled',
     draftsPending: 'Drafts pending',
@@ -768,6 +835,55 @@ export const en = {
     retryA11y: 'Retry loading analytics',
     retryA11yHint: 'Attempts to reload scheduling data',
     errorPrefix: '',
+    recs: {
+      criticalGap: {
+        title: 'Cover {role} on {date}',
+        desc: '{required} {role} needed on {date}, {available} available: {gap} short.',
+        action: 'In Scheduler → Roster, add {gap} {role} shift(s) on {date}, or auto-assign that week.',
+      },
+      warningGap: {
+        title: '{role} short on {date}',
+        desc: '{role} on {date} is {gap} below the demand target.',
+        action: 'In Scheduler → Roster, add {gap} {role} shift(s) on {date}.',
+      },
+      highLoad: {
+        title: 'Spread {name}\'s hours',
+        desc: '{name} is booked for {pct}% of the hours they are available ({assigned} of {available} h).',
+        action: 'In Scheduler → Roster, move one or two of {name}\'s upcoming shifts to someone with fewer hours.',
+      },
+      mediumLoad: {
+        title: 'Watch the load of {n} people',
+        desc: '{n} people (including {names}) are booked for 70–90% of the hours they are available.',
+        action: 'Check their upcoming shifts in Scheduler → Roster before adding more.',
+      },
+      uncovered: {
+        title: 'Fill the open shifts',
+        desc: 'About {amount} in sales is at risk from shifts nobody covers.',
+        action: 'In Scheduler → Roster, auto-assign the week to fill what your team\'s availability allows.',
+      },
+      noWorkers: {
+        title: 'Add your team',
+        desc: 'No one is on the team yet. Auto-assign and coverage need at least one person.',
+        action: 'In Scheduler → Team, add the people you schedule.',
+      },
+      lowCoverage: {
+        title: 'Fill open coverage gaps',
+        desc: 'Only {rate}% of demand is covered in this period.',
+        action: 'In Scheduler → Roster, assign people to the open demand or auto-assign the week.',
+      },
+      hire: {
+        title: 'Demand is outgrowing the team',
+        insight: 'Open positions are projected to grow for {n} role(s) over the next 14 days.',
+        evidence: '{role}: {n} more needed',
+        action: 'Plan to hire for these roles, then add the new people in Scheduler → Team with their availability.',
+      },
+      crossTrain: {
+        title: 'Train backups for busy roles',
+        insight: '{n} people carry most of the hours they are available for.',
+        evidence: '{n} people above 90% of their available hours',
+        action: 'Pick one or two backups per busy role, train them, and list the skill on their profile in Scheduler → Team.',
+      },
+    },
   },
 
   // ─── Auth screens ──────────────────────────────────────────────────────────
@@ -814,7 +930,7 @@ export const en = {
       signInLink: 'Sign in',
       signInLinkA11y: 'Sign in',
       signInLinkHint: 'Opens the sign-in form',
-      trustText: 'No card needed · If you stop paying, you keep your data and move to the free plan',
+      trustText: 'No card needed · If you stop paying, you keep your data and move to the free plan (read-only over its limits)',
       verify: {
         title: 'Check your email',
         emoji: '📬',
@@ -850,7 +966,7 @@ export const en = {
     close: 'Close',
     closeHint: 'Closes the plans and returns to the app',
     perLocation: 'Prices are per location. No per-employee fees.',
-    trialRunning: 'Your Pro trial has {n} day(s) left. Afterwards you move to Gratis and keep all your data.',
+    trialRunning: 'Your Pro trial has {n} day(s) left. Afterwards you move to Gratis and keep all your data. With more people than Gratis covers the schedule becomes read-only, and locations beyond its one are locked, until you upgrade or remove some.',
     intervalLabel: 'Billing period',
     intervalHint: 'Shows the prices for this billing period',
     monthly: 'Monthly',
@@ -865,7 +981,7 @@ export const en = {
     choose: 'Choose {plan}',
     chooseHint: 'Opens the secure payment page',
     checkoutOpenFailed: 'The payment page could not be opened. Try again.',
-    checkoutSoon: 'Online payment is not available yet. You do not need to do anything now: when your trial ends you stay on Gratis and keep all your data.',
+    checkoutSoon: 'Online payment is not available yet. You do not need to do anything now: when your trial ends you move to Gratis and keep all your data. With more people than Gratis covers the schedule becomes read-only, and locations beyond its one are locked, until you upgrade or remove some.',
     trialTerms: 'Every new business gets Pro free for {n} days. No card needed.',
     planned: 'Planned for the paid plans, not available yet: shift swaps, time off requests, a PIN clock and an hours export.',
     feature: {
@@ -943,30 +1059,27 @@ export const en = {
 
   // ─── Team invite modal ─────────────────────────────────────────────────────
   teamInvite: {
-    managerTitle: 'Invite a Team Member',
-    workerTitle: 'Join Your Manager\'s Team',
-    managerSubtitle: 'Share this code with your worker so they can join your team.',
-    workerSubtitle: 'Enter the invite code your manager shared with you.',
-    inviteCodeLabel: 'Invite Code',
+    title: 'Team code',
+    notBuilt: 'Joining a team with this code is not built yet: nobody can use it to sign in or to see your schedule. To schedule someone, add them in the Scheduler\'s Team step.',
+    codeLabel: 'Team code',
     workerEmailLabel: 'Worker\'s email (optional)',
     workerEmailPlaceholder: 'worker@example.com',
-    emailNote: 'For your reference only — no email will be sent.',
-    copyCode: 'Copy Code',
-    codeShared: '✓ Code shared!',
-    regenerate: 'Regenerate',
-    joinTeam: 'Join Team',
-    joinedTitle: 'You\'ve joined the team!',
-    joinedSub: 'Joined! Welcome to the team.',
-    invalidCode: 'Invalid code. Ask your manager for the correct code.',
+    emailNote: 'For your reference only: it is not saved and no email is sent.',
+    copyCode: 'Share code',
+    copyA11y: 'Share the team code',
+    copyHint: 'Opens the share sheet with the code and a note that joining is not available yet',
+    shareMessage: 'My Horario team code is {code}. Joining a team with a code is not available yet.',
+    codeShared: '✓ Code shared',
+    regenerate: 'New code',
+    regenerateA11y: 'Make a new team code',
+    regenerateHint: 'Replaces the code kept on this device',
     close: 'Close',
-    closeA11y: 'Close modal',
-    inviteCodeInputA11y: 'Enter invite code',
-    copyA11y: 'Copy invite code',
-    regenerateA11y: 'Regenerate invite code',
-    joinA11y: 'Join team with invite code',
-    emailInputA11y: 'Worker email address input',
-    errorRegenerate: 'Could not regenerate code. Please try again.',
-    errorShare: 'Could not share the code. Please copy it manually.',
+    closeA11y: 'Close the team code',
+    closeHint: 'Returns to Home',
+    emailInputA11y: 'Worker email address',
+    errorTitle: 'Something went wrong',
+    errorRegenerate: 'Could not make a new code. Please try again.',
+    errorShare: 'Could not share the code. Please copy it by hand.',
   },
 
   // ─── Language selector ─────────────────────────────────────────────────────
@@ -1006,80 +1119,6 @@ export const en = {
     backHint: 'Returns to the previous step',
     nextHint: 'Moves to the next step',
   },
-  manager: {
-    step1: {
-      title: 'Welcome to Your Command Centre',
-      desc: 'This is your Home dashboard — a live snapshot of today\'s coverage, pending approvals, and team activity the moment you log in.',
-      why: 'Managers who review their dashboard daily catch coverage gaps before they become costly call-outs. Starting here keeps your entire operation visible at a glance.',
-    },
-    step2: {
-      title: 'Build Your Scheduling Streak',
-      desc: 'Your streak tracks how consistently you publish schedules on time, giving your team the advance notice they need to plan their lives.',
-      why: 'Unpredictable schedules are linked to distress and poor sleep for staff (Schneider & Harknett, American Sociological Review, 2019).',
-    },
-    step3: {
-      title: 'Meet the Scheduler',
-      desc: 'The Scheduler tab is where you build, edit, and publish weekly rosters using a drag-and-drop visual timeline for every role and location.',
-      why: 'A centralised visual scheduler eliminates double-bookings and reduces the back-and-forth emails that steal hours from your week.',
-    },
-    step4: {
-      title: 'Add Your First Team Member',
-      desc: 'Invite a worker by entering their name and contact details so Horario can match them to shifts and send automatic notifications.',
-      why: 'Getting your roster into the system unlocks auto-scheduling, conflict detection, and real-time coverage alerts that save managers an average of 5 hours per week.',
-      action: 'Add your first worker above ↑',
-    },
-    step5: {
-      title: 'Capture Team Availability',
-      desc: 'Set or review availability windows for your team members so the scheduler only offers shifts they can actually work.',
-      why: 'Scheduling against confirmed availability is the single biggest driver of shift acceptance rates — teams using Horario see up to 35% fewer swap requests when availability is set upfront.',
-      action: 'Set availability for a team member above ↑',
-    },
-    step6: {
-      title: 'Create a Shift Template',
-      desc: 'Save a reusable shift template — name, role, start time, and duration — so you can drop consistent shifts onto the calendar in seconds.',
-      why: 'Templates reduce schedule-build time by up to 60% by removing repetitive data entry, letting you focus on optimising coverage rather than re-typing the same shifts every week.',
-      action: 'Create your first shift template above ↑',
-    },
-    step7: {
-      title: 'Assign Your First Shift',
-      desc: 'Drag your new template onto the timeline or tap a cell to assign a shift to a team member for an upcoming day.',
-      why: 'Publishing even one assigned shift activates Horario\'s notification pipeline, so your team immediately experiences the reliability that drives higher engagement and retention.',
-      action: 'Assign a shift to a team member above ↑',
-    },
-    step8: {
-      title: 'Forecast Demand Like a Pro',
-      desc: 'Horario analyses historical traffic, sales, and headcount data to recommend optimal staffing levels before you even open the scheduler.',
-      why: 'Demand-informed scheduling helps operators cut excess labour costs by an average of 15% while maintaining service quality — you now have everything you need to schedule smarter from day one.',
-    },
-  },
-  worker: {
-    step1: {
-      title: 'Welcome to Your Schedule Hub',
-      desc: 'This is your Home screen — see your next shift, any open messages from your manager, and your team\'s live roster the moment you open the app.',
-      why: 'Having your schedule and communications in one place means no more missed shifts from lost text threads or forgotten paper printouts.',
-    },
-    step2: {
-      title: 'Grow Your Reliability Streak',
-      desc: 'Your streak reflects how consistently you keep your availability up to date, helping your manager schedule you for shifts that actually fit your life.',
-      why: 'Workers with complete, current availability profiles receive more preferred shifts and are first in line when extra hours become available.',
-    },
-    step3: {
-      title: 'See the Full Team Schedule',
-      desc: 'The Scheduler tab shows the published roster for your location so you always know who you\'re working with and can plan around your colleagues\' shifts.',
-      why: 'Visibility into the full team schedule makes shift swaps faster and reduces the confusion that leads to understaffed days and stressful surprises.',
-    },
-    step4: {
-      title: 'Set Your Availability Now',
-      desc: 'Tell your manager exactly when you\'re available to work so every shift you\'re offered is one you can genuinely accept.',
-      why: 'Teams using Horario report 35% fewer last-minute conflicts when all members set their availability upfront — your input directly improves the whole team\'s schedule quality.',
-      action: 'Set your weekly availability above ↑',
-    },
-    step5: {
-      title: 'You\'re Ready to Roll',
-      desc: 'You\'ve explored your dashboard, learned about streaks, seen the team schedule, and locked in your availability — your scheduling experience starts strong from here.',
-      why: 'Workers who complete onboarding are significantly more confident managing shift changes, requesting time off, and communicating with their team entirely inside Horario.',
-    },
-  },
   mode: {
     pickTitle: 'Choose your guide',
     pickDesc: 'Select a tour to explore different parts of the app.',
@@ -1100,112 +1139,62 @@ export const en = {
     step1: {
       title: 'Welcome to Horario',
       desc: 'This is your Home dashboard — see your scheduling health, upcoming shifts, and staffing gaps at a glance.',
-      why: 'A daily dashboard check keeps you ahead of gaps before they become no-shows.',
     },
     step2: {
       title: 'Your Scheduling Streak',
       desc: 'Your streak tracks how consistently you keep your team schedule up to date. The higher your streak, the more reliable your roster becomes.',
-      why: 'Steadier schedules raised sales 7% and labour productivity 5% in a randomised Gap store experiment (Williams, Lambert & Kesavan, 2018).',
     },
     step3: {
       title: 'The Scheduler Tab',
       desc: 'The Scheduler is where you build your team, set availability, create shift templates, and publish the roster.',
-      why: 'Centralised scheduling eliminates double-bookings and gives your whole team a single source of truth.',
     },
     step4: {
       title: 'Demand Forecasting',
       desc: 'Use historical data and POS imports to predict how many staff you need on any given day.',
-      why: 'Demand-aware scheduling cuts excess labour costs while keeping service quality high.',
     },
     step5: {
       title: 'Analytics Dashboard',
-      desc: 'Track coverage rate, revenue at risk, hours distribution, and fairness score — all in real time.',
-      why: 'Coverage, hours and fairness side by side show where the schedule is thin before a shift starts.',
-    },
-  },
-  home: {
-    step1: {
-      title: 'Your Command Centre',
-      desc: 'The Home tab gives you an instant health check: shifts scheduled this week, open gaps, and your roster reliability streak.',
-      why: 'Managers who review this dashboard daily catch gaps before they become a crisis.',
-    },
-    step2: {
-      title: 'Week at a Glance',
-      desc: 'The week stats card shows how many shifts are scheduled and how many roles still need to be filled.',
-      why: 'A single number for gaps vs scheduled shifts is faster to act on than scrolling through a full roster.',
-    },
-    step3: {
-      title: 'Schedules posted ahead',
-      desc: 'Counts the weeks whose schedule was published ahead of time, from when shifts were really published. There is nothing to log.',
-      why: 'Unpredictable schedules are linked to distress and poor sleep for staff (Schneider & Harknett, 2019).',
-    },
-    step4: {
-      title: 'Upcoming Shifts',
-      desc: 'See every shift scheduled for the coming days — worker name, template, and time — at a glance.',
-      why: 'Knowing what\'s ahead lets you spot thin coverage before the shift starts.',
-    },
-    step5: {
-      title: 'Staffing Gaps',
-      desc: 'Any role that has fewer assigned workers than required shows up here as an open gap.',
-      why: 'Every uncovered gap is potential lost revenue. Closing them early keeps service running smoothly.',
-    },
-    step6: {
-      title: 'Quick Actions',
-      desc: 'Jump directly to Add Availability, Build Shifts, or Publish Roster — the three most common scheduling tasks.',
-      why: 'One tap to the right screen saves the time it takes to navigate and scroll, making daily scheduling 30% faster.',
+      desc: 'Track coverage rate, revenue at risk, hours distribution and fairness score for the period you choose.',
     },
   },
   scheduler: {
     step1: {
       title: 'Add a Team Member',
       desc: 'Enter the worker\'s name, role (e.g. Barista, Server), and skills separated by commas.',
-      why: 'Every person on your roster needs a profile so the auto-assign engine can match them to the right shifts.',
-      action: 'Fill in the worker form above and tap "Add worker" to continue ↑',
     },
     step2: {
       title: 'Set Availability',
       desc: 'Tell Horario when your team members are available — day of week, start time, and end time.',
-      why: 'Scheduling against confirmed availability is the single biggest driver of shift acceptance — teams see 35% fewer swap requests.',
-      action: 'Add an availability window above and tap "Add availability" to continue ↑',
     },
     step3: {
       title: 'Create a Shift Template',
       desc: 'A template is a reusable shift definition — name, role, start time, end time, and minimum workers required.',
-      why: 'Templates cut schedule-build time by 60% by removing repetitive data entry every week.',
-      action: 'Fill in the template form above and tap "Add template" to continue ↑',
     },
     step4: {
       title: 'Assign Your First Shift',
       desc: 'Pick a worker, pick a template, enter a date, and publish. Horario validates availability and role match automatically.',
-      why: 'Publishing even one assigned shift activates the notification pipeline, so your team experiences reliability from day one.',
-      action: 'Assign a shift above and tap "Save and notify team" to continue ↑',
     },
     step5: {
       title: 'Forecast Demand',
       desc: 'Set how many staff you need per role per day. Use Homogeneous mode for uniform weeks, Manual for specific dates, or POS CSV import for data-driven forecasts.',
-      why: 'Demand-informed scheduling helps operators cut excess labour costs by an average of 15% while maintaining service quality.',
     },
   },
   analytics: {
     step1: {
       title: 'Coverage KPIs',
       desc: 'Coverage Rate shows the percentage of required shifts that are filled. Draft shifts are waiting to be published.',
-      why: 'Keeping coverage above 80% is the threshold where service quality is reliably maintained.',
     },
     step2: {
       title: 'Revenue at Risk',
       desc: 'Every uncovered gap has a cost. This figure estimates potential revenue lost from understaffed shifts.',
-      why: 'Operators who track revenue at risk close gaps 2x faster than those who don\'t.',
     },
     step3: {
       title: 'Hours Distribution',
       desc: 'See how total scheduled hours are spread across your team. Uneven bars indicate one worker is carrying more load.',
-      why: 'Balanced hours improve team morale and reduce burnout — the two biggest drivers of unexpected absences.',
     },
     step4: {
       title: 'Fairness Score',
       desc: 'The fairness gauge measures how evenly hours are distributed. A lower score (greener) means a fairer schedule.',
-      why: 'Teams with a fairness score below 4 report 25% higher shift acceptance rates.',
     },
   },
   completed: {
@@ -1218,38 +1207,28 @@ export const en = {
   capability: {
     header: {
       feature: 'Feature',
-      free: 'Free',
-      pro: 'Pro',
     },
-    unlimitedWorkers: 'Unlimited workers',
-    shiftTemplates: 'Shift templates',
-    availabilityTracking: 'Availability tracking',
-    rosterAssignment: 'Roster assignment',
-    demandTargets: 'Demand targets',
-    posCsvImport: 'POS CSV import',
-    autoAssign: 'Unlimited auto-schedule',
-    advancedAnalytics: 'Advanced analytics',
-    multiLocation: 'Multi-location',
-    messaging: 'Messaging & comms',
-    prioritySupport: 'Priority support',
-    upgrade: {
-      title: 'Unlock Pro features',
-      body: 'Remove restrictions and access advanced tools.',
-      cta: 'Upgrade to Pro',
-      ctaHint: 'Opens the billing page to start your Pro subscription',
-      price: 'Plans from US$19 per location a month · Cancel anytime',
+    row: {
+      people: 'People on the team',
+      locations: 'Locations',
+      autoSchedule: 'Auto-filled weeks',
+      scheduling_manual_assign: 'Build and publish schedules',
+      availability: 'Availability',
+      labor_law_warnings: 'Labor-law warnings with the rule cited',
+      uncovered_loss_metric: 'Sales at risk from open shifts',
+      demand_forecast: 'Demand forecast',
+      integrations_pos: 'Sales CSV upload',
     },
+    unlimited: 'Unlimited',
+    perPaidLocation: '1 per paid location',
+    weeksPerMonth: '{n} a month',
     icon: {
       included: 'Included',
       notIncluded: 'Not included',
-      proOnlyLocked: 'Pro only, locked',
     },
-    a11y: {
-      proOnly: 'Pro only',
-      currentlyLocked: 'currently locked',
-      availableWithPro: 'available with Pro',
-      includedInFreeAndPro: 'included in Free and Pro',
-    },
+    note: 'Paid plans are priced per location. Prices and the free trial are on the plans screen.',
+    seePlans: 'See plans',
+    seePlansHint: 'Opens the plans and prices',
   },
   advancedControls: {
     title: 'Advanced controls',
@@ -1400,6 +1379,7 @@ export const en = {
       ruleWeekly: 'at most {value} h a week',
       ruleBreak: '{value} min break after {after} h',
     },
+    locked: 'Not covered by your {plan} plan: it cannot be edited and its shifts are read-only until you add it to your plan or remove a location.',
   },
 
   profile: {
@@ -1431,7 +1411,7 @@ export const en = {
       upgradeButton: 'Upgrade to Pro',
       upgradeButtonA11y: 'Upgrade to Pro',
       upgradeButtonHint: 'Opens the billing page to start a Pro subscription',
-      trialLeft: 'Pro trial: {n} day(s) left. Afterwards you move to Gratis and keep all your data.',
+      trialLeft: 'Pro trial: {n} day(s) left. Afterwards you move to Gratis and keep all your data; over its limits the schedule is read-only until you upgrade or remove people or locations.',
       gratisDesc: 'Up to 10 people, 1 location and 1 auto-filled week a month.',
       paidDesc: 'Thank you for supporting the app.',
       until: 'Active until {date}.',
@@ -1441,7 +1421,6 @@ export const en = {
       seePlansHint: 'Opens the plans and prices',
       adminButton: 'Access grants',
       adminButtonHint: 'Opens the platform admin screen',
-      pricingNote: 'Cancel anytime.',
     },
     settings: {
       sectionTitle: 'Settings',
@@ -1588,7 +1567,7 @@ export const en = {
       q3: 'Is it really free?',
       a3: 'Yes: 1 location, up to 10 people and 1 auto-filled week a month, with no time limit. New businesses get every Pro feature free for the first 14 days. We never ask for a card to start.',
       q4: 'What happens to my data if I stop paying?',
-      a4: 'You move to the free plan and keep your data.',
+      a4: 'You move to the free plan and keep your data. With more people or locations than the free plan covers, the schedule becomes read-only and the extra locations are locked until you upgrade or remove some.',
       q5: 'Does it use artificial intelligence?',
       a5: 'The schedule is built by an optimization method that follows your rules, and the legal checks come from written rules with their sources, not from a chatbot. You always decide what to publish.',
     },
@@ -1618,6 +1597,12 @@ export const en = {
       back: 'Back to Horario',
       backHint: 'Returns to your profile and plan',
     },
+  },
+  notFound: {
+    title: 'Page not found',
+    body: 'This page does not exist.',
+    home: 'Go to Home',
+    homeHint: 'Opens the Home screen',
   },
 } as const;
 

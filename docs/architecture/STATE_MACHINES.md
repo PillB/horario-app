@@ -202,6 +202,8 @@ stateDiagram-v2
 
 Fixed (CHG-109): more locations than the plan covers (after a trial, a grant or a downgrade) was never enforced, so per-location pricing could be bypassed for good; now only the locations beyond the plan are locked. The oldest locations up to the plan's count (by `created_at`, then `id`) stay fully usable; an extra location cannot be edited and its shifts cannot be added, edited, moved, published or marked as told (402, "{name} is not covered by your {plan} plan…"). Workers, templates, time off, demand and every delete stay open. A roster edit is judged by both the new and the stored location, so a shift cannot be moved out of a locked location either. A plan that cannot be read now refuses gated actions with 503 instead of letting them through without limits; deletes need no plan read and stay open. An admin looking up an account id no longer starts that account's one trial.
 
+Up front (CHG-110): `getSubscription` returns `usage.lockedLocationIds` by the same rule, so the location picker and Profile mark those locations before a write is refused; the Pro-only forecast and sales upload are disabled with the reason on lower plans. Both only display the server's answer.
+
 Open: the location lock is checked in the proxy only (a read, then the write). A roster location must be '' or one of the account's locations (an edit may keep a value stored before that check), so a made-up value no longer passes the lock. The owner cannot choose which locations stay covered. An active subscription whose period ended long ago still counts if Paddle's cancel webhook was lost for good (needs a daily reconcile job, which Paddle recommends); a new Clerk organisation gets a new trial.
 
 ## 11. Paddle events
@@ -237,7 +239,7 @@ stateDiagram-v2
   UsedUp --> Under: UTC month changes
 ```
 
-Fixed (CHG-109): a retry after a lost answer was counted again or refused with "already used, nothing was added" although the first attempt had saved the week. A batch is a replay only when every row is already stored with the same id, date, worker and template; reused ids for other shifts fail with 409 (ids are fresh per run, so this only guards against a future change). A member could use up the manager's monthly run through `incrementAutoAssign`; it is manager-only now.
+Fixed (CHG-109): a retry after a lost answer was counted again or refused with "already used, nothing was added" although the first attempt had saved the week. A batch is a replay only when every row is already stored with the same id, date, worker and template; reused ids for other shifts fail with 409 (ids are fresh per run, so this only guards against a future change). A member could use up the manager's monthly run through `incrementAutoAssign`; it is manager-only now. Removed (CHG-110): `incrementAutoAssign` itself, a count in its own request with no caller; a run is now counted only by `apply_auto_assign` with its shifts.
 
 Open: the month boundary is UTC, not the business's time zone.
 

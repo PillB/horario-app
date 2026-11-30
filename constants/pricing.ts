@@ -83,41 +83,50 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
 
 // ─── Feature gates ────────────────────────────────────────────────────────────
 
-/** Feature → lowest plan that includes it. */
+/**
+ * Feature → lowest plan that includes it.
+ *
+ * Only some of these exist in the app; the rest are the research's plan for the
+ * tiers and are marked "planned" below. A planned gate must never be shown as
+ * included (the Profile table lists only `CAPABILITY_FEATURES` in
+ * components/CapabilityMatrix.tsx). The proxy enforces the limits in
+ * TIER_LIMITS and the Pro-only actions in `PRO_ACTIONS` (server/plans.ts);
+ * the other gates are not enforced anywhere yet.
+ */
 export const FEATURE_GATES: Record<string, SubscriptionTier> = {
   // Gratis
   'scheduling.view': 'gratis',
   'scheduling.manual_assign': 'gratis',
   'scheduling.publish': 'gratis',
-  'scheduling.auto_assign': 'gratis', // 3 a month, see TIER_LIMITS
+  'scheduling.auto_assign': 'gratis', // 1 auto-filled week a month on Gratis, see TIER_LIMITS
   'workers.manage': 'gratis',
   'availability': 'gratis',
-  'notifications.push': 'gratis',
+  'notifications.push': 'gratis', // planned: no push channel exists (the "told" flag is set by hand)
   'labor_law.warnings': 'gratis',
   'uncovered_loss_metric': 'gratis',
   'onboarding': 'gratis',
-  'swaps.view': 'gratis',
-  'time_off.view': 'gratis',
+  'swaps.view': 'gratis', // planned: no shift swaps
+  'time_off.view': 'gratis', // days off exist and are not gated (CHG-098)
 
   // Esencial
   'scheduling.auto_assign_unlimited': 'esencial',
-  'labor_law.explanations': 'esencial',
-  'labor_law.blocking': 'esencial',
-  'swaps.manage': 'esencial',
-  'open_shifts': 'esencial',
-  'time_off.manage': 'esencial',
-  'attendance.pin_clock': 'esencial',
-  'export.hours': 'esencial',
-  'support.email': 'esencial',
+  'labor_law.explanations': 'esencial', // not enforced: every plan sees the rule and its citation
+  'labor_law.blocking': 'esencial', // planned: findings warn, they never block a save
+  'swaps.manage': 'esencial', // planned
+  'open_shifts': 'esencial', // planned
+  'time_off.manage': 'esencial', // not enforced: days off are open on every plan
+  'attendance.pin_clock': 'esencial', // planned
+  'export.hours': 'esencial', // planned
+  'support.email': 'esencial', // planned: no support channel is promised in the app
 
   // Pro
-  'demand_forecast': 'pro',
-  'labor_cost_vs_sales': 'pro',
-  'integrations.pos': 'pro',
-  'multi_location': 'pro',
-  'attendance.peru_register': 'pro',
-  'scheduling.best_optimizer': 'pro',
-  'support.priority': 'pro',
+  'demand_forecast': 'pro', // enforced: forecast actions are in PRO_ACTIONS
+  'labor_cost_vs_sales': 'pro', // planned
+  'integrations.pos': 'pro', // enforced: uploadPosSales is in PRO_ACTIONS (CSV upload only, no live POS link)
+  'multi_location': 'pro', // see TIER_LIMITS.maxLocations and the per-location quota
+  'attendance.peru_register': 'pro', // planned
+  'scheduling.best_optimizer': 'pro', // planned: every plan runs the same optimizer
+  'support.priority': 'pro', // planned
 };
 
 // ─── Display ──────────────────────────────────────────────────────────────────
