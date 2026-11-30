@@ -18,14 +18,15 @@ const authEnabled = (process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '').starts
 
 function TourTriggerButton() {
   const { startTour } = useWelcomeTour();
+  const { t } = useT();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   return (
     <Pressable
       onPress={startTour}
       accessibilityRole="button"
-      accessibilityLabel="Start app tour"
-      accessibilityHint="Opens the welcome tour that explains each section of the app"
+      accessibilityLabel={t('ui.startTour')}
+      accessibilityHint={t('ui.startTourHint')}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={({ pressed }) => ({
         width: 28,

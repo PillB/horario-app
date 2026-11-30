@@ -327,7 +327,15 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     // Overlap on one weekday is refused by the database, for the single and the batch write.
     expect((await asA({ action: 'upsertAvailability', availability: { workerId: worker.id, dayOfWeek: 'Mon', fromTime: '08:00', toTime: '16:00' } })).status).toBe(200);
     const single = await asA({ action: 'upsertAvailability', availability: { workerId: worker.id, dayOfWeek: 'Mon', fromTime: '12:00', toTime: '20:00' } });
-    expect(single).toEqual({ status: 409, body: { error: 'This person is already available on Mon from 08:00 to 16:00. Nothing was saved. Change the hours, or remove that slot first' } });
+    // The trigger's own sentence, read back into params the app words in Spanish (CHG-110).
+    expect(single).toEqual({
+      status: 409,
+      body: {
+        error: 'This person is already available on Mon from 08:00 to 16:00. Nothing was saved. Change the hours, or remove that slot first',
+        code: 'AVAILABILITY_OVERLAP',
+        params: { day: 'Mon', from: '08:00', to: '16:00' },
+      },
+    });
     const batch = await asA({
       action: 'addAvailabilitySlots',
       availability: [
@@ -467,7 +475,7 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     const rosterIds = async () => ((await asA({ action: 'listRoster' })).body.shifts as { id: string }[]).map((s) => s.id);
 
     const plain = await asA({ action: 'deleteWorker', id: worker.id });
-    expect(plain).toEqual({ status: 409, body: { error: 'This person has shifts on the roster. Remove them again from the team list: their past shifts stay in the history and their upcoming shifts are removed' } });
+    expect(plain).toEqual({ status: 409, body: { error: 'This person has shifts on the roster. Remove them again from the team list: their past shifts stay in the history and their upcoming shifts are removed', code: 'IN_USE_WORKER' } });
 
     expect((await asB({ action: 'deleteWorker', id: worker.id, withShifts: true })).status).toBe(404);
     expect(await rosterIds()).toEqual(expect.arrayContaining([pastId, upcomingId]));
@@ -485,7 +493,7 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
 
     // No shift for former staff, by any route.
     const refused = await asA({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: '2099-03-09', workerId: worker.id, templateId: templateA, location: '', status: 'Draft' } });
-    expect(refused).toEqual({ status: 409, body: { error: 'This person is former staff. Restore them on the team step before giving them shifts' } });
+    expect(refused).toEqual({ status: 409, body: { error: 'This person is former staff. Restore them on the team step before giving them shifts', code: 'WORKER_ARCHIVED' } });
     const batch = await asA({ action: 'addRosterShifts', shifts: [{ id: randomUUID(), date: '2099-03-10', workerId: worker.id, templateId: templateA, location: '', status: 'Draft' }] });
     expect(batch.status).toBe(409);
 
@@ -510,7 +518,7 @@ describeIfDb('secure proxy tenant isolation (local Supabase)', () => {
     const template = (await asA({ action: 'upsertShiftTemplate', template: { name: `Used ${run}`, role: 'Barista', startTime: '09:00', endTime: '13:00', coverage: 1 } })).body.template as { id: string };
     expect((await asA({ action: 'upsertRosterShift', shift: { id: randomUUID(), date: '2099-03-03', workerId: worker.id, templateId: template.id, location: '', status: 'Draft' } })).status).toBe(200);
     const refused = await asA({ action: 'deleteShiftTemplate', id: template.id });
-    expect(refused).toEqual({ status: 409, body: { error: 'Shifts on the roster use this template. Remove or change those shifts first, or keep the template' } });
+    expect(refused).toEqual({ status: 409, body: { error: 'Shifts on the roster use this template. Remove or change those shifts first, or keep the template', code: 'IN_USE_TEMPLATE' } });
     expect((await asA({ action: 'deleteWorker', id: worker.id, withShifts: true })).status).toBe(200);
     expect((await asA({ action: 'deleteShiftTemplate', id: template.id })).status).toBe(200);
   });

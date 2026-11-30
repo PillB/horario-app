@@ -185,14 +185,10 @@ export function generateTacticalRecommendations(
       id: 'tac-publish-drafts',
       priority: priorityCounter++,
       category: 'scheduling',
-      title: 'Publish pending draft shifts',
-      description:
-        'Several shifts remain in Draft and are not visible to workers or counted toward ' +
-        'coverage. Publishing them will immediately improve your coverage metrics.',
-      action:
-        // Names the real buttons (components/scheduler/WeekActions.tsx); a test keeps them in step with the labels.
-        'Open the Scheduler\'s roster step and press "Publish N draft shifts" in the week box: it checks the week ' +
-        'against the labor rules, then publishes its drafts in one step. Then press "Share week" to send it to your team.',
+      title: msg('publishDrafts.title'),
+      description: msg('publishDrafts.desc'),
+      // Names the real buttons (components/scheduler/WeekActions.tsx) in each language; a test keeps them in step with the labels.
+      action: msg('publishDrafts.action'),
       estimatedRevenueImpact: Math.round(manyDraftsInsight.impactPct * 20),
       effort: 'low',
       timeframe: 'immediate',

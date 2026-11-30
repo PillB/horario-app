@@ -104,7 +104,7 @@ export default function SignInScreen() {
           // the history stack so the token cannot be reused on back-nav.
           router.replace(postAuthDestination as never);
         } else {
-          setError('Sign-in could not be completed. Please try again.');
+          setError(t('ui.signInFailed'));
           setLoading(false);
         }
       } catch (err: unknown) {
@@ -142,14 +142,14 @@ export default function SignInScreen() {
         await setActive({ session: result.createdSessionId });
         router.replace(postAuthDestination as never);
       } else {
-        setError('Sign-in could not be completed. Please try again.');
+        setError(t('ui.signInFailed'));
       }
     } catch (err: unknown) {
       setError(resolveClerkError(err));
     } finally {
       setLoading(false);
     }
-  }, [isLoaded, signIn, setActive, email, password, postAuthDestination, router]);
+  }, [isLoaded, signIn, setActive, email, password, postAuthDestination, router, t]);
 
   const canSubmit = Boolean(email.trim() && password) && !loading;
 

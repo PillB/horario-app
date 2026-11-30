@@ -38,11 +38,15 @@ export function sanitizeDisplayString(value: string): string {
  * `sanitizeDisplayString` for cases where you want to reject rather than silently fix.
  */
 export function validateDisplayString(value: string, fieldLabel: string): string | null {
-  if (/<|>|&[a-z]+;/i.test(value)) {
-    return `${fieldLabel} must not contain HTML characters.`;
-  }
-  if (/[\x00-\x08\x0B-\x1F\x7F-\x9F]/.test(value)) {
-    return `${fieldLabel} contains invalid characters.`;
-  }
+  const problem = displayStringProblem(value);
+  if (problem === 'html') return `${fieldLabel} must not contain HTML characters.`;
+  if (problem === 'control') return `${fieldLabel} contains invalid characters.`;
+  return null;
+}
+
+/** What `validateDisplayString` rejects, as a code the screen words in the user's language (CHG-110). */
+export function displayStringProblem(value: string): 'html' | 'control' | null {
+  if (/<|>|&[a-z]+;/i.test(value)) return 'html';
+  if (/[\x00-\x08\x0B-\x1F\x7F-\x9F]/.test(value)) return 'control';
   return null;
 }

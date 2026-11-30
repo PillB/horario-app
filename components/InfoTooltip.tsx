@@ -44,6 +44,7 @@ import {
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, brand } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 // Lazy-load createPortal only on web to avoid issues with native/SSR
 let createPortal: ((children: React.ReactNode, container: Element) => React.ReactPortal) | null = null;
@@ -74,7 +75,9 @@ function estimateCardHeight(content: string, cardWidth: number, maxH: number): n
   return Math.min(lines * LINE_H_PX + CARD_VERT_PAD, maxH);
 }
 
-export function InfoTooltip({ content, label = 'More information' }: Props) {
+export function InfoTooltip({ content, label: labelProp }: Props) {
+  const t = useOptionalT();
+  const label = labelProp ?? t('ui.moreInfo');
   const [visible, setVisible] = useState(false);
   const [cardPos, setCardPos] = useState<{ x: number; y: number } | null>(null);
   const [focused, setFocused] = useState(false);
@@ -222,9 +225,7 @@ export function InfoTooltip({ content, label = 'More information' }: Props) {
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={
-          isWeb
-            ? 'Shows help information for this section'
-            : 'Long press for help information'
+          isWeb ? t('ui.tooltipHintWeb') : t('ui.tooltipHintNative')
         }
         onPress={measureAndShow}
         onLongPress={!isWeb ? measureAndShow : undefined}
@@ -265,7 +266,7 @@ export function InfoTooltip({ content, label = 'More information' }: Props) {
             <Pressable
               style={[StyleSheet.absoluteFill, styles.backdrop]}
               onPress={hide}
-              accessibilityLabel="Close tooltip"
+              accessibilityLabel={t('ui.closeTooltipA11y')}
             />
             <View style={styles.nativeOverlay} pointerEvents="box-none">
               <View
@@ -288,9 +289,9 @@ export function InfoTooltip({ content, label = 'More information' }: Props) {
                     pressed && { backgroundColor: brand.primaryDark },
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel="Close"
+                  accessibilityLabel={t('ui.closeTooltip')}
                 >
-                  <ThemedText style={styles.closeText}>Got it ✓</ThemedText>
+                  <ThemedText style={styles.closeText}>{t('ui.gotIt')}</ThemedText>
                 </Pressable>
               </View>
             </View>

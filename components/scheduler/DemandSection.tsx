@@ -414,12 +414,12 @@ export const DemandSection = ({
   const parsePosPreview = useCallback((text: string): { rows: { date: string; revenue: number; covers: number | null; notes: string | null }[]; errors: string[] } => {
     const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const lines = rawLines.filter(l => l.trim() !== '');
-    if (lines.length < 2) return { rows: [], errors: ['CSV must have a header row and at least one data row.'] };
+    if (lines.length < 2) return { rows: [], errors: [t('csvErrors.needsHeader')] };
     const headerCells = splitCsvLine(lines[0]).map(h => h.trim().toLowerCase());
     const dateIdx = headerCells.indexOf('date');
     const revenueIdx = headerCells.indexOf('revenue');
-    if (dateIdx === -1) return { rows: [], errors: ['Missing required column: "date"'] };
-    if (revenueIdx === -1) return { rows: [], errors: ['Missing required column: "revenue"'] };
+    if (dateIdx === -1) return { rows: [], errors: [t('csvErrors.missingColumn', { column: 'date' })] };
+    if (revenueIdx === -1) return { rows: [], errors: [t('csvErrors.missingColumn', { column: 'revenue' })] };
     const coversIdx = headerCells.indexOf('covers');
     const notesIdx = headerCells.indexOf('notes');
     const dataLines = lines.slice(1);
@@ -429,15 +429,15 @@ export const DemandSection = ({
       const cells = splitCsvLine(dataLines[i]);
       // Real calendar days only: 2026-02-31 is rejected, not rolled over (CHG-089).
       const normDate = normaliseDateInput((cells[dateIdx] ?? '').trim());
-      if (!normDate) { errors.push(`Row ${i + 1}: invalid date`); continue; }
+      if (!normDate) { errors.push(t('csvErrors.invalidDate', { row: String(i + 1) })); continue; }
       const revenue = parseRevenueFn((cells[revenueIdx] ?? '').trim());
-      if (revenue === null || revenue < 0) { errors.push(`Row ${i + 1}: invalid revenue`); continue; }
+      if (revenue === null || revenue < 0) { errors.push(t('csvErrors.invalidRevenue', { row: String(i + 1) })); continue; }
       const covers = coversIdx !== -1 ? (parseInt((cells[coversIdx] ?? '').trim(), 10) || null) : null;
       const notes = notesIdx !== -1 ? ((cells[notesIdx] ?? '').trim() || null) : null;
       rows.push({ date: normDate, revenue, covers, notes });
     }
     return { rows, errors };
-  }, [splitCsvLine, parseRevenueFn]);
+  }, [splitCsvLine, parseRevenueFn, t]);
 
   const handlePosPreview = useCallback(() => {
     const { rows, errors } = parsePosPreview(pasteText);

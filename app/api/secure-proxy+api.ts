@@ -21,6 +21,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
 import { TIER_META, isSubscriptionTier, tierFromLegacy } from '@/constants/pricing';
+import { codedError, type ServerErrorCode, type ServerErrorParams } from '@/utils/serverErrors';
 import {
   ENTITLEMENT_COLUMNS,
   GRANTABLE_SOURCES,
@@ -77,6 +78,12 @@ type Result = { status: number; body: unknown };
 
 const ok = (body: unknown): Result => ({ status: 200, body });
 const fail = (status: number, error: string): Result => ({ status, body: { error } });
+/**
+ * A refusal the app can show in the user's language (CHG-110): `error` is the
+ * English sentence (en.serverErrors[code]), `code` and `params` let the client
+ * pick its own (utils/serverErrors.ts).
+ */
+const failCoded = (status: number, code: ServerErrorCode, params?: ServerErrorParams): Result => ({ status, body: codedError(code, params) });
 const badRequest = (error: string) => fail(400, error);
 const notFound = () => fail(404, 'Not found');
 
@@ -135,28 +142,40 @@ const MANAGER_ACTIONS = new Set([
 /** Writes open to members (their own data); they share the write rate limit. */
 const MEMBER_WRITE_ACTIONS = new Set(['upsertOnboarding', 'forecast']);
 
+// The sentences of our own triggers, read back into params for a coded refusal (CHG-110).
+const SHIFT_CLASH = /^This person already has a shift on (\S+) from (\S+) to (\S+)$/;
+const TEMPLATE_CLASH = /^With these times (.+) would be on two shifts at once on (\S+)\. Move or remove that shift first$/;
+const AVAILABILITY_CLASH = /^This person is already available on (\S+) from (\S+) to (\S+)$/;
+
 // 23P01 from our own triggers (roster_no_overlap, template_times_no_overlap,
 // worker_availability_no_overlap) carries a sentence
 // written for the manager. Any other 23P01 is an exclusion constraint whose text names schema objects.
 const exclusionFailure = (message: string): Result => {
+  const shift = SHIFT_CLASH.exec(message);
+  if (shift) return failCoded(409, 'SHIFT_OVERLAP', { date: shift[1], start: shift[2], end: shift[3] });
   if (message.startsWith('This person already has a shift')) return fail(409, `${message}. Reload and try again`);
+  const times = TEMPLATE_CLASH.exec(message);
+  if (times) return failCoded(409, 'TEMPLATE_TIMES_OVERLAP', { name: times[1], date: times[2] });
   if (message.startsWith('With these times')) return fail(409, message);
   // worker_availability_no_overlap (CHG-110): the slot it names is the one in the way.
+  const slot = AVAILABILITY_CLASH.exec(message);
+  if (slot) return failCoded(409, 'AVAILABILITY_OVERLAP', { day: slot[1], from: slot[2], to: slot[3] });
   if (message.startsWith('This person is already available')) {
     return fail(409, `${message}. Nothing was saved. Change the hours, or remove that slot first`);
   }
-  return fail(409, 'Conflicting record');
+  return failCoded(409, 'CONFLICT');
 };
 
 /** Database refusals the manager can act on, by SQLSTATE; null = not one of ours (a 500). */
 const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
-  '23505': () => fail(409, 'Conflicting record'),
-  '23503': () => fail(409, 'Record is still referenced'),
+  '23505': () => failCoded(409, 'CONFLICT'),
+  '23503': () => failCoded(409, 'STILL_REFERENCED'),
   '23P01': exclusionFailure,
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
   '23514': (message) => {
-    if (message.includes('roster_notified_needs_published')) return fail(409, 'Only a published shift can be marked as told. Publish it first');
+    if (message.includes('roster_notified_needs_published')) return failCoded(409, 'NOTIFY_NEEDS_PUBLISHED');
     // Trigger roster_worker_active (CHG-110): its sentence is written for the manager.
+    if (message === 'This person is former staff. Restore them on the team step before giving them shifts') return failCoded(409, 'WORKER_ARCHIVED');
     if (message.startsWith('This person is former staff')) return fail(409, message);
     return null;
   },
@@ -215,8 +234,8 @@ async function updateOrInsert<Row>(
       if (readError) return { error: dbFailure(`read ${table}`, readError) };
       return {
         error: current
-          ? fail(409, 'Someone else changed this while you were editing. Reload to see their change, then try again')
-          : fail(404, 'This was deleted while you were editing'),
+          ? failCoded(409, 'EDIT_CONFLICT')
+          : failCoded(404, 'EDIT_DELETED'),
       };
     }
   }
@@ -229,7 +248,7 @@ async function updateOrInsert<Row>(
     // The row this one points to (a worker, a template) was deleted while this request ran.
     if (error.code === '23503') {
       console.error(`[secure-proxy] insert ${table}:`, error.code, error.message ?? '');
-      return { error: fail(409, 'Something this refers to was just deleted. Reload and try again') };
+      return { error: failCoded(409, 'REFERENCE_DELETED') };
     }
     return { error: dbFailure(`insert ${table}`, error) };
   }
@@ -240,10 +259,10 @@ async function updateOrInsert<Row>(
  * What a refused delete (23503: roster shifts still point at the row) tells the
  * manager to do, per table (F-11, CHG-109; before, "Record is still referenced").
  */
-export const IN_USE_MESSAGES: Record<string, string> = {
-  workers: 'This person has shifts on the roster. Remove them again from the team list: their past shifts stay in the history and their upcoming shifts are removed',
-  shift_templates: 'Shifts on the roster use this template. Remove or change those shifts first, or keep the template',
-};
+const IN_USE_CODES: Record<string, ServerErrorCode> = { workers: 'IN_USE_WORKER', shift_templates: 'IN_USE_TEMPLATE' };
+export const IN_USE_MESSAGES: Record<string, string> = Object.fromEntries(
+  Object.entries(IN_USE_CODES).map(([table, code]) => [table, codedError(code).error]),
+);
 
 async function deleteOwned(client: SupabaseClient, table: string, ctx: AuthContext, id: unknown): Promise<Result> {
   if (!isUuid(id)) return badRequest('id must be a UUID');
@@ -253,9 +272,9 @@ async function deleteOwned(client: SupabaseClient, table: string, ctx: AuthConte
     .eq('id', id)
     .eq('account_id', ctx.accountId)
     .select('id');
-  if (error?.code === '23503' && IN_USE_MESSAGES[table]) {
+  if (error?.code === '23503' && IN_USE_CODES[table]) {
     console.error(`[secure-proxy] delete ${table}:`, error.code, error.message ?? '');
-    return fail(409, IN_USE_MESSAGES[table]);
+    return failCoded(409, IN_USE_CODES[table]);
   }
   if (error) return dbFailure(`delete ${table}`, error);
   return (data ?? []).length ? ok({ success: true }) : notFound();
@@ -1067,7 +1086,7 @@ async function availabilityClash(client: SupabaseClient, ctx: AuthContext, rows:
   if (matches.every((m) => m !== undefined)) {
     return ok({ success: true, availability: (matches as AvailabilityRow[]).map(rowToAvailability) });
   }
-  return fail(409, 'One of these days already has availability starting at that time. Nothing was saved. Reload and try again');
+  return failCoded(409, 'AVAILABILITY_SAME_START');
 }
 
 // ─── Days off ─────────────────────────────────────────────────────────────────
@@ -1296,7 +1315,7 @@ async function listRoster(client: SupabaseClient, ctx: AuthContext, p: Record<st
  * on, so a change made in between gives 409 instead of keeping a stale flag.
  */
 /** Shown when a roster shift names a location that is not one of the account's. */
-export const UNKNOWN_LOCATION = 'Unknown location. Choose one of your locations, or leave the location empty';
+export const UNKNOWN_LOCATION = codedError('UNKNOWN_LOCATION').error;
 
 /**
  * A roster shift's location is '' or the id of one of the account's locations
@@ -1309,7 +1328,7 @@ async function rosterLocationsRefusal(client: SupabaseClient, ctx: AuthContext, 
   if (named.length === 0) return null;
   const owns = named.every(isUuid) ? await ownsAll(client, 'locations', ctx, named) : false;
   if (owns === true) return null;
-  return owns === false ? badRequest(UNKNOWN_LOCATION) : owns;
+  return owns === false ? failCoded(400, 'UNKNOWN_LOCATION') : owns;
 }
 
 async function upsertRosterShift(client: SupabaseClient, ctx: AuthContext, shift: unknown): Promise<Result> {
@@ -1359,7 +1378,7 @@ async function updateRosterRow(client: SupabaseClient, ctx: AuthContext, id: str
     .select(ROSTER_COLUMNS)
     .maybeSingle();
   if (error) return dbFailure('update roster', error);
-  if (!data) return fail(409, 'The shift changed while saving. Reload and try again');
+  if (!data) return failCoded(409, 'SHIFT_CHANGED');
   return ok({ success: true, shift: rowToRosterShift(data as RosterRow) });
 }
 
@@ -1385,7 +1404,7 @@ async function applyAutoAssignRun(client: SupabaseClient, ctx: AuthContext, rows
   const usedUp: RosterWrite = {
     data: null,
     error: {
-      refusal: fail(402, `The ${TIER_META[resolved.plan.plan].label} plan includes ${autoWeeks(limit)} a month, already used this month. Nothing was added. Upgrade to auto-fill every week`),
+      refusal: autoFillUsed(TIER_META[resolved.plan.plan].label, limit),
     },
   };
   if (error?.code === 'PGRST202' || error?.code === '42883') return countThenInsert(client, ctx, rows, limit, usedUp);
@@ -1412,15 +1431,16 @@ async function countThenInsert(
   return client.from('roster').insert(rows).select(ROSTER_COLUMNS);
 }
 
-/** "1 auto-filled week" / "2 auto-filled weeks": what one counted run buys on a limited plan. */
-const autoWeeks = (limit: number | null): string => `${limit} auto-filled week${limit === 1 ? '' : 's'}`;
+/** The plan's auto-filled weeks of this month are used up (402); one counted run buys one week. */
+const autoFillUsed = (plan: string, limit: number | null): Result =>
+  limit === 1 ? failCoded(402, 'AUTO_FILL_USED_ONE', { plan }) : failCoded(402, 'AUTO_FILL_USED', { plan, n: String(limit) });
 
 /**
  * On a plan with a monthly limit one counted run fills one week (Monday to Sunday, CHG-108):
  * a batch that spans two weeks is refused, so one run cannot fill the month.
  */
 export function autoScheduleWeekRefusal(rows: readonly Record<string, unknown>[]): Result | null {
-  return inOneIsoWeek(rows.map((r) => String(r.date))) ? null : badRequest('An auto-schedule on this plan fills one week, Monday to Sunday. Apply one week at a time');
+  return inOneIsoWeek(rows.map((r) => String(r.date))) ? null : failCoded(400, 'AUTO_FILL_ONE_WEEK');
 }
 
 /** True when the account's plan limits auto-schedules a month (Gratis); a Result when the plan cannot be read. */
@@ -1441,19 +1461,23 @@ const ADD_ROSTER_SHIFTS_MAX = 1000;
  * request with 409 and nothing is added.
  */
 /** Sentences for the batch insert's database refusals; nothing was saved in any of them. */
-const ADD_ROSTER_SHIFTS_CONFLICTS: Record<string, (message?: string) => string> = {
-  '23505': () => 'One of these shifts is already on the roster. Nothing was added. Reload and try again',
+const ADD_ROSTER_SHIFTS_CONFLICTS: Record<string, (message?: string) => Result> = {
+  '23505': () => failCoded(409, 'BATCH_SHIFT_DUPLICATE'),
   // Only our own trigger's sentence is passed on (it names the clash); any other 23P01 text names schema objects.
-  '23P01': (message) =>
-    `${message?.startsWith('This person already has a shift') ? message : 'One of these shifts overlaps another shift of the same person'}. Nothing was added. Reload and run auto-assign again`,
-  '23503': () => 'Something these shifts refer to was just deleted. Nothing was added. Reload and try again',
+  '23P01': (message) => {
+    const clash = SHIFT_CLASH.exec(message ?? '');
+    if (clash) return failCoded(409, 'BATCH_SHIFT_OVERLAP', { date: clash[1], start: clash[2], end: clash[3] });
+    if (message?.startsWith('This person already has a shift')) return fail(409, `${message}. Nothing was added. Reload and run auto-assign again`);
+    return failCoded(409, 'BATCH_SHIFT_OVERLAP_ANY');
+  },
+  '23503': () => failCoded(409, 'BATCH_REFERENCE_DELETED'),
 };
 
 export function addRosterShiftsFailure(error: { code?: string; message?: string }): Result {
   const conflict = error.code ? ADD_ROSTER_SHIFTS_CONFLICTS[error.code] : undefined;
   if (!conflict) return dbFailure('add roster shifts', error);
   console.error('[secure-proxy] add roster shifts:', error.code, error.message ?? '');
-  return fail(409, conflict(error.message));
+  return conflict(error.message);
 }
 
 async function addRosterShifts(client: SupabaseClient, ctx: AuthContext, shifts: unknown, countAutoAssign?: unknown): Promise<Result> {
@@ -1557,7 +1581,7 @@ async function setShiftsStatus(client: SupabaseClient, ctx: AuthContext, ids: un
   if (new Set(ids).size !== ids.length) return badRequest('Each shift may be listed once');
   if (!isShiftStatus(status)) return badRequest('status must be Draft or Published');
   const { data, error } = await client.rpc('set_roster_status', { p_account_id: ctx.accountId, p_ids: ids, p_status: status });
-  if (error?.code === 'P0002') return fail(404, 'One of these shifts is no longer on the roster. Nothing was changed. Reload and try again');
+  if (error?.code === 'P0002') return failCoded(404, 'SHIFTS_GONE');
   if (error?.code === 'PGRST202' || error?.code === '42883') {
     console.error('[secure-proxy] set_roster_status is missing; apply migration 20261130000114.');
     return fail(503, 'Publishing a whole week is not available yet. Publish the shifts one at a time');
@@ -1581,7 +1605,7 @@ async function markShiftNotified(client: SupabaseClient, ctx: AuthContext, id: u
   if (data) return ok({ success: true, shift: rowToRosterShift(data as RosterRow) });
   const existing = await ownRosterRow(client, ctx, id);
   if (isResult(existing)) return existing;
-  return existing ? fail(409, 'Publish the shift before notifying') : notFound();
+  return existing ? failCoded(409, 'NOTIFY_UNPUBLISHED') : notFound();
 }
 
 // ─── Shift messages ───────────────────────────────────────────────────────────
@@ -2191,7 +2215,7 @@ export async function POST(request: Request): Promise<Response> {
   const isWrite = MANAGER_ACTIONS.has(payload.action) || MEMBER_WRITE_ACTIONS.has(payload.action);
   const verdict = rateLimiter.hit(`${auth.ctx.userId}:${isWrite ? 'w' : 'r'}`, isWrite ? WRITE_LIMIT : READ_LIMIT);
   if (!verdict.allowed) {
-    const response = respond(fail(429, 'Too many requests. Wait a moment and try again'));
+    const response = respond(failCoded(429, 'RATE_LIMITED'));
     response.headers.set('Retry-After', String(verdict.retryAfterSeconds));
     return response;
   }
@@ -2206,7 +2230,10 @@ export async function POST(request: Request): Promise<Response> {
     // The plan is checked at the action's first database request (server/plans.ts).
     return respond(await dispatch(gatedClient(client, auth.ctx.accountId, payload, SCHEDULING_WRITE_ACTIONS), auth.ctx, payload));
   } catch (error) {
-    if (error instanceof PlanRefusal) return respond(fail(error.refusal.status, error.refusal.error));
+    if (error instanceof PlanRefusal) {
+      const { status, ...body } = error.refusal;
+      return respond({ status, body });
+    }
     console.error('[secure-proxy] request failed', error);
     return respond(fail(500, 'Request failed'));
   }

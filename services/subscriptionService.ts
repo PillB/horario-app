@@ -7,6 +7,7 @@
  * only when Paddle's signed webhook reaches the server, a few seconds later.
  */
 import { getSessionToken } from '@/services/authToken';
+import { proxyErrorText } from '@/services/serverErrorLocale';
 import { isSubscriptionTier, type SubscriptionTier } from '@/constants/pricing';
 
 const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
@@ -86,8 +87,7 @@ async function proxyPost<T>(body: Record<string, unknown>): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    throw new Error(typeof data?.error === 'string' ? data.error : `Request failed (${res.status})`);
+    throw new Error(proxyErrorText(await res.json().catch(() => null)) ?? `Request failed (${res.status})`);
   }
   return res.json() as Promise<T>;
 }

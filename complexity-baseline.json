@@ -59,8 +59,8 @@
       "evaluateCompliance": 29
     },
     "hooks/useSchedulerHandlers.ts": {
-      "handleAddTemplate (useCallback)": 17,
-      "handleAddWorker (useCallback)": 17,
+      "handleAddTemplate (useCallback)": 16,
+      "handleAddWorker (useCallback)": 16,
       "handleFallbackSubmit (useCallback)": 17,
       "handleShiftSubmit (useCallback)": 35
     },
@@ -82,7 +82,7 @@
       "_flush": 24
     },
     "services/demandForecast.ts": {
-      "generateStatisticalForecast": 23
+      "generateStatisticalForecast": 19
     },
     "services/forecastEngine.ts": {
       "map callback": 31

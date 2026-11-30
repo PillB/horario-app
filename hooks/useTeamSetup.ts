@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 import { log } from '@/services/logger';
 import { importWorkers, type DbShiftTemplate } from '@/services/rosterService';
@@ -78,6 +79,7 @@ export const useTeamSetup = (accountId: string) => {
   const workersHook = useWorkers(accountId);
   const { workers, refresh } = workersHook;
   const importIdsRef = useRef<{ csv: string; ids: string[] } | null>(null);
+  const t = useOptionalT();
 
   // ── bulkImportWorkers ───────────────────────────────────────────────────────
 
@@ -118,11 +120,11 @@ export const useTeamSetup = (accountId: string) => {
         const skillsRaw = cells[2] ?? '';
 
         if (!name) {
-          errors.push(`Row ${humanIndex}: "name" is required.`);
+          errors.push(t('csvErrors.nameRequired', { row: String(humanIndex) }));
           continue;
         }
         if (!role) {
-          errors.push(`Row ${humanIndex}: "role" is required for worker "${name}".`);
+          errors.push(t('csvErrors.roleRequired', { row: String(humanIndex), name }));
           continue;
         }
 
@@ -134,7 +136,7 @@ export const useTeamSetup = (accountId: string) => {
           : [];
         const checked = validateWorkerInput({ name, role, skills });
         if (!checked.ok) {
-          errors.push(`Row ${humanIndex}: ${checked.error}`);
+          errors.push(t('csvErrors.rowError', { row: String(humanIndex), error: checked.error }));
           continue;
         }
         rows.push({ name: checked.value.name, role: checked.value.role, skills: checked.value.skills });
@@ -160,7 +162,7 @@ export const useTeamSetup = (accountId: string) => {
       log.info('UI', 'Bulk import complete', { imported: result.added });
       return { imported: result.added, errors: [] };
     },
-    [refresh],
+    [refresh, t],
   );
 
   // ── validateWorkerAgainstTemplates ──────────────────────────────────────────

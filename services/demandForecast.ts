@@ -9,6 +9,7 @@
  * CPU per request.
  */
 import { getSessionToken } from '@/services/authToken';
+import { proxyErrorText } from '@/services/serverErrorLocale';
 import type { ForecastModelName } from '@/services/forecasting/models';
 import {
   DEFAULT_INTERVAL_LEVEL,
@@ -61,11 +62,16 @@ export type ForecastDataStatus = {
   apiAvailable: boolean;
 };
 
+/** Why no model forecast was used: keys of forecastMsg.fallback in the locales. */
+export type ForecastFallbackKey = 'noHistory' | 'noHistoryRole' | 'apiFailed' | 'apiEmpty' | 'serviceUnavailable';
+
 export type ForecastGenerationMetadata = ForecastDataStatus & {
   usedApi: boolean;
   usedFallback: boolean;
   apiCallFailed: boolean;
   fallbackReason?: string;
+  /** `fallbackReason` as a locale key (forecastMsg.fallback.*) and its params, for the screen (CHG-110). */
+  fallbackMessage?: { key: ForecastFallbackKey; params?: Record<string, string> };
   /** How the forecasts were made: external API, client-side statistics, or not at all. */
   method?: 'api' | 'statistical' | 'none';
   /** Statistical forecasts: the model chosen per role and its backtest accuracy. */
@@ -155,8 +161,7 @@ const handleSecureFetch = async <T>(payload: Record<string, unknown>): Promise<T
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-    const message = error?.error ?? `Secure proxy responded with status ${response.status}`;
+    const message = proxyErrorText(await response.json().catch(() => null)) ?? `Secure proxy responded with status ${response.status}`;
     throw response.status === 402 ? new PlanRequiredError(message) : new Error(message);
   }
 
@@ -248,6 +253,25 @@ export const fetchForecastSignals = async (
 const elapsedMs = (start: number) => Math.round((Date.now() - start) * 10) / 10;
 
 /** Fits the statistical forecast on the client from history fetched through the proxy. */
+/** Why the statistical forecast is the fallback, in English (logs) and as a locale key (the screen, CHG-110). */
+const statisticalFallback = (
+  produced: boolean,
+  role: string | undefined,
+  api: { available: boolean; failed: boolean },
+): Pick<ForecastGenerationMetadata, 'fallbackReason' | 'fallbackMessage'> => {
+  if (!produced && role) {
+    return {
+      fallbackReason: `No shift history for ${role} yet; use quick setup or a manual target.`,
+      fallbackMessage: { key: 'noHistoryRole', params: { role } },
+    };
+  }
+  if (!produced) return { fallbackReason: 'No shift history yet; use quick setup or manual targets.', fallbackMessage: { key: 'noHistory' } };
+  if (!api.available) return {};
+  return api.failed
+    ? { fallbackReason: 'Forecast API request failed; using the statistical forecast.', fallbackMessage: { key: 'apiFailed' } }
+    : { fallbackReason: 'Forecast API returned no data; using the statistical forecast.', fallbackMessage: { key: 'apiEmpty' } };
+};
+
 const generateStatisticalForecast = async (
   filters: ForecastFilters | undefined,
   options: ForecastOptions,
@@ -281,16 +305,7 @@ const generateStatisticalForecast = async (
   const fitMs = elapsedMs(started);
 
   const produced = result.forecasts.length > 0;
-  let fallbackReason: string | undefined;
-  if (!produced) {
-    fallbackReason = filters?.role
-      ? `No shift history for ${filters.role} yet; use quick setup or a manual target.`
-      : 'No shift history yet; use quick setup or manual targets.';
-  } else if (api.available) {
-    fallbackReason = api.failed
-      ? 'Forecast API request failed; using the statistical forecast.'
-      : 'Forecast API returned no data; using the statistical forecast.';
-  }
+  const { fallbackReason, fallbackMessage } = statisticalFallback(produced, filters?.role, api);
   return {
     forecasts: result.forecasts,
     metadata: {
@@ -302,6 +317,7 @@ const generateStatisticalForecast = async (
       usedFallback: fallbackReason !== undefined,
       apiCallFailed: api.failed,
       fallbackReason,
+      fallbackMessage,
       method: produced ? 'statistical' : 'none',
       models: result.models,
       // The engine clamps levels to [0.5, 0.99]; report what it used.
@@ -345,6 +361,8 @@ export const generateDemandForecast = async (
         method: 'none',
         // The plan message is the server's and says what to do; show it as it is.
         fallbackReason: planRequired ? error.message : 'Secure forecast service unavailable.',
+        // The plan message is already in the user's language (services/serverErrorLocale.ts).
+        ...(planRequired ? {} : { fallbackMessage: { key: 'serviceUnavailable' as const } }),
       },
     };
   }

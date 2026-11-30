@@ -6,7 +6,7 @@
  *
  * @jest-environment node
  */
-type Failure = (context: string, error: { code?: string; message?: string } | null) => { status: number; body: { error?: string } };
+type Failure = (context: string, error: { code?: string; message?: string } | null) => { status: number; body: { error?: string; code?: string; params?: Record<string, string> } };
 
 let dbFailure: Failure;
 beforeAll(() => {
@@ -69,5 +69,26 @@ describe('dbFailure', () => {
     expect(answer('08006', 'connection lost')).toEqual({ status: 500, error: 'Database request failed' });
     expect(answer(undefined)).toEqual({ status: 500, error: 'Database request failed' });
     expect(dbFailure('test', null).status).toBe(500);
+  });
+
+  it('codes the refusals the app shows in Spanish, with the params read from the trigger sentence (CHG-110)', () => {
+    const coded = (code: string, message: string) => {
+      const { code: c, params } = dbFailure('test', { code, message }).body;
+      return { code: c, params };
+    };
+    expect(coded('23P01', 'This person already has a shift on 2026-12-01 from 08:00:00 to 16:00:00')).toEqual({
+      code: 'SHIFT_OVERLAP', params: { date: '2026-12-01', start: '08:00:00', end: '16:00:00' },
+    });
+    expect(coded('23P01', 'This person is already available on Mon from 08:00:00 to 16:00:00')).toEqual({
+      code: 'AVAILABILITY_OVERLAP', params: { day: 'Mon', from: '08:00:00', to: '16:00:00' },
+    });
+    // The text template_times_no_overlap raises (20261121000106): a name with spaces is one param.
+    expect(coded('23P01', 'With these times Ana María would be on two shifts at once on 2026-12-03. Move or remove that shift first')).toEqual({
+      code: 'TEMPLATE_TIMES_OVERLAP', params: { name: 'Ana María', date: '2026-12-03' },
+    });
+    expect(coded('23514', 'This person is former staff. Restore them on the team step before giving them shifts')).toEqual({ code: 'WORKER_ARCHIVED', params: undefined });
+    expect(coded('23505', 'dup')).toEqual({ code: 'CONFLICT', params: undefined });
+    // An unknown database text gets no code: the app shows the generic sentence.
+    expect(coded('08006', 'connection lost')).toEqual({ code: undefined, params: undefined });
   });
 });

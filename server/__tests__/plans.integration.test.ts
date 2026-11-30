@@ -393,6 +393,8 @@ describeIfDb('plans and entitlements (local Supabase)', () => {
     const people = await Promise.all([8, 9, 10, 11, 12, 13].map(add));
     expect(people.map((r) => r.status).sort()).toEqual([200, 200, 402, 402, 402, 402]);
     expect(String(people.find((r) => r.status === 402)?.body.error)).toMatch(/covers up to 10 people/);
+    // Through the route's PlanRefusal path: the code and params the app shows in Spanish (CHG-110).
+    expect(people.find((r) => r.status === 402)?.body).toMatchObject({ code: 'PLAN_PEOPLE_LIMIT', params: { plan: 'Gratis', max: '10' } });
     const { count } = await db().from('workers').select('id', { count: 'exact', head: true }).eq('account_id', RACER);
     expect(count).toBe(10);
     // At the limit, not over it: the schedule is still writable.

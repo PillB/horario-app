@@ -15,6 +15,7 @@
 
 import { getSessionToken } from '@/services/authToken';
 import { reportPlanRefusal } from '@/services/planSignal';
+import { proxyErrorText } from '@/services/serverErrorLocale';
 
 const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
@@ -138,8 +139,9 @@ const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
   if (!response.ok) {
     // The plan refused it (a trial that ended, a limit reached): the plan readers reload (F-3, F-10).
     if (response.status === 402) reportPlanRefusal();
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-    if (payload?.error) throw new ProxyError(payload.error, response.status);
+    // A coded refusal is shown in the user's language (CHG-110); else the server's own sentence.
+    const message = proxyErrorText(await response.json().catch(() => null));
+    if (message) throw new ProxyError(message, response.status);
     // No JSON body: the route itself is missing (not deployed, or no migrations).
     if (response.status === 404) {
       throw new ProxyError('Service unavailable. Please check your connection or run database migrations.', 404);

@@ -202,7 +202,7 @@ describe('night shifts over touching availability (F-9)', () => {
     // Native confirms with Alert; press its Publish button.
     jest.spyOn(Alert, 'alert').mockImplementation((...args: unknown[]) => {
       const buttons = args[2] as { text: string; onPress?: () => void }[];
-      buttons.find((b) => b.text === 'Publish')?.onPress?.();
+      buttons.find((b) => b.text === 'common.publish')?.onPress?.();
     });
   });
 
