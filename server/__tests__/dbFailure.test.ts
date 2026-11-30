@@ -55,6 +55,14 @@ describe('dbFailure', () => {
     expect(answer('23P01', 'conflicting key value violates exclusion constraint "x_excl"')).toEqual({ status: 409, error: 'Conflicting record' });
   });
 
+  it('passes on the availability overlap sentence, which names the slot in the way (CHG-110)', () => {
+    // The text worker_availability_no_overlap raises (20261130000131).
+    expect(answer('23P01', 'This person is already available on Mon from 08:00 to 16:00')).toEqual({
+      status: 409,
+      error: 'This person is already available on Mon from 08:00 to 16:00. Nothing was saved. Change the hours, or remove that slot first',
+    });
+  });
+
   it('maps duplicates and references, and anything unknown to 500', () => {
     expect(answer('23505', 'dup')).toEqual({ status: 409, error: 'Conflicting record' });
     expect(answer('23503', 'fk')).toEqual({ status: 409, error: 'Record is still referenced' });

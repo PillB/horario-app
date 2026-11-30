@@ -17,7 +17,7 @@
     "app/api/secure-proxy+api.ts": {
       "POST": 17,
       "adminGrantEntitlement": 20,
-      "dispatch": 43,
+      "dispatch": 33,
       "forecastHistory": 17,
       "listForecastSignals": 16,
       "updateOrInsert": 16,

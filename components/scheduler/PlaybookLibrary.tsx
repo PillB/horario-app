@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
@@ -29,7 +29,12 @@ type Playbook = {
 };
 
 export type PlaybookLibraryProps = {
-  onImportTemplate: (tpl: Omit<PlaybookTemplate, 'id' | 'businessType' | 'description'>) => void;
+  /**
+   * Saves the given templates in one request, all or none (CHG-110). The library
+   * disables every import button until the returned promise settles, so a second
+   * tap cannot send the set again while the first is saving.
+   */
+  onImportTemplates: (tpls: Omit<PlaybookTemplate, 'id' | 'businessType' | 'description'>[]) => Promise<void>;
   highlightCondition?: string;
 };
 
@@ -244,7 +249,7 @@ function toImportPayload(
 }
 
 export function PlaybookLibrary({
-  onImportTemplate,
+  onImportTemplates,
   highlightCondition,
 }: PlaybookLibraryProps): React.ReactElement {
   const { t } = useT();
@@ -258,14 +263,28 @@ export function PlaybookLibrary({
       ? PLAYBOOKS
       : PLAYBOOKS.filter((pb) => pb.businessType === activeFilter);
 
+  // A ref as well as state: two taps in one frame both see the first one's lock.
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+
+  async function importTemplates(tpls: PlaybookTemplate[]): Promise<void> {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await onImportTemplates(tpls.map(toImportPayload));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
   function handleImportAll(playbook: Playbook): void {
-    playbook.templates.forEach((tpl) => {
-      onImportTemplate(toImportPayload(tpl));
-    });
+    void importTemplates(playbook.templates);
   }
 
   function handleImportOne(tpl: PlaybookTemplate): void {
-    onImportTemplate(toImportPayload(tpl));
+    void importTemplates([tpl]);
   }
 
   const dynamicStyles = createDynamicStyles(theme);
@@ -421,11 +440,14 @@ export function PlaybookLibrary({
 
                       <Pressable
                         onPress={() => handleImportOne(tpl)}
+                        disabled={saving}
                         accessibilityRole="button"
-                        accessibilityLabel={t('playbook.importOne')}
+                        accessibilityLabel={`${t('playbook.importOne')} — ${tpl.name}`}
+                        accessibilityHint={t('playbook.importOneHint')}
+                        accessibilityState={{ disabled: saving, busy: saving }}
                         style={[
                           styles.importOneButton,
-                          { backgroundColor: brand.primary },
+                          { backgroundColor: brand.primary, opacity: saving ? 0.5 : 1 },
                         ]}
                       >
                         <ThemedText style={styles.importOneButtonText}>+</ThemedText>
@@ -436,17 +458,20 @@ export function PlaybookLibrary({
 
                 <Pressable
                   onPress={() => handleImportAll(playbook)}
+                  disabled={saving}
                   accessibilityRole="button"
                   accessibilityLabel={`${t('playbook.importAll', {
                     n: String(playbook.templates.length),
                   })} — ${playbook.title}`}
+                  accessibilityHint={t('playbook.importAllHint')}
+                  accessibilityState={{ disabled: saving, busy: saving }}
                   style={({ pressed }) => [
                     styles.importAllButton,
-                    { backgroundColor: brand.primary, opacity: pressed ? 0.8 : 1 },
+                    { backgroundColor: brand.primary, opacity: saving ? 0.5 : pressed ? 0.8 : 1 },
                   ]}
                 >
                   <ThemedText style={styles.importAllButtonText}>
-                    {t('playbook.importAll', { n: String(playbook.templates.length) })}
+                    {saving ? t('playbook.saving') : t('playbook.importAll', { n: String(playbook.templates.length) })}
                   </ThemedText>
                 </Pressable>
               </View>

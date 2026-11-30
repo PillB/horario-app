@@ -477,18 +477,28 @@ describe('gatedClient', () => {
       });
     });
 
-    it('leaves the insert to the caller when the plan has no limit, the client is not gated, or the function is missing', async () => {
+    it('leaves the insert to the caller when the plan has no limit or the client is not gated', async () => {
       const log: string[] = [];
       const pro = gated({ account_entitlements: { data: [row({})], error: null } }, log);
       await expect(insertWithinLimit(pro, 'workers', 'acct', {})).resolves.toBeNull();
       await expect(insertWithinLimit(fakeClient(gratis as never, log), 'workers', 'acct', {})).resolves.toBeNull();
       expect(log).not.toContain('rpc:insert_within_limit');
-
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-      const old = gated({ ...gratis, 'rpc:insert_within_limit': { data: null, error: { code: 'PGRST202', message: 'no function' } } });
-      await expect(insertWithinLimit(old, 'workers', 'acct', {})).resolves.toBeNull();
-      errorSpy.mockRestore();
     });
+
+    it.each(['PGRST202', '42883'])(
+      'refuses with 503 and logs the missing migration when insert_within_limit is missing (%s), never inserting without the lock (CHG-110)',
+      async (code) => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const log: string[] = [];
+        const old = gated({ ...gratis, 'rpc:insert_within_limit': { data: null, error: { code, message: 'no function' } } }, log);
+        await expect(insertWithinLimit(old, 'locations', 'acct', { name: 'x' })).rejects.toMatchObject({
+          refusal: { status: 503, error: expect.stringMatching(/Nothing was saved/) },
+        });
+        expect(log).not.toContain('insert:locations');
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/insert_within_limit is missing.*20261111000101.*locations/));
+        errorSpy.mockRestore();
+      },
+    );
 
     it('refuses with 503 instead of inserting without the limit when the plan cannot be read (CHG-109)', async () => {
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});

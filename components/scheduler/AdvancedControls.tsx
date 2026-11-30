@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Animated,
   Pressable,
   StyleSheet,
-  Switch,
   TextInput,
   View,
 } from 'react-native';
@@ -13,51 +11,41 @@ import { ThemedView } from '@/components/ThemedView';
 import { Colors, brand } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useT } from '@/contexts/LocaleContext';
+import type { LocationOverride } from '@/services/labor/overrides';
+import {
+  checkBusinessLimits,
+  limitsFromOverrides,
+  parseLimitField,
+  type BusinessLimits,
+  type LimitField,
+  type LimitsCheck,
+} from '@/utils/businessLimits';
+import type { BusinessLocation } from '@/utils/locationValidation';
 
-// ─── Public Types ─────────────────────────────────────────────────────────────
-
-export type ShiftConstraints = {
-  minRestHours: number;
-  maxWeeklyHours: number;
-  minShiftHours: number;
-  locationMode: 'single' | 'multi';
-  locations: string[];
-};
+/**
+ * The business's own limits for auto-assign, saved per location (CHG-110):
+ * minimum rest between shifts and maximum weekly hours, stored as the
+ * location's stricter-only overrides (utils/businessLimits.ts) and read by
+ * every later run, also after a reload. A value the law already meets is
+ * explained and not saved. Removed: minimum shift length, the multi-location
+ * switch and the location names field, which no engine read (the roster
+ * step's location picker chooses the location).
+ */
 
 // ─── Internal Types ───────────────────────────────────────────────────────────
 
 type IndustryPresetKey = 'restaurant' | 'retail' | 'cafe' | 'hotel';
 
-type IndustryPreset = Pick<
-  ShiftConstraints,
-  'minRestHours' | 'maxWeeklyHours' | 'minShiftHours'
->;
-
-type ConstraintDraft = {
-  minRestHours: string;
-  maxWeeklyHours: string;
-  minShiftHours: string;
-};
-
-type Action =
-  | { type: 'SET_FIELD'; field: keyof ConstraintDraft; value: string }
-  | { type: 'APPLY_PRESET'; preset: IndustryPreset }
-  | { type: 'SET_LOCATION_MODE'; enabled: boolean }
-  | { type: 'SET_LOCATIONS_RAW'; value: string };
-
-type State = {
-  draft: ConstraintDraft;
-  locationMode: 'single' | 'multi';
-  locationsRaw: string;
-};
+type Draft = Record<LimitField, string>;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const INDUSTRY_PRESETS: Record<IndustryPresetKey, IndustryPreset> = {
-  restaurant: { minRestHours: 10, maxWeeklyHours: 40, minShiftHours: 3 },
-  retail: { minRestHours: 8, maxWeeklyHours: 40, minShiftHours: 4 },
-  cafe: { minRestHours: 8, maxWeeklyHours: 35, minShiftHours: 2 },
-  hotel: { minRestHours: 11, maxWeeklyHours: 48, minShiftHours: 6 },
+/** Suggested business limits to start from (not law; the law's own limits always apply). */
+const INDUSTRY_PRESETS: Record<IndustryPresetKey, Record<LimitField, number>> = {
+  restaurant: { minRestHours: 10, maxWeeklyHours: 40 },
+  retail: { minRestHours: 8, maxWeeklyHours: 40 },
+  cafe: { minRestHours: 8, maxWeeklyHours: 35 },
+  hotel: { minRestHours: 11, maxWeeklyHours: 48 },
 };
 
 // i18n keys for each preset — matched 1-to-1 with IndustryPresetKey
@@ -70,64 +58,27 @@ const PRESET_I18N_KEYS: Record<IndustryPresetKey, string> = {
 
 const PRESET_KEYS = Object.keys(INDUSTRY_PRESETS) as IndustryPresetKey[];
 
-const COLLAPSE_DURATION = 260;
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function parsePositiveInt(raw: string, fallback: number): number {
-  const n = parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-}
+const draftOf = (limits: BusinessLimits): Draft => ({
+  minRestHours: limits.minRestHours === null ? '' : String(limits.minRestHours),
+  maxWeeklyHours: limits.maxWeeklyHours === null ? '' : String(limits.maxWeeklyHours),
+});
 
-function buildConstraints(state: State): ShiftConstraints {
-  return {
-    minRestHours: parsePositiveInt(state.draft.minRestHours, 8),
-    maxWeeklyHours: parsePositiveInt(state.draft.maxWeeklyHours, 40),
-    minShiftHours: parsePositiveInt(state.draft.minShiftHours, 2),
-    locationMode: state.locationMode,
-    locations: state.locationsRaw
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  };
-}
+type Translate = (key: string, params?: Record<string, string>) => string;
 
-function initState(initial?: Partial<ShiftConstraints>): State {
-  return {
-    draft: {
-      minRestHours: String(initial?.minRestHours ?? 8),
-      maxWeeklyHours: String(initial?.maxWeeklyHours ?? 40),
-      minShiftHours: String(initial?.minShiftHours ?? 2),
-    },
-    locationMode: initial?.locationMode ?? 'single',
-    locationsRaw: initial?.locations?.join(', ') ?? '',
-  };
-}
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case 'SET_FIELD':
-      return {
-        ...state,
-        draft: { ...state.draft, [action.field]: action.value },
-      };
-    case 'APPLY_PRESET':
-      return {
-        ...state,
-        draft: {
-          minRestHours: String(action.preset.minRestHours),
-          maxWeeklyHours: String(action.preset.maxWeeklyHours),
-          minShiftHours: String(action.preset.minShiftHours),
-        },
-      };
-    case 'SET_LOCATION_MODE':
-      return { ...state, locationMode: action.enabled ? 'multi' : 'single' };
-    case 'SET_LOCATIONS_RAW':
-      return { ...state, locationsRaw: action.value };
-    default:
-      return state;
+/** The sentence for a check that refused the limits (what happened and what to do). */
+const refusalText = (check: Exclude<LimitsCheck, { ok: true }>, t: Translate): string => {
+  if (check.kind === 'invalid') return check.message;
+  if (check.kind === 'out_of_range') {
+    return t(check.field === 'minRestHours' ? 'advancedControls.limits.restRange' : 'advancedControls.limits.weeklyRange', { max: String(check.max) });
   }
-}
+  return t(check.field === 'minRestHours' ? 'advancedControls.limits.restNotStricter' : 'advancedControls.limits.weeklyNotStricter', {
+    place: check.place,
+    law: String(check.law),
+    value: String(check.value),
+  });
+};
 
 // ─── Sub-component: Collapse Section ─────────────────────────────────────────
 
@@ -143,6 +94,14 @@ type CollapseSectionProps = {
   collapsedLabel: string;
 };
 
+/**
+ * A header that shows or hides its body. The body is rendered only while open
+ * (CHG-110): before, a closed body stayed in the page at height 0 with its
+ * overflow clipped, so its buttons were still in the tab order and the
+ * accessibility tree, and a click aimed at one landed on the card around it
+ * (Playwright: "<div ...> intercepts pointer events"). The header says whether
+ * it is open (aria-expanded).
+ */
 function CollapseSection({
   title,
   accessibilityHint,
@@ -155,35 +114,7 @@ function CollapseSection({
   collapsedLabel,
 }: CollapseSectionProps) {
   const [open, setOpen] = useState(initiallyOpen);
-  const animRef = useRef(new Animated.Value(initiallyOpen ? 1 : 0)).current;
-  const rotateRef = useRef(new Animated.Value(initiallyOpen ? 1 : 0)).current;
-
-  const toggle = useCallback(() => {
-    const toValue = open ? 0 : 1;
-    Animated.parallel([
-      Animated.timing(animRef, {
-        toValue,
-        duration: COLLAPSE_DURATION,
-        useNativeDriver: false,
-      }),
-      Animated.timing(rotateRef, {
-        toValue,
-        duration: COLLAPSE_DURATION,
-        useNativeDriver: true,
-      }),
-    ]).start();
-    setOpen((prev) => !prev);
-  }, [animRef, open, rotateRef]);
-
-  const maxHeight = animRef.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 600],
-  });
-
-  const rotate = rotateRef.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  });
+  const toggle = useCallback(() => setOpen((prev) => !prev), []);
 
   return (
     <View style={[innerStyles.subSection, { borderColor }]}>
@@ -192,24 +123,19 @@ function CollapseSection({
         accessibilityRole="button"
         accessibilityLabel={`${title} ${open ? expandedLabel : collapsedLabel}`}
         accessibilityHint={accessibilityHint}
+        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         style={innerStyles.subHeader}
       >
         <ThemedText style={[innerStyles.subTitle, { color: textColor }]}>
           {title}
         </ThemedText>
-        <Animated.Text
-          style={[
-            innerStyles.chevron,
-            { color: accentColor, transform: [{ rotate }] },
-          ]}
-        >
-          ▾
-        </Animated.Text>
+        <ThemedText style={[innerStyles.chevron, { color: accentColor }]}>
+          {open ? '▴' : '▾'}
+        </ThemedText>
       </Pressable>
 
-      <Animated.View style={{ overflow: 'hidden', maxHeight }}>
-        <View style={innerStyles.subContent}>{children}</View>
-      </Animated.View>
+      {open ? <View style={innerStyles.subContent}>{children}</View> : null}
     </View>
   );
 }
@@ -268,111 +194,142 @@ function NumberRow({
   );
 }
 
+/** Reads the two fields and checks them against the location's law: the overrides to save, or the sentence to show. */
+const limitsToSave = (
+  draft: Draft,
+  location: BusinessLocation,
+  t: Translate,
+): { ok: true; overrides: LocationOverride[] } | { ok: false; text: string } => {
+  const minRestHours = parseLimitField(draft.minRestHours);
+  const maxWeeklyHours = parseLimitField(draft.maxWeeklyHours);
+  if (minRestHours === undefined || maxWeeklyHours === undefined) return { ok: false, text: t('advancedControls.limits.notNumber') };
+  const check = checkBusinessLimits(location, { minRestHours, maxWeeklyHours });
+  return check.ok ? { ok: true, overrides: check.overrides } : { ok: false, text: refusalText(check, t) };
+};
+
+const PANEL_COLORS = {
+  light: { cardBg: '#FFFFFF', borderColor: '#CCEDE9', textColor: '#134E4A', subtextColor: '#64748B', inputBg: '#F0FDFA', inputBorder: '#99F6E4', presetInactiveBg: '#F0FDFA' },
+  dark: { cardBg: '#1C2630', borderColor: '#2D3F50', textColor: '#E2F7F5', subtextColor: '#8BAAB8', inputBg: '#1A2835', inputBorder: '#2D4A58', presetInactiveBg: '#1A2835' },
+} as const;
+
+type Notice = { kind: 'success' | 'error'; text: string } | null;
+
+/** The save button and the sentence that answers it. */
+function SaveLimits({ label, savingLabel, hint, saving, onPress, notice, noticeColors }: {
+  label: string;
+  savingLabel: string;
+  hint: string;
+  saving: boolean;
+  onPress: () => void;
+  notice: Notice;
+  noticeColors: Record<'error' | 'success', string>;
+}) {
+  return (
+    <>
+      <Pressable
+        onPress={onPress}
+        disabled={saving}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        accessibilityState={{ disabled: saving, busy: saving }}
+        style={[innerStyles.saveButton, { backgroundColor: brand.primaryDark, opacity: saving ? 0.6 : 1 }]}
+        testID="advanced-controls-save"
+      >
+        <ThemedText style={innerStyles.saveButtonText}>{saving ? savingLabel : label}</ThemedText>
+      </Pressable>
+      {notice ? (
+        <ThemedText
+          accessibilityLiveRegion="polite"
+          style={[innerStyles.notice, { color: noticeColors[notice.kind] }]}
+          testID="advanced-controls-notice"
+        >
+          {notice.text}
+        </ThemedText>
+      ) : null}
+    </>
+  );
+}
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 type Props = {
-  onConstraintsChange: (c: ShiftConstraints) => void;
-  initialConstraints?: Partial<ShiftConstraints>;
+  /** The location auto-assign runs for (the roster step's picker); null when none is set up. */
+  location: BusinessLocation | null | undefined;
+  /** Saves the location's overrides (upsertLocation, which checks them again). */
+  onSave: (overrides: LocationOverride[]) => Promise<{ ok: true } | { ok: false; error: string }>;
 };
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function AdvancedControls({
-  onConstraintsChange,
-  initialConstraints,
-}: Props) {
+export function AdvancedControls({ location, onSave }: Props) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const { t } = useT();
 
-  const isDark = colorScheme === 'dark';
-  const cardBg = isDark ? '#1C2630' : '#FFFFFF';
-  const borderColor = isDark ? '#2D3F50' : '#CCEDE9';
-  const textColor = isDark ? '#E2F7F5' : '#134E4A';
-  const subtextColor = isDark ? '#8BAAB8' : '#64748B';
-  const inputBg = isDark ? '#1A2835' : '#F0FDFA';
-  const inputBorder = isDark ? '#2D4A58' : '#99F6E4';
+  const { cardBg, borderColor, textColor, subtextColor, inputBg, inputBorder, presetInactiveBg } = PANEL_COLORS[colorScheme === 'dark' ? 'dark' : 'light'];
   const presetActiveBg = brand.primary;
   // Chevron glyphs are text: use the text-safe teal, not the fill teal.
   const accentText = colors.tintText;
-  const presetInactiveBg = isDark ? '#1A2835' : '#F0FDFA';
   const presetActiveBorder = brand.primaryDark;
   const presetInactiveBorder = inputBorder;
 
+  // The body is rendered only while open (see CollapseSection).
   const [outerOpen, setOuterOpen] = useState(false);
-  const outerAnim = useRef(new Animated.Value(0)).current;
-  const outerRotate = useRef(new Animated.Value(0)).current;
+  const toggleOuter = useCallback(() => setOuterOpen((prev) => !prev), []);
 
-  const [state, dispatch] = useReducer(reducer, initialConstraints, initState);
+  const [draft, setDraft] = useState<Draft>(() => draftOf(limitsFromOverrides(location?.overrides)));
+  const [activePreset, setActivePreset] = useState<IndustryPresetKey | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
 
-  const [activePreset, setActivePreset] = useState<IndustryPresetKey | null>(
-    null,
-  );
+  // What is stored for the picked location; a new location or a saved change shows its values.
+  const storedKey = location ? `${location.id}|${location.updatedAt ?? ''}|${JSON.stringify(location.overrides)}` : '';
+  useEffect(() => {
+    setDraft(draftOf(limitsFromOverrides(location?.overrides)));
+    setActivePreset(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- storedKey names what changed
+  }, [storedKey]);
+  // Another location's message does not stay on screen.
+  const locationId = location?.id ?? null;
+  useEffect(() => setNotice(null), [locationId]);
 
   // Resolved translation strings for section expanded/collapsed state labels
   const sectionExpandedLabel = t('advancedControls.a11y.subsectionExpanded');
   const sectionCollapsedLabel = t('advancedControls.a11y.subsectionCollapsed');
 
-  // Notify parent whenever constraints change
-  useEffect(() => {
-    onConstraintsChange(buildConstraints(state));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
-
-  const toggleOuter = useCallback(() => {
-    const toValue = outerOpen ? 0 : 1;
-    Animated.parallel([
-      Animated.timing(outerAnim, {
-        toValue,
-        duration: COLLAPSE_DURATION,
-        useNativeDriver: false,
-      }),
-      Animated.timing(outerRotate, {
-        toValue,
-        duration: COLLAPSE_DURATION,
-        useNativeDriver: true,
-      }),
-    ]).start();
-    setOuterOpen((prev) => !prev);
-  }, [outerAnim, outerOpen, outerRotate]);
-
-  const outerMaxHeight = outerAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1200],
-  });
-
-  const outerChevronRotate = outerRotate.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  });
-
   const handleField = useCallback(
-    (field: keyof ConstraintDraft) => (value: string) => {
-      dispatch({ type: 'SET_FIELD', field, value });
+    (field: LimitField) => (value: string) => {
+      setDraft((prev) => ({ ...prev, [field]: value }));
       setActivePreset(null);
+      setNotice(null);
     },
     [],
   );
 
   const handlePreset = useCallback((key: IndustryPresetKey) => {
-    dispatch({ type: 'APPLY_PRESET', preset: INDUSTRY_PRESETS[key] });
+    setDraft(draftOf(INDUSTRY_PRESETS[key]));
     setActivePreset(key);
+    setNotice(null);
   }, []);
 
-  const handleLocationToggle = useCallback((enabled: boolean) => {
-    dispatch({ type: 'SET_LOCATION_MODE', enabled });
-  }, []);
+  const handleSave = useCallback(async () => {
+    if (!location || saving) return;
+    const check = limitsToSave(draft, location, t);
+    if (!check.ok) {
+      setNotice({ kind: 'error', text: check.text });
+      return;
+    }
+    setSaving(true);
+    const result = await onSave(check.overrides);
+    setSaving(false);
+    setNotice(
+      result.ok
+        ? { kind: 'success', text: t('advancedControls.limits.saved', { name: location.name }) }
+        : { kind: 'error', text: t('advancedControls.limits.saveFailed', { error: result.error }) },
+    );
+  }, [draft, location, onSave, saving, t]);
 
-  const handleLocationsRaw = useCallback((value: string) => {
-    dispatch({ type: 'SET_LOCATIONS_RAW', value });
-  }, []);
-
-  // Resolved title strings for the three inner CollapseSection instances
-  const constraintsSectionTitle = t('advancedControls.constraints.title');
-  const presetsSectionTitle = t('advancedControls.presets.title');
-  const multiLocationSectionTitle = t('advancedControls.multiLocation.title');
-
-  // Resolved unit string (used for all three NumberRow instances)
   const unitHours = t('advancedControls.unit.hours');
 
   return (
@@ -383,6 +340,8 @@ export function AdvancedControls({
         accessibilityRole="button"
         accessibilityLabel={`${t('advancedControls.title')} ${outerOpen ? sectionExpandedLabel : sectionCollapsedLabel}`}
         accessibilityHint={t('advancedControls.a11y.outerHint')}
+        accessibilityState={{ expanded: outerOpen }}
+        aria-expanded={outerOpen}
         style={innerStyles.outerHeader}
       >
         <View style={innerStyles.outerHeaderLeft}>
@@ -390,23 +349,28 @@ export function AdvancedControls({
             {t('advancedControls.title')}
           </ThemedText>
         </View>
-        <Animated.Text
-          style={[
-            innerStyles.chevron,
-            { color: accentText, transform: [{ rotate: outerChevronRotate }] },
-          ]}
-        >
-          ▾
-        </Animated.Text>
+        <ThemedText style={[innerStyles.chevron, { color: accentText }]}>
+          {outerOpen ? '▴' : '▾'}
+        </ThemedText>
       </Pressable>
 
-      {/* ── Outer animated body ── */}
-      <Animated.View style={{ overflow: 'hidden', maxHeight: outerMaxHeight }}>
+      {outerOpen && !location ? (
         <View style={innerStyles.outerBody}>
-          {/* ── Constraints section ── */}
+          <ThemedText style={[innerStyles.intro, { color: subtextColor }]} testID="advanced-controls-no-location">
+            {t('advancedControls.limits.needsLocation')}
+          </ThemedText>
+        </View>
+      ) : null}
+
+      {outerOpen && location ? (
+        <View style={innerStyles.outerBody}>
+          <ThemedText style={[innerStyles.intro, { color: subtextColor }]}>
+            {t('advancedControls.limits.intro', { name: location.name })}
+          </ThemedText>
           <CollapseSection
-            title={constraintsSectionTitle}
+            title={t('advancedControls.constraints.title')}
             accessibilityHint={t('advancedControls.a11y.constraintsHint')}
+            initiallyOpen
             accentColor={accentText}
             borderColor={borderColor}
             textColor={textColor}
@@ -415,7 +379,7 @@ export function AdvancedControls({
           >
             <NumberRow
               label={t('advancedControls.constraints.minRest')}
-              value={state.draft.minRestHours}
+              value={draft.minRestHours}
               unit={unitHours}
               onChangeText={handleField('minRestHours')}
               accessibilityLabel={t('advancedControls.a11y.minRestA11y')}
@@ -426,7 +390,7 @@ export function AdvancedControls({
             />
             <NumberRow
               label={t('advancedControls.constraints.maxWeekly')}
-              value={state.draft.maxWeeklyHours}
+              value={draft.maxWeeklyHours}
               unit={unitHours}
               onChangeText={handleField('maxWeeklyHours')}
               accessibilityLabel={t('advancedControls.a11y.maxWeeklyA11y')}
@@ -435,22 +399,13 @@ export function AdvancedControls({
               textColor={textColor}
               placeholderColor={subtextColor}
             />
-            <NumberRow
-              label={t('advancedControls.constraints.minShift')}
-              value={state.draft.minShiftHours}
-              unit={unitHours}
-              onChangeText={handleField('minShiftHours')}
-              accessibilityLabel={t('advancedControls.a11y.minShiftA11y')}
-              inputBg={inputBg}
-              borderColor={inputBorder}
-              textColor={textColor}
-              placeholderColor={subtextColor}
-            />
+            <ThemedText style={[innerStyles.intro, { color: subtextColor }]}>
+              {t('advancedControls.limits.emptyMeansLaw')}
+            </ThemedText>
           </CollapseSection>
 
-          {/* ── Industry presets section ── */}
           <CollapseSection
-            title={presetsSectionTitle}
+            title={t('advancedControls.presets.title')}
             accessibilityHint={t('advancedControls.a11y.presetsHint')}
             accentColor={accentText}
             borderColor={borderColor}
@@ -467,7 +422,8 @@ export function AdvancedControls({
                     onPress={() => handlePreset(key)}
                     accessibilityRole="button"
                     accessibilityLabel={t(PRESET_I18N_KEYS[key])}
-                    accessibilityState={{ selected: isActive }}
+                    accessibilityHint={t('advancedControls.a11y.presetHint')}
+                    aria-pressed={isActive}
                     style={[
                       innerStyles.presetChip,
                       {
@@ -490,49 +446,17 @@ export function AdvancedControls({
             </View>
           </CollapseSection>
 
-          {/* ── Multi-location section ── */}
-          <CollapseSection
-            title={multiLocationSectionTitle}
-            accessibilityHint={t('advancedControls.a11y.multiLocationHint')}
-            accentColor={accentText}
-            borderColor={borderColor}
-            textColor={textColor}
-            expandedLabel={sectionExpandedLabel}
-            collapsedLabel={sectionCollapsedLabel}
-          >
-            <View style={innerStyles.row}>
-              <ThemedText style={[innerStyles.rowLabel, { color: textColor }]}>
-                {t('advancedControls.multiLocation.toggle')}
-              </ThemedText>
-              <Switch
-                value={state.locationMode === 'multi'}
-                onValueChange={handleLocationToggle}
-                trackColor={{ false: borderColor, true: brand.primaryLight }}
-                thumbColor={state.locationMode === 'multi' ? brand.primary : subtextColor}
-                accessibilityLabel={t('advancedControls.a11y.multiLocationSwitch')}
-              />
-            </View>
-            {state.locationMode === 'multi' ? (
-              <View style={innerStyles.row}>
-                <ThemedText style={[innerStyles.rowLabel, { color: textColor }]}>
-                  {t('advancedControls.multiLocation.locations')}
-                </ThemedText>
-                <TextInput
-                  value={state.locationsRaw}
-                  onChangeText={handleLocationsRaw}
-                  placeholder={t('advancedControls.multiLocation.locationsPlaceholder')}
-                  placeholderTextColor={subtextColor}
-                  accessibilityLabel={t('advancedControls.a11y.locationsA11y')}
-                  style={[
-                    innerStyles.locationsInput,
-                    { backgroundColor: inputBg, borderColor: inputBorder, color: textColor },
-                  ]}
-                />
-              </View>
-            ) : null}
-          </CollapseSection>
+          <SaveLimits
+            label={t('advancedControls.limits.save', { name: location.name })}
+            savingLabel={t('advancedControls.limits.saving')}
+            hint={t('advancedControls.a11y.saveHint')}
+            saving={saving}
+            onPress={() => { void handleSave(); }}
+            notice={notice}
+            noticeColors={{ error: colors.error, success: colors.tintText }}
+          />
         </View>
-      </Animated.View>
+      ) : null}
     </ThemedView>
   );
 }
@@ -642,13 +566,25 @@ const innerStyles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // ── Locations ─────────────────────────────────────────────────────────────
-  locationsInput: {
-    flex: 1,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    paddingHorizontal: 10,
+  // ── Save ──────────────────────────────────────────────────────────────────
+  intro: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  saveButton: {
+    minHeight: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  saveButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  notice: {
     fontSize: 13,
+    lineHeight: 18,
   },
 });

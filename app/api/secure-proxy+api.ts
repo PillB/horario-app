@@ -96,8 +96,10 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
   'addAvailabilitySlots',
   'deleteAvailability',
   'upsertTimeOff',
+  'importTimeOff',
   'deleteTimeOff',
   'upsertShiftTemplate',
+  'addShiftTemplates',
   'deleteShiftTemplate',
   'upsertRosterShift',
   'addRosterShifts',
@@ -135,11 +137,16 @@ const MANAGER_ACTIONS = new Set([
 /** Writes open to members (their own data); they share the write rate limit. */
 const MEMBER_WRITE_ACTIONS = new Set(['upsertOnboarding', 'forecast']);
 
-// 23P01 from our own triggers (roster_no_overlap, template_times_no_overlap) carries a sentence
+// 23P01 from our own triggers (roster_no_overlap, template_times_no_overlap,
+// worker_availability_no_overlap) carries a sentence
 // written for the manager. Any other 23P01 is an exclusion constraint whose text names schema objects.
 const exclusionFailure = (message: string): Result => {
   if (message.startsWith('This person already has a shift')) return fail(409, `${message}. Reload and try again`);
   if (message.startsWith('With these times')) return fail(409, message);
+  // worker_availability_no_overlap (CHG-110): the slot it names is the one in the way.
+  if (message.startsWith('This person is already available')) {
+    return fail(409, `${message}. Nothing was saved. Change the hours, or remove that slot first`);
+  }
   return fail(409, 'Conflicting record');
 };
 
@@ -1019,7 +1026,13 @@ async function addAvailabilitySlots(client: SupabaseClient, ctx: AuthContext, sl
   const rows = checked.map((s) => ({
     id: s.id, account_id: ctx.accountId, worker_id: s.workerId, day_of_week: s.dayOfWeek, from_time: s.fromTime, to_time: s.toTime,
   }));
-  const known = await client.from('worker_availability').select(AVAILABILITY_COLUMNS).in('id', rows.map((r) => r.id));
+  // Only this account's rows: an id another tenant stored is not looked at (no existence
+  // signal); the plain insert below then fails on the primary key, whole (CHG-110).
+  const known = await client
+    .from('worker_availability')
+    .select(AVAILABILITY_COLUMNS)
+    .eq('account_id', ctx.accountId)
+    .in('id', rows.map((r) => r.id));
   if (known.error) return dbFailure('read worker_availability', known.error);
   const stored = (known.data ?? []) as AvailabilityRow[];
   if (stored.length > 0) {
@@ -1086,27 +1099,65 @@ async function listTimeOff(client: SupabaseClient, ctx: AuthContext, payload: un
   return ok({ ...meta, timeOff: rows.map(rowToTimeOff) });
 }
 
-/** One day off per worker and date: saving the same day again replaces its reason. */
-async function upsertTimeOff(client: SupabaseClient, ctx: AuthContext, input: unknown): Promise<Result> {
-  if (!isRecord(input)) return badRequest('timeOff is required');
-  const { workerId, date, reason } = input;
-  if (!isUuid(workerId)) return badRequest('workerId must be a UUID');
-  if (!isISODate(date)) return badRequest('date must be a real YYYY-MM-DD date');
-  if (reason !== undefined && typeof reason !== 'string') return badRequest('reason must be text');
+type TimeOffValues = { id?: string; worker_id: string; date: string; reason: string };
+
+/** One day off as the client sends it, or the 400 sentence. `id` is the client's id for a new row. */
+function readTimeOff(input: unknown, requireId: boolean): TimeOffValues | string {
+  if (!isRecord(input)) return 'timeOff is required';
+  const { id, workerId, date, reason } = input;
+  if (id !== undefined && !isUuid(id)) return 'id must be a UUID';
+  if (requireId && id === undefined) return 'id is required';
+  if (!isUuid(workerId)) return 'workerId must be a UUID';
+  if (!isISODate(date)) return 'date must be a real YYYY-MM-DD date';
+  if (reason !== undefined && typeof reason !== 'string') return 'reason must be text';
   const text = typeof reason === 'string' ? reason.trim() : '';
-  if (text.length > TIME_OFF_MAX_REASON) return badRequest(`reason must be ${TIME_OFF_MAX_REASON} characters or fewer`);
+  if (text.length > TIME_OFF_MAX_REASON) return `reason must be ${TIME_OFF_MAX_REASON} characters or fewer`;
+  return { ...(id !== undefined ? { id } : {}), worker_id: workerId, date, reason: text };
+}
 
-  const owns = await ownsAll(client, 'workers', ctx, [workerId]);
-  if (owns !== true) return owns === false ? notFound() : owns;
+/**
+ * Saves days off in one statement (upsert_time_off, 20261130000116), all or none.
+ * One day off per worker and date: saving the same day again replaces its reason
+ * and keeps the stored id, so a retry after a lost answer (same id, or a new id
+ * for the same worker and date) is the same row. An id stored for another worker,
+ * date or account fails the statement on the primary key: 409, nothing saved.
+ */
+async function saveTimeOff(client: SupabaseClient, ctx: AuthContext, rows: TimeOffValues[]): Promise<{ rows: TimeOffRow[] } | { error: Result }> {
+  const owns = await ownsAll(client, 'workers', ctx, rows.map((r) => r.worker_id));
+  if (owns !== true) return { error: owns === false ? notFound() : owns };
+  const { data, error } = await client.rpc('upsert_time_off', { p_account_id: ctx.accountId, p_rows: rows });
+  if (error) return { error: dbFailure('upsert worker_time_off', error) };
+  return { rows: (data ?? []) as TimeOffRow[] };
+}
 
-  // The worker is the caller's, so a conflicting row is too.
-  const { data, error } = await client
-    .from('worker_time_off')
-    .upsert({ account_id: ctx.accountId, worker_id: workerId, date, reason: text }, { onConflict: 'worker_id,date' })
-    .select(TIME_OFF_COLUMNS)
-    .single();
-  if (error) return dbFailure('upsert worker_time_off', error);
-  return ok({ success: true, timeOff: rowToTimeOff(data as TimeOffRow) });
+/** One day off; `id` (optional) is the client's id for a new row. */
+async function upsertTimeOff(client: SupabaseClient, ctx: AuthContext, input: unknown): Promise<Result> {
+  const row = readTimeOff(input, false);
+  if (typeof row === 'string') return badRequest(row);
+  const saved = await saveTimeOff(client, ctx, [row]);
+  if ('error' in saved) return saved.error;
+  return saved.rows[0] ? ok({ success: true, timeOff: rowToTimeOff(saved.rows[0]) }) : fail(500, 'Database request failed');
+}
+
+/** Days off per request when several are saved at once (the device's old days off, uploaded once). */
+export const TIME_OFF_BATCH_MAX = 1000;
+
+/** Several days off in one request: all of them or none. Each carries its client id. */
+async function importTimeOff(client: SupabaseClient, ctx: AuthContext, list: unknown): Promise<Result> {
+  if (!Array.isArray(list) || list.length === 0 || list.length > TIME_OFF_BATCH_MAX) {
+    return badRequest(`timeOff must be a list of 1 to ${TIME_OFF_BATCH_MAX} days off`);
+  }
+  const rows: TimeOffValues[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const row = readTimeOff(list[i], true);
+    if (typeof row === 'string') return badRequest(`Day off ${i + 1}: ${row}`);
+    rows.push(row);
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each day off needs a different id');
+  if (new Set(rows.map((r) => `${r.worker_id}|${r.date}`)).size !== rows.length) return badRequest('Each person and date may appear once');
+  const saved = await saveTimeOff(client, ctx, rows);
+  if ('error' in saved) return saved.error;
+  return ok({ success: true, timeOff: saved.rows.map(rowToTimeOff) });
 }
 
 // ─── Shift templates ──────────────────────────────────────────────────────────
@@ -1153,6 +1204,46 @@ async function upsertTemplate(client: SupabaseClient, ctx: AuthContext, tmpl: un
     ifUpdatedAt,
   );
   return 'error' in result ? result.error : ok({ success: true, template: rowToTemplate(result.row) });
+}
+
+/** Templates per request when several are added at once (a playbook). */
+export const TEMPLATE_BATCH_MAX = 50;
+
+type TemplateOutcome = { id: string; outcome: 'added' | 'already_saved' | 'duplicate'; template: TemplateRow };
+
+/**
+ * Adds several templates (a playbook) in one transaction, all or none
+ * (add_shift_templates, 20261130000116). Each carries its client id, kept until
+ * the save succeeds, so a retry after a lost answer is the same rows
+ * ("already_saved"). A template equal to one the account already has (same
+ * name ignoring case, role and hours) is skipped ("duplicate") and the stored one
+ * is answered: the server judges duplicates behind a per-account lock, so a
+ * double tap cannot save the set twice. An id stored by another account fails
+ * the whole batch (409).
+ */
+async function addShiftTemplates(client: SupabaseClient, ctx: AuthContext, list: unknown): Promise<Result> {
+  if (!Array.isArray(list) || list.length === 0 || list.length > TEMPLATE_BATCH_MAX) {
+    return badRequest(`templates must be a list of 1 to ${TEMPLATE_BATCH_MAX} templates`);
+  }
+  const rows: Record<string, unknown>[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const checked = validateShiftTemplateInput(list[i]);
+    if (!checked.ok) return badRequest(`Template ${i + 1}: ${checked.error}`);
+    const { id, name, role, startTime, endTime, coverage } = checked.value;
+    if (id === undefined) return badRequest(`Template ${i + 1}: id is required`);
+    rows.push({ id, name, role, start_time: startTime, end_time: endTime, coverage });
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each template needs a different id');
+  const sameTemplate = (r: Record<string, unknown>) => `${String(r.name).toLowerCase()}|${String(r.role)}|${String(r.start_time)}|${String(r.end_time)}`;
+  if (new Set(rows.map(sameTemplate)).size !== rows.length) return badRequest('Each template may appear once');
+
+  const { data, error } = await client.rpc('add_shift_templates', { p_account_id: ctx.accountId, p_rows: rows });
+  if (error) return dbFailure('add shift_templates', error);
+  const outcomes = (data ?? []) as TemplateOutcome[];
+  return ok({
+    success: true,
+    results: outcomes.map((o) => ({ id: o.id, outcome: o.outcome, template: rowToTemplate(o.template) })),
+  });
 }
 
 // ─── Roster ───────────────────────────────────────────────────────────────────
@@ -1976,32 +2067,12 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return getOnboarding(client, ctx);
     case 'upsertOnboarding':
       return upsertOnboarding(client, ctx, p.flags);
-    case 'listWorkers':
-      return listWorkers(client, ctx, p.page, p.includeFormer);
-    case 'upsertWorker':
-      return upsertWorker(client, ctx, p.worker, p.ifUpdatedAt);
-    case 'deleteWorker':
-      return deleteWorker(client, ctx, p.id, p.withShifts);
-    case 'importWorkers':
-      return importWorkers(client, ctx, p.workers);
-    case 'listWorkerAvailability':
-      return listAvailability(client, ctx, p.page);
-    case 'upsertAvailability':
-      return upsertAvailability(client, ctx, p.availability);
-    case 'addAvailabilitySlots':
-      return addAvailabilitySlots(client, ctx, p.availability);
-    case 'deleteAvailability':
-      return deleteOwned(client, 'worker_availability', ctx, p.id);
-    case 'listTimeOff':
-      return listTimeOff(client, ctx, p);
-    case 'upsertTimeOff':
-      return upsertTimeOff(client, ctx, p.timeOff);
-    case 'deleteTimeOff':
-      return deleteOwned(client, 'worker_time_off', ctx, p.id);
     case 'listShiftTemplates':
       return listTemplates(client, ctx, p.page);
     case 'upsertShiftTemplate':
       return upsertTemplate(client, ctx, p.template, p.ifUpdatedAt);
+    case 'addShiftTemplates':
+      return addShiftTemplates(client, ctx, p.templates);
     case 'deleteShiftTemplate':
       return deleteOwned(client, 'shift_templates', ctx, p.id);
     case 'sendShiftMessage':
@@ -2041,7 +2112,7 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
     default:
-      return dispatchRoster(client, ctx, p) ?? badRequest('Unsupported action');
+      return dispatchRoster(client, ctx, p) ?? dispatchTeam(client, ctx, p);
   }
 }
 
@@ -2062,10 +2133,42 @@ function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return markShiftNotified(client, ctx, p.id);
     case 'deleteRosterShift':
       return deleteOwned(client, 'roster', ctx, p.id);
-    case 'restoreWorker':
-      return restoreWorker(client, ctx, p.id);
     default:
       return null;
+  }
+}
+
+/** The team step's actions: people, availability, days off (split from dispatch for the complexity ceiling). */
+async function dispatchTeam(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> {
+  switch (p.action) {
+    case 'listWorkers':
+      return listWorkers(client, ctx, p.page, p.includeFormer);
+    case 'upsertWorker':
+      return upsertWorker(client, ctx, p.worker, p.ifUpdatedAt);
+    case 'deleteWorker':
+      return deleteWorker(client, ctx, p.id, p.withShifts);
+    case 'restoreWorker':
+      return restoreWorker(client, ctx, p.id);
+    case 'importWorkers':
+      return importWorkers(client, ctx, p.workers);
+    case 'listWorkerAvailability':
+      return listAvailability(client, ctx, p.page);
+    case 'upsertAvailability':
+      return upsertAvailability(client, ctx, p.availability);
+    case 'addAvailabilitySlots':
+      return addAvailabilitySlots(client, ctx, p.availability);
+    case 'deleteAvailability':
+      return deleteOwned(client, 'worker_availability', ctx, p.id);
+    case 'listTimeOff':
+      return listTimeOff(client, ctx, p);
+    case 'upsertTimeOff':
+      return upsertTimeOff(client, ctx, p.timeOff);
+    case 'importTimeOff':
+      return importTimeOff(client, ctx, p.timeOff);
+    case 'deleteTimeOff':
+      return deleteOwned(client, 'worker_time_off', ctx, p.id);
+    default:
+      return badRequest('Unsupported action');
   }
 }
 

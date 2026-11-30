@@ -338,10 +338,23 @@ export type UpsertTimeOffResult =
 export const fetchTimeOff = (date?: string): Promise<ListResult<DbTimeOff>> =>
   fetchAllPages<DbTimeOff>('listTimeOff', 'timeOff', date ? { date } : {});
 
-export const upsertTimeOff = async (timeOff: { workerId: string; date: string; reason: string }): Promise<UpsertTimeOffResult> => {
+/**
+ * `id` is the client's id for a new day off, kept until the save succeeds: a retry
+ * after a lost answer is the same row. One day off per worker and date, so saving
+ * the same day again replaces its reason and answers with the stored id.
+ */
+export const upsertTimeOff = async (timeOff: { id: string; workerId: string; date: string; reason: string }): Promise<UpsertTimeOffResult> => {
   const result = await mutate<{ timeOff?: DbTimeOff }>({ action: 'upsertTimeOff', timeOff }, 'Unable to save the day off');
   if (!result.success) return result;
   return result.timeOff ? { success: true, timeOff: result.timeOff } : { success: false, error: 'Unable to save the day off' };
+};
+
+/** Several days off in one request: all of them or none (CHG-110). Each carries its client id. */
+export const importTimeOff = async (
+  timeOff: { id: string; workerId: string; date: string; reason: string }[],
+): Promise<{ success: true; timeOff: DbTimeOff[] } | { success: false; error: string }> => {
+  const result = await mutate<{ timeOff?: DbTimeOff[] }>({ action: 'importTimeOff', timeOff }, 'Unable to save the days off');
+  return result.success ? { success: true, timeOff: result.timeOff ?? [] } : result;
 };
 
 export const deleteTimeOff = async (id: string): Promise<MutationResult> => {
@@ -357,6 +370,33 @@ export const fetchShiftTemplates = (): Promise<ListResult<DbShiftTemplate>> =>
 /** @deprecated returns [] on failure; use fetchShiftTemplates. */
 export const listShiftTemplates = async (_accountId?: string): Promise<DbShiftTemplate[]> =>
   orEmpty(await fetchShiftTemplates());
+
+/** What the server did with one template of a batch (see addShiftTemplates). */
+export type TemplateBatchOutcome = {
+  id: string;
+  /** added: stored now; already_saved: this id was stored before (a retry); duplicate: an equal template exists, answered instead. */
+  outcome: 'added' | 'already_saved' | 'duplicate';
+  template: DbShiftTemplate;
+};
+
+/**
+ * Adds several templates (a playbook) in one request: all or none (CHG-110).
+ * Each carries its client id, kept by the caller until the save succeeds, so a
+ * retry after a lost answer is the same rows. The server skips a template equal
+ * to one already stored and answers with the stored one.
+ */
+export const addShiftTemplates = async (
+  templates: (Omit<DbShiftTemplate, 'accountId' | 'createdAt' | 'updatedAt'>)[],
+): Promise<{ success: true; results: TemplateBatchOutcome[] } | { success: false; error: string; status?: number }> => {
+  const result = await mutate<{ results?: TemplateBatchOutcome[] }>(
+    {
+      action: 'addShiftTemplates',
+      templates: templates.map(({ id, name, role, startTime, endTime, coverage }) => ({ id, name, role, startTime, endTime, coverage })),
+    },
+    'Unable to save the templates',
+  );
+  return result.success ? { success: true, results: result.results ?? [] } : result;
+};
 
 export const upsertShiftTemplate = async (
   template: Omit<DbShiftTemplate, 'accountId' | 'id'> & { id?: string; accountId?: string },

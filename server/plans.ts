@@ -240,6 +240,9 @@ export type GateRefusal = { status: 402 | 500 | 503; error: string };
 /** A gated action never runs on a plan nobody could read: fail closed (CHG-109). */
 export const PLAN_UNREADABLE: GateRefusal = { status: 503, error: 'Could not check your plan; try again' };
 
+/** The limit lock (insert_within_limit) is not in the database: a deployment fault, never a reason to skip the limit. */
+export const LIMIT_LOCK_MISSING: GateRefusal = { status: 503, error: 'Could not check your plan limit. Nothing was saved; try again later' };
+
 const DB_FAILED: GateRefusal = { status: 500, error: 'Database request failed' };
 
 const label = (plan: SubscriptionTier) => TIER_META[plan].label;
@@ -534,9 +537,9 @@ type InsertAnswer = { data: unknown; error: { message?: string; code?: string } 
  * the second of two simultaneous requests counts the first one's row and is
  * refused with PlanRefusal.
  *
- * Returns null when there is nothing to enforce (a plan without this limit, a
- * client that is not gated, or a database without the function yet); the
- * caller then inserts directly. A plan that cannot be read refuses with 503.
+ * Returns null when there is nothing to enforce (a plan without this limit, or
+ * a client that is not gated); the caller then inserts directly. A plan that
+ * cannot be read, or a database without the function, refuses with 503.
  */
 export async function insertWithinLimit(
   client: SupabaseClient,
@@ -560,10 +563,14 @@ export async function insertWithinLimit(
     p_rows: rows,
   });
   if (error) {
-    // PGRST202 / 42883: the function is not there yet (migration pending).
+    // PGRST202 / 42883: the function is not there (migration 20261111000101 not applied).
+    // Every migration is required, so this is a broken deployment: refuse rather than
+    // insert without the lock, which would let two simultaneous adds pass the limit (CHG-110).
     if (error.code === 'PGRST202' || error.code === '42883') {
-      console.error('[plans] insert_within_limit is missing; apply migration 20261111000101. Inserting without the lock.');
-      return null;
+      console.error(
+        `[plans] insert_within_limit is missing (${error.code}); apply migration 20261111000101. Refused the ${table} insert for account ${accountId} with 503 instead of inserting without the limit lock.`,
+      );
+      throw new PlanRefusal(LIMIT_LOCK_MISSING);
     }
     return { data: null, error };
   }
