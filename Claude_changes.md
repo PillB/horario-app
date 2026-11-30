@@ -6,13 +6,27 @@
 
 ---
 
-### CHG-110 — 2026-11-30 UTC (in progress)
-**Type:** VALIDATION + FIX (Pablo: validate and red-team the depth of the research and that features are fully built and integrated; check live with Playwright that every button and control works.)
+### CHG-110 — 2026-11-30 UTC
+**Type:** VALIDATION + FIX (Pablo: validate and red-team the depth of the research and that features are fully built and integrated; check live with Playwright that every button and control works; merge pending work.)
 
-**So far:**
-- `e2e/sweep.spec.ts` (opt-in `HORARIO_SWEEP=1`, fresh tenant): seeds a small account through the real proxy, opens 14 pages and presses every visible button, link, tab, checkbox, radio and switch from a fresh load; records page errors, console errors, 5xx answers, the error boundary, presses with no effect, and switches whose state a screen reader cannot read. First run: 296 controls, no page error or 5xx; the roster step's Advanced Controls headers and presets cannot be clicked (a card intercepts the pointer), the POS paste button is labelled like the file chooser, and the worker labor switches had no name or state on web.
+**What changed:**
+- `e2e/sweep.spec.ts` (opt-in `HORARIO_SWEEP=1`, fresh tenant): seeds a small account through the real proxy, opens 14 pages and presses every visible button, link, tab, checkbox, radio and switch from a fresh load; records page errors, console errors, 5xx answers, the error boundary, presses with no effect, and switches whose state a screen reader cannot read. The expected 404 of the not-found page and disabled controls are not problems.
 - Worker labor switches pass `aria-checked` and `aria-label` (react-native-web drops `accessibilityState` and the label on `Switch`); `components/__tests__/WorkerLaborFields.test.tsx` fails without it.
-- Pablo decided (card): a removed person who has worked shifts is kept as former staff with their past shifts.
+- Former staff (Pablo's decision card): `remove_worker()` (migration `20261130000115_former_staff.sql`) archives a person who has worked shifts (`workers.archived_at`): past shifts stay, upcoming shifts and availability go, days off stay; a person with no shifts is deleted. Former staff are not counted in the people limit (`insert_within_limit`, `getSubscription`), cannot get shifts (trigger `roster_worker_active`), show "(former)" in Analytics; `FormerStaffList` with Restore (`restoreWorker`, people limit applies). `delete_worker_with_shifts` dropped. pgTAP `former_staff.test.sql`.
+- Week publish and share: `setShiftsStatus` → `set_roster_status()` (migration `20261130000114`, all or none, location lock applies); `WeekActions` ("Publish N draft shifts" asks first when the week has labor findings, "Unpublish week", share text for WhatsApp / copy / print from `utils/weekShare.ts`).
+- Concurrency: "Import all" templates is one request (`addShiftTemplates` → `add_shift_templates()`, duplicates skipped under a per-account lock); the device-to-server days-off migration is one request (`importTimeOff` → `upsert_time_off`); trigger `worker_availability_no_overlap` refuses overlapping availability on one weekday (migration `20261130000116`); the plan gate fails closed (503) when `insert_within_limit` is missing; the `addAvailabilitySlots` pre-read is filtered by account.
+- Advanced Controls: the inputs nothing read are gone; minimum rest and maximum weekly hours are saved per location as stricter-only overrides (`utils/businessLimits.ts`); collapsed sections are not rendered (they blocked clicks on web) and headers expose `aria-expanded`.
+- Honest UI: invite code and team code say joining is not built; shift-message buttons say they save a note; `CapabilityMatrix` built from `TIER_LIMITS`; `lockedLocationIds` in `getSubscription` marks locked locations; Pro-only notice on forecast and POS upload (`useProLocks`, `ProOnlyNotice`); POS upload uses the shared proxy helper and the paste button reads "Preview pasted rows"; insights use `t()` and the chosen period; "Sales-adjusted forecast" names the number of sales days; unused `incrementAutoAssign` action and anon-key message reads removed.
+
+**Red team (4 rounds):**
+1. Click sweep on the branch: 296 controls, no page error or 5xx; Advanced Controls headers could not be clicked, the POS paste button was labelled like the file chooser, the labor switches had no state (all fixed).
+2. Independent review of features against the research: found the dead Advanced Controls inputs, the dishonest invite / message copy, the template import loop, the availability overlap gap and the fail-open count (all fixed above).
+3. Sweep and flows on the merged code: 295 controls, 0 problems (silent presses are already-selected tabs, the file chooser, the external citation link and redirects); flows 15/15.
+4. Full gate on the merged branch: tsc, lint, complexity gate, Jest, integration and every pgTAP file.
+
+**Trade-offs and open items:** not built yet and named in the research: attendance clock, push or WhatsApp delivery, shift swaps, time-off requests, hours export, date pickers, copy week, skills in the engines; no Terms / Privacy pages; brand name Horario vs Equipara undecided; no interviews with real customers yet; the server overlap check stays wall-clock.
+
+**Tests:** Jest 134 suites, 1730 passed (66 skipped: database); integration 66/66; pgTAP 14 files, 0 failures; sweep 295 controls, 0 problems; flows 15/15; tsc, lint and the complexity gate pass.
 
 ---
 

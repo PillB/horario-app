@@ -56,7 +56,7 @@ describe('dbFailure', () => {
   });
 
   it('passes on the availability overlap sentence, which names the slot in the way (CHG-110)', () => {
-    // The text worker_availability_no_overlap raises (20261130000131).
+    // The text worker_availability_no_overlap raises (20261130000116).
     expect(answer('23P01', 'This person is already available on Mon from 08:00 to 16:00')).toEqual({
       status: 409,
       error: 'This person is already available on Mon from 08:00 to 16:00. Nothing was saved. Change the hours, or remove that slot first',
