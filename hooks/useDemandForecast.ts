@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 import type { RoleModelSummary } from '@/services/forecasting/statisticalForecast';
 import {
@@ -49,6 +50,7 @@ const initialDataStatus = (): ForecastDataStatus => ({
  * `triggerForecast`.
  */
 export const useDemandForecast = (accountId: string, filters?: ForecastFilters, options?: ForecastOptions) => {
+  const t = useOptionalT();
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const accountIdRef = useRef(accountId);
@@ -105,7 +107,7 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
       setDataStatus(status);
       if (!existing.ok) {
         // Keep what is shown; a failed load is not "no overrides".
-        setError('Unable to load demand targets');
+        setError(t('forecastMsg.loadFailed'));
         setTargetsError(existing.error);
         return;
       }
@@ -116,8 +118,8 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
     } catch (err) {
       console.warn('Unable to hydrate demand targets', err);
       if (hydrateRequestIdRef.current !== requestId) return;
-      setError('Unable to load demand targets');
-      setTargetsError(err instanceof Error ? err.message : 'Unable to load demand targets');
+      setError(t('forecastMsg.loadFailed'));
+      setTargetsError(err instanceof Error ? err.message : t('forecastMsg.loadFailed'));
     } finally {
       if (hydrateRequestIdRef.current === requestId) {
         setLoading(false);
@@ -162,7 +164,8 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
           apiAvailable: metadata.apiAvailable,
         }));
         if (metadata.usedFallback) {
-          setError(metadata.fallbackReason ?? 'Forecast generated using fallback logic.');
+          const reason = metadata.fallbackMessage;
+          setError(reason ? t(`forecastMsg.fallback.${reason.key}`, reason.params) : (metadata.fallbackReason ?? t('forecastMsg.fallbackUsed')));
         } else {
           setError(null);
         }
@@ -170,7 +173,7 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
         console.warn('Unable to generate forecast', err);
         if (!current()) return;
         setLastGenerationMetadata(null);
-        setError('Unable to generate forecast');
+        setError(t('forecastMsg.generateFailed'));
       } finally {
         if (current()) {
           setForecasting(false);
@@ -178,7 +181,7 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
         }
       }
     },
-    [filters, forecasting]
+    [filters, forecasting, t]
   );
 
   const overrideTarget = useCallback(async (target: DemandForecast) => {
@@ -194,15 +197,15 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
         setDataStatus((prev) => ({ ...prev, hasExistingTargets: true }));
         setError(null);
       } else {
-        setError(result.error ?? 'Unable to save override');
+        setError(result.error ?? t('forecastMsg.saveOverrideFailed'));
       }
     } catch (err) {
       console.warn('Unable to persist override', err);
-      setError('Unable to save override');
+      setError(t('forecastMsg.saveOverrideFailed'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   /**
    * Removes the stored override for a date and role. Optimistic: the row goes
@@ -218,16 +221,17 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
     if (accountIdRef.current !== tenant) {
       return result.success
         ? ({ success: true, error: null } as const)
-        : ({ success: false, error: result.error ?? 'Unable to remove override' } as const);
+        : ({ success: false, error: result.error ?? t('forecastMsg.removeOverrideFailed') } as const);
     }
     if (!result.success) {
       if (removed) setDemandTargets((prev) => (prev.some((f) => forecastKey(f) === key) ? prev : mergeForecasts([removed], prev)));
-      setError(result.error ?? 'Unable to remove override');
-      return { success: false, error: result.error ?? 'Unable to remove override' } as const;
+      const message = result.error ?? t('forecastMsg.removeOverrideFailed');
+      setError(message);
+      return { success: false, error: message } as const;
     }
     setError(null);
     return { success: true, error: null } as const;
-  }, []);
+  }, [t]);
 
   const seedBaselineTargets = useCallback(async (targets: DemandForecast[]) => {
     try {

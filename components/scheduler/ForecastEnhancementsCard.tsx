@@ -8,6 +8,7 @@ import {
   applyForecastEnhancements,
   SHORT_SALES_HISTORY_DAYS,
   type DemandRecommendation,
+  type ForecastReason,
   type PosSalesRow,
 } from '@/services/forecastEngine';
 import type { Shift, ShiftTemplate } from '@/utils/schedulerMetrics';
@@ -74,8 +75,14 @@ type T = ReturnType<typeof useT>['t'];
 
 type RecommendationRowProps = { rec: DemandRecommendation; t: T };
 
+/** A reason in the user's language; its weekday ("Mon") becomes the locale's own abbreviation (CHG-110). */
+export const reasonText = (reason: ForecastReason, t: T): string => {
+  const params = reason.params?.day ? { ...reason.params, day: t(`weekday.${reason.params.day.toLowerCase()}`) || reason.params.day } : reason.params;
+  return t(reason.key, params);
+};
+
 const RecommendationRow: React.FC<RecommendationRowProps> = ({ rec, t }) => {
-  const visibleReasons = rec.reasons.slice(0, 2);
+  const visibleReasons = rec.reasonKeys.slice(0, 2).map((reason) => reasonText(reason, t));
   const adjusted = rec.adjustedRequired;
   const base = rec.baseRequired;
   const changed = adjusted !== base;

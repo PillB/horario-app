@@ -6,7 +6,7 @@
  *
  * @jest-environment node
  */
-type Failure = (error: { code?: string; message?: string }) => { status: number; body: { error?: string } };
+type Failure = (error: { code?: string; message?: string }) => { status: number; body: { error?: string; code?: string; params?: Record<string, string> } };
 
 let addRosterShiftsFailure: Failure;
 beforeAll(() => {
@@ -50,5 +50,15 @@ describe('addRosterShifts refusals', () => {
     const r = answer('42501', 'permission denied for schema private');
     expect(r.status).toBe(500);
     expect(r.error).not.toContain('private');
+  });
+
+  it('codes each refusal so the app can say it in Spanish (CHG-110)', () => {
+    const code = (c: string, message?: string) => addRosterShiftsFailure({ code: c, message }).body;
+    expect(code('23505').code).toBe('BATCH_SHIFT_DUPLICATE');
+    expect(code('23P01', 'This person already has a shift on 2026-12-01 from 06:00:00 to 14:00:00')).toMatchObject({
+      code: 'BATCH_SHIFT_OVERLAP', params: { date: '2026-12-01', start: '06:00:00', end: '14:00:00' },
+    });
+    expect(code('23P01', 'conflicting key value violates exclusion constraint "x"').code).toBe('BATCH_SHIFT_OVERLAP_ANY');
+    expect(code('23503').code).toBe('BATCH_REFERENCE_DELETED');
   });
 });

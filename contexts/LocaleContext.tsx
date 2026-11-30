@@ -5,8 +5,9 @@
  * Wrap the app root with <LocaleProvider> once, then call useT() anywhere.
  */
 
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import { useLocale, type TFunction } from '@/hooks/useLocale';
+import { setServerErrorLocale } from '@/services/serverErrorLocale';
 import type { LangCode, Translations } from '@/locales/en';
 
 type LocaleContextValue = {
@@ -21,6 +22,8 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const value = useLocale();
+  // Refusals from the proxy are turned into text in the services, outside React (CHG-110).
+  useEffect(() => setServerErrorLocale(value.locale), [value.locale]);
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 

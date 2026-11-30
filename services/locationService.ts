@@ -3,6 +3,7 @@
  * signed-in tenant and re-validates the jurisdiction server-side.
  */
 import { getSessionToken } from '@/services/authToken';
+import { proxyErrorText } from '@/services/serverErrorLocale';
 import { reportPlanRefusal } from '@/services/planSignal';
 import type { BusinessLocation, LocationHistoryEntry, LocationInput } from '@/utils/locationValidation';
 
@@ -33,7 +34,7 @@ const postToProxy = async <T>(body: Record<string, unknown>): Promise<LocationRe
     if (!response.ok) {
       if (response.status === 402) reportPlanRefusal();
       console.warn(`Location ${String(body.action)} failed`, payload?.error ?? response.status);
-      return { ok: false, error: payload?.error ?? `Request failed (${response.status})` };
+      return { ok: false, error: proxyErrorText(payload) ?? `Request failed (${response.status})` };
     }
     return { ok: true, data: payload };
   } catch (error) {

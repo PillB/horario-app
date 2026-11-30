@@ -356,6 +356,8 @@ describe('gatedClient', () => {
       'locations:range': { data: [EXTRA_B, EXTRA_C], error: null },
     };
     const B_LOCKED = 'Branch B is not covered by your Gratis plan, which covers 1 location. Shifts there are read-only until you add it to your plan or remove a location';
+    // The English sentence stays the server's error; code and params let the app say it in Spanish (CHG-110).
+    const B_LOCKED_REFUSAL = { status: 402, error: B_LOCKED, code: 'PLAN_LOCATION_LOCKED_ONE', params: { name: 'Branch B', plan: 'Gratis' } };
     const gate = (payload: Record<string, unknown>, answers: Record<string, Reply> = overQuota, log: string[] = []) =>
       planGate(fakeClient(answers, log), 'acct', payload, WRITES);
     const WRITES_WITH_ROSTER = new Set([...WRITES, 'upsertRosterShift', 'addRosterShifts', 'updateShiftStatus', 'markShiftNotified', 'upsertTimeOff']);
@@ -364,13 +366,13 @@ describe('gatedClient', () => {
 
     it('locks only the extra locations: their edit and their shifts', async () => {
       const log: string[] = [];
-      expect(await gate({ action: 'upsertLocation', location: { id: 'loc-b', name: 'B2' } }, overQuota, log)).toEqual({ status: 402, error: B_LOCKED });
+      expect(await gate({ action: 'upsertLocation', location: { id: 'loc-b', name: 'B2' } }, overQuota, log)).toEqual(B_LOCKED_REFUSAL);
       // The extras are rows from offset max (1) to count - 1 (2), in created_at, id order.
       expect(log).toContain('range:locations:1-2');
       // HQ is stored (the row read finds it) and covered: its edit goes through.
       const hqStored = { ...overQuota, locations: { data: { id: 'loc-hq' }, error: null, count: 3 } };
       expect(await gate({ action: 'upsertLocation', location: { id: 'loc-hq', name: 'HQ' } }, hqStored)).toBeNull();
-      expect(await rosterGate({ action: 'upsertRosterShift', shift: { location: ' loc-b ' } })).toEqual({ status: 402, error: B_LOCKED });
+      expect(await rosterGate({ action: 'upsertRosterShift', shift: { location: ' loc-b ' } })).toEqual(B_LOCKED_REFUSAL);
       expect(await rosterGate({ action: 'addRosterShifts', countAutoAssign: true, shifts: [{ location: 'loc-hq' }, { location: 'loc-c' }] })).toMatchObject({
         status: 402, error: expect.stringMatching(/^Branch C is not covered/),
       });
@@ -378,9 +380,9 @@ describe('gatedClient', () => {
 
     it('uses the stored row for a status change or a notify, and for an edit that moves a shift away', async () => {
       const storedAtB = { ...overQuota, roster: { data: { location: 'loc-b' }, error: null } };
-      expect(await rosterGate({ action: 'updateShiftStatus', id: 's1', status: 'Published' }, storedAtB)).toEqual({ status: 402, error: B_LOCKED });
-      expect(await rosterGate({ action: 'markShiftNotified', id: 's1' }, storedAtB)).toEqual({ status: 402, error: B_LOCKED });
-      expect(await rosterGate({ action: 'upsertRosterShift', shift: { id: 's1', location: 'loc-hq' } }, storedAtB)).toEqual({ status: 402, error: B_LOCKED });
+      expect(await rosterGate({ action: 'updateShiftStatus', id: 's1', status: 'Published' }, storedAtB)).toEqual(B_LOCKED_REFUSAL);
+      expect(await rosterGate({ action: 'markShiftNotified', id: 's1' }, storedAtB)).toEqual(B_LOCKED_REFUSAL);
+      expect(await rosterGate({ action: 'upsertRosterShift', shift: { id: 's1', location: 'loc-hq' } }, storedAtB)).toEqual(B_LOCKED_REFUSAL);
       const storedAtHq = { ...overQuota, roster: { data: { location: 'loc-hq' }, error: null } };
       expect(await rosterGate({ action: 'updateShiftStatus', id: 's1', status: 'Published' }, storedAtHq)).toBeNull();
     });
@@ -399,7 +401,7 @@ describe('gatedClient', () => {
       const gateWeek = (answers: Record<string, Reply>, ids: string[] = ['s1', 's2'], log: string[] = []) =>
         planGate(fakeClient(answers, log), 'acct', { action: 'setShiftsStatus', ids, status: 'Published' }, new Set([...WRITES_WITH_ROSTER, 'setShiftsStatus']));
       const oneAtB = { ...overQuota, 'roster:in': { data: [{ location: 'loc-hq' }, { location: 'loc-b' }], error: null } };
-      expect(await gateWeek(oneAtB)).toEqual({ status: 402, error: B_LOCKED });
+      expect(await gateWeek(oneAtB)).toEqual(B_LOCKED_REFUSAL);
       const allCovered = { ...overQuota, 'roster:in': { data: [{ location: 'loc-hq' }, { location: '' }, { location: 'Main Floor' }], error: null } };
       expect(await gateWeek(allCovered)).toBeNull();
       // 400 ids are read 150 at a time, so no request carries a URL of 400 uuids.

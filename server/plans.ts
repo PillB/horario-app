@@ -27,6 +27,7 @@ import {
   tierRank,
   type SubscriptionTier,
 } from '@/constants/pricing';
+import { codedError, type ServerErrorCode, type ServerErrorParams } from '@/utils/serverErrors';
 
 export type EntitlementSource = 'paddle' | 'comp' | 'tester' | 'trial';
 export const ENTITLEMENT_SOURCES: EntitlementSource[] = ['paddle', 'comp', 'tester', 'trial'];
@@ -235,38 +236,36 @@ export async function resolvePlan(
 /** Actions only Pro includes: the demand forecast and the sales feed behind it. */
 export const PRO_ACTIONS = new Set(['forecast', 'forecastHistory', 'listForecastSignals', 'uploadPosSales']);
 
-export type GateRefusal = { status: 402 | 500 | 503; error: string };
+/** `code` and `params` let the app say it in the user's language (CHG-110, utils/serverErrors.ts). */
+export type GateRefusal = { status: 402 | 500 | 503; error: string; code?: ServerErrorCode; params?: ServerErrorParams };
+
+const refusal = (status: 402 | 503, code: ServerErrorCode, params?: ServerErrorParams): GateRefusal => ({ status, ...codedError(code, params) });
 
 /** A gated action never runs on a plan nobody could read: fail closed (CHG-109). */
-export const PLAN_UNREADABLE: GateRefusal = { status: 503, error: 'Could not check your plan; try again' };
+export const PLAN_UNREADABLE: GateRefusal = refusal(503, 'PLAN_UNREADABLE');
 
 /** The limit lock (insert_within_limit) is not in the database: a deployment fault, never a reason to skip the limit. */
-export const LIMIT_LOCK_MISSING: GateRefusal = { status: 503, error: 'Could not check your plan limit. Nothing was saved; try again later' };
+export const LIMIT_LOCK_MISSING: GateRefusal = refusal(503, 'PLAN_LIMIT_UNREADABLE');
 
 const DB_FAILED: GateRefusal = { status: 500, error: 'Database request failed' };
 
 const label = (plan: SubscriptionTier) => TIER_META[plan].label;
 
-const workerLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal => ({
-  status: 402,
-  error: `The ${label(plan)} plan covers up to ${max} people. Upgrade to add more`,
-});
+const workerLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal =>
+  refusal(402, 'PLAN_PEOPLE_LIMIT', { plan: label(plan), max: String(max) });
 
-const locationLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal => ({
-  status: 402,
-  // Paid plans are per location: on Pro, or on Esencial with a quota, another location is one more on the subscription.
-  error: `Your ${label(plan)} plan covers ${max} location${max === 1 ? '' : 's'}. Add a location to your plan in Plans to open another`,
-});
+// Paid plans are per location: on Pro, or on Esencial with a quota, another location is one more on the subscription.
+const locationLimitRefusal = (plan: SubscriptionTier, max: number): GateRefusal =>
+  max === 1
+    ? refusal(402, 'PLAN_LOCATION_LIMIT_ONE', { plan: label(plan) })
+    : refusal(402, 'PLAN_LOCATION_LIMIT', { plan: label(plan), max: String(max) });
 
-const proOnlyRefusal = (plan: SubscriptionTier): GateRefusal => ({
-  status: 402,
-  error: `The demand forecast and sales upload are part of the Pro plan. You are on ${label(plan)}. Manual demand targets still work`,
-});
+const proOnlyRefusal = (plan: SubscriptionTier): GateRefusal => refusal(402, 'PLAN_PRO_ONLY', { plan: label(plan) });
 
-const uncoveredLocation = (name: string, plan: SubscriptionTier, max: number): GateRefusal => ({
-  status: 402,
-  error: `${name} is not covered by your ${label(plan)} plan, which covers ${max} location${max === 1 ? '' : 's'}. Shifts there are read-only until you add it to your plan or remove a location`,
-});
+const uncoveredLocation = (name: string, plan: SubscriptionTier, max: number): GateRefusal =>
+  max === 1
+    ? refusal(402, 'PLAN_LOCATION_LOCKED_ONE', { name, plan: label(plan) })
+    : refusal(402, 'PLAN_LOCATION_LOCKED', { name, plan: label(plan), max: String(max) });
 
 async function countRows(client: SupabaseClient, table: string, accountId: string): Promise<number | null> {
   const { count, error } = await client.from(table).select('id', { count: 'exact', head: true }).eq('account_id', accountId);
@@ -412,10 +411,7 @@ async function workerRefusal({ client, accountId, payload, plan, limits }: GateA
   const count = await countTeam(client, accountId);
   if (count === null) return DB_FAILED;
   if (count > max) {
-    return {
-      status: 402,
-      error: `Your team has ${count} people and the ${label(plan)} plan covers ${max}. The schedule is read-only until you upgrade or remove people`,
-    };
+    return refusal(402, 'PLAN_TEAM_OVER', { count: String(count), plan: label(plan), max: String(max) });
   }
   if (payload.action === 'upsertWorker' && count >= max && (await isNewRow(client, 'workers', accountId, payload.worker))) {
     return workerLimitRefusal(plan, max);

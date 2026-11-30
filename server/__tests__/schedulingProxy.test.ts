@@ -174,7 +174,7 @@ describe('autoScheduleWeekRefusal (CHG-108: a counted run fills one week)', () =
   it('refuses a batch from Sunday into the next Monday with 400 and says how to apply it', () => {
     expect(autoScheduleWeekRefusal(rows('2026-12-13', '2026-12-14'))).toEqual({
       status: 400,
-      body: { error: 'An auto-schedule on this plan fills one week, Monday to Sunday. Apply one week at a time' },
+      body: { error: 'An auto-schedule on this plan fills one week, Monday to Sunday. Apply one week at a time', code: 'AUTO_FILL_ONE_WEEK' },
     });
   });
 });

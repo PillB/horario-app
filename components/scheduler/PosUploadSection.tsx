@@ -106,13 +106,13 @@ function splitCsvLine(line: string): string[] {
   return result;
 }
 
-/** Parses a POS CSV upload (exported for tests). */
-export function parseCsv(text: string): ParseResult {
+/** Parses a POS CSV upload (exported for tests); its messages are in the language of `t` (CHG-110). */
+export function parseCsv(text: string, t: (key: string, params?: Record<string, string>) => string): ParseResult {
   const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const lines = rawLines.filter((l) => l.trim() !== '');
 
   if (lines.length < 2) {
-    return { ok: false, fatalError: 'CSV must contain a header row and at least one data row.' };
+    return { ok: false, fatalError: t('csvErrors.needsHeader') };
   }
 
   const headerCells = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
@@ -121,10 +121,10 @@ export function parseCsv(text: string): ParseResult {
   const revenueIdx = headerCells.indexOf('revenue');
 
   if (dateIdx === -1) {
-    return { ok: false, fatalError: 'Missing required column: "date"' };
+    return { ok: false, fatalError: t('csvErrors.missingColumn', { column: 'date' }) };
   }
   if (revenueIdx === -1) {
-    return { ok: false, fatalError: 'Missing required column: "revenue"' };
+    return { ok: false, fatalError: t('csvErrors.missingColumn', { column: 'revenue' }) };
   }
 
   const coversIdx = headerCells.indexOf('covers');
@@ -133,7 +133,7 @@ export function parseCsv(text: string): ParseResult {
   const dataLines = lines.slice(1);
 
   if (dataLines.length > MAX_ROWS) {
-    return { ok: false, fatalError: `Too many rows. Maximum is ${MAX_ROWS} per upload.` };
+    return { ok: false, fatalError: t('csvErrors.tooManyRows', { max: String(MAX_ROWS) }) };
   }
 
   const rows: ParsedRow[] = [];
@@ -147,16 +147,16 @@ export function parseCsv(text: string): ParseResult {
     const rawDate = (cells[dateIdx] ?? '').trim();
     const normDate = normaliseDate(rawDate);
     if (!normDate) {
-      errors.push({ row: rowNum, field: 'date', message: `Invalid date "${rawDate}"` });
+      errors.push({ row: rowNum, field: 'date', message: t('csvErrors.invalidDateValue', { value: rawDate }) });
     }
 
     // revenue
     const rawRevenue = (cells[revenueIdx] ?? '').trim();
     const revenue = parseRevenue(rawRevenue);
     if (revenue === null) {
-      errors.push({ row: rowNum, field: 'revenue', message: `Invalid revenue "${rawRevenue}"` });
+      errors.push({ row: rowNum, field: 'revenue', message: t('csvErrors.invalidRevenueValue', { value: rawRevenue }) });
     } else if (revenue < 0) {
-      errors.push({ row: rowNum, field: 'revenue', message: `Revenue cannot be negative (${revenue})` });
+      errors.push({ row: rowNum, field: 'revenue', message: t('csvErrors.negativeRevenue', { value: String(revenue) }) });
     }
 
     // covers (optional)
@@ -166,7 +166,7 @@ export function parseCsv(text: string): ParseResult {
       if (rawCovers !== '') {
         const c = parseInt(rawCovers, 10);
         if (isNaN(c) || c < 0) {
-          errors.push({ row: rowNum, field: 'covers', message: `Invalid covers "${rawCovers}"` });
+          errors.push({ row: rowNum, field: 'covers', message: t('csvErrors.invalidCovers', { value: rawCovers }) });
         } else {
           covers = c;
         }
@@ -179,7 +179,7 @@ export function parseCsv(text: string): ParseResult {
       const rawNotes = (cells[notesIdx] ?? '').trim();
       if (rawNotes !== '') {
         if (rawNotes.length > 500) {
-          errors.push({ row: rowNum, field: 'notes', message: `Notes too long (${rawNotes.length} chars, max 500)` });
+          errors.push({ row: rowNum, field: 'notes', message: t('csvErrors.notesTooLong', { n: String(rawNotes.length) }) });
         } else {
           notes = rawNotes;
         }
@@ -371,13 +371,13 @@ export default function PosUploadSection({
   }, []);
 
   const handleParseCsv = useCallback((text: string) => {
-    const result = parseCsv(text);
+    const result = parseCsv(text, t);
     if (!result.ok) {
       setUploadState({ stage: 'error', message: result.fatalError });
       return;
     }
     setUploadState({ stage: 'preview', rows: result.rows, errors: result.errors });
-  }, []);
+  }, [t]);
 
   const handleChooseFile = useCallback(() => {
     fileInputRef.current?.click();
@@ -512,11 +512,11 @@ export default function PosUploadSection({
             </Text>
             {errors.slice(0, 10).map((e, i) => (
               <Text key={i} style={styles.errorItem}>
-                {`• Row ${e.row} [${e.field}]: ${e.message}`}
+                {t('csvErrors.rowField', { row: String(e.row), field: e.field, message: e.message })}
               </Text>
             ))}
             {errors.length > 10 && (
-              <Text style={styles.errorItem}>{`…and ${errors.length - 10} more`}</Text>
+              <Text style={styles.errorItem}>{t('csvErrors.more', { n: String(errors.length - 10) })}</Text>
             )}
           </View>
         )}

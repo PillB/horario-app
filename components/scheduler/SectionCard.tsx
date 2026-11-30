@@ -6,6 +6,7 @@ import { InfoTooltip } from '@/components/InfoTooltip';
 import { schedulerStyles } from '@/styles/scheduler.styles';
 import { Colors, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { useOptionalT } from '@/hooks/useOptionalT';
 
 type Props = {
   title: string;
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export const SectionCard = ({ title, subtitle, tooltip, children }: Props) => {
+  const t = useOptionalT();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
 
@@ -25,7 +27,7 @@ export const SectionCard = ({ title, subtitle, tooltip, children }: Props) => {
       <View style={schedulerStyles.cardHeader}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
           <ThemedText type="subtitle" style={{ flexShrink: 1 }}>{title}</ThemedText>
-          {tooltip ? <InfoTooltip content={tooltip} label={`Help for ${title}`} /> : null}
+          {tooltip ? <InfoTooltip content={tooltip} label={t('ui.helpFor', { title })} /> : null}
         </View>
         {subtitle ? <ThemedText style={styles.mutedText}>{subtitle}</ThemedText> : null}
       </View>
