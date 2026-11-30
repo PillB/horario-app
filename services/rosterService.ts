@@ -125,7 +125,7 @@ class ProxyError extends Error {
   }
 }
 
-const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
+export const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
   const token = await getSessionToken();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -155,7 +155,7 @@ const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 /** Runs a write; a thrown error or `success: false` becomes `{ success: false, error }`. */
-const mutate = async <T extends Record<string, unknown>>(
+export const mutate = async <T extends Record<string, unknown>>(
   body: Record<string, unknown>,
   fallback: string,
 ): Promise<({ success: true } & T) | { success: false; error: string; status?: number }> => {

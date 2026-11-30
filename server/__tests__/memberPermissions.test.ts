@@ -50,6 +50,11 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   createCheckoutSession: { tier: 'pro', billingInterval: 'month' },
   changeSubscription: { tier: 'pro', billingInterval: 'month' },
   createBillingPortalSession: {},
+  // Staff requests (CHG-111): deciding is the manager's.
+  decideWorkerClaim: { id: W1, confirm: true },
+  unlinkWorker: { workerId: W1 },
+  decideTimeOffRequest: { id: W1, approve: true },
+  decideSwap: { id: W1, approve: true },
 };
 
 /** Open to members: reads, a forecast (model rows are stored only for a manager), their own per-user data. */
@@ -72,6 +77,17 @@ const MEMBER_OPEN = [
   'getUsageLimit',
   'listPosSales',
   'getSubscription',
+  // Staff requests (CHG-111): who am I, my requests, and requests a member sends for themselves
+  // (the SQL function acts only as the session's user and checks the link).
+  'whoAmI',
+  'listStaffRequests',
+  'claimWorker',
+  'cancelWorkerClaim',
+  'requestTimeOff',
+  'cancelTimeOffRequest',
+  'offerShift',
+  'respondToSwap',
+  'cancelSwap',
 ];
 
 /** Platform admins only (HORARIO_PLATFORM_ADMIN_USER_IDS): they act on any account. */

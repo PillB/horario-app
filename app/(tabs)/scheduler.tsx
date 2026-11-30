@@ -31,6 +31,7 @@ import PosUploadSection from '@/components/scheduler/PosUploadSection';
 import { ForecastEnhancementsCard } from '@/components/scheduler/ForecastEnhancementsCard';
 import { SyncStatusBar } from '@/components/SyncStatusBar';
 import { TeamTools } from '@/components/scheduler/TeamTools';
+import { SchedulerRequests } from '@/components/requests/StaffRequestsPanel';
 import { LocationPicker } from '@/components/scheduler/LocationPicker';
 import { ShiftMessagesPanel } from '@/components/scheduler/ShiftMessagesPanel';
 import { usePosData } from '@/hooks/usePosData';
@@ -430,6 +431,9 @@ export default function SchedulerScreen() {
             router={router}
           />
           </TourStep>
+          <ErrorBoundary>
+            <SchedulerRequests workers={workers} formerWorkers={formerWorkers} shiftTemplates={shiftTemplates} onScheduleChanged={retrySync} />
+          </ErrorBoundary>
           <ErrorBoundary>
             <TeamTools accountId={accountId} workers={workers} onImported={retrySync} />
           </ErrorBoundary>

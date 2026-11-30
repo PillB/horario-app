@@ -23,6 +23,9 @@ Map:
 | 15 | Checkout and billing actions | `server/billing.ts`, `app/pay.tsx` | server + client |
 | 16 | Removing a person (team, former staff) | `useSchedulerHandlers`, `WorkerRemovalConfirm`, `FormerStaffList`, proxy `deleteWorker` / `restoreWorker`, `remove_worker()`, `restore_worker()`, `workers.archived_at` | client + server + database |
 | 17 | Adding availability | `useSchedulerHandlers.handleAvailabilitySubmit`, `useWorkers.addAvailabilityDays`, proxy `addAvailabilitySlots` | client + server |
+| 18 | "This is me" claim | `worker_claims`, `workers.user_id`, `claim_worker()` / `decide_worker_claim()` | database (diagram: [features/staff-requests.md](features/staff-requests.md)) |
+| 19 | Time-off request | `time_off_requests`, `request_time_off()` / `decide_time_off_request()` | database (same file) |
+| 20 | Shift swap | `shift_swap_requests`, `offer_shift()` / `respond_to_swap()` / `decide_swap()` | database (same file) |
 
 ---
 
