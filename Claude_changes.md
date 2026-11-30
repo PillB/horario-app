@@ -6,6 +6,16 @@
 
 ---
 
+### CHG-110 — 2026-11-30 UTC (in progress)
+**Type:** VALIDATION + FIX (Pablo: validate and red-team the depth of the research and that features are fully built and integrated; check live with Playwright that every button and control works.)
+
+**So far:**
+- `e2e/sweep.spec.ts` (opt-in `HORARIO_SWEEP=1`, fresh tenant): seeds a small account through the real proxy, opens 14 pages and presses every visible button, link, tab, checkbox, radio and switch from a fresh load; records page errors, console errors, 5xx answers, the error boundary, presses with no effect, and switches whose state a screen reader cannot read. First run: 296 controls, no page error or 5xx; the roster step's Advanced Controls headers and presets cannot be clicked (a card intercepts the pointer), the POS paste button is labelled like the file chooser, and the worker labor switches had no name or state on web.
+- Worker labor switches pass `aria-checked` and `aria-label` (react-native-web drops `accessibilityState` and the label on `Switch`); `components/__tests__/WorkerLaborFields.test.tsx` fails without it.
+- Pablo decided (card): a removed person who has worked shifts is kept as former staff with their past shifts.
+
+---
+
 ### CHG-109 — 2026-11-26 UTC
 **Type:** AUDIT + FIX (Pablo: find every implicit state machine, diagnose bad, colliding or contradictory states, fix them, simulate first setup and daily / weekly / monthly use across tabs, document the stack.)
 
