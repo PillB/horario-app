@@ -4,6 +4,7 @@ import { useOptionalT } from '@/hooks/useOptionalT';
 import { log } from '@/services/logger';
 import { importWorkers, type DbShiftTemplate } from '@/services/rosterService';
 import { newUuid, validateWorkerInput } from '@/utils/schedulingValidation';
+import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
 import { useWorkers, type WorkerWithAvailability } from '@/hooks/useWorkers';
 
@@ -65,6 +66,29 @@ const escapeCSVCell = (value: string): string => {
   return value;
 };
 
+type TeamRow = { name: string; role: string; skills: string[]; phone?: string | null; email?: string | null };
+type Translate = (key: string, params?: Record<string, string>) => string;
+
+/**
+ * One CSV row (name, role, skills, phone, email) as a person to import, or the
+ * row's error. Phone and email are optional (CHG-111); a phone without a
+ * country code is read as Peru's, like the worker form.
+ */
+export const readTeamRow = (cells: string[], row: number, t: Translate): { row: TeamRow } | { error: string } => {
+  const [name = '', role = '', skillsRaw = '', phoneRaw = '', emailRaw = ''] = cells;
+  if (!name) return { error: t('csvErrors.nameRequired', { row: String(row) }) };
+  if (!role) return { error: t('csvErrors.roleRequired', { row: String(row), name }) };
+  const phone = normalizePhone(phoneRaw);
+  if (!phone.ok) return { error: t('csvErrors.rowError', { row: String(row), error: t(`workerContact.errors.${phone.code}`) }) };
+  const email = normalizeEmail(emailRaw);
+  if (!email.ok) return { error: t('csvErrors.rowError', { row: String(row), error: t(`workerContact.errors.${email.code}`) }) };
+  const skills = skillsRaw.split('|').map((s) => s.trim()).filter(Boolean);
+  const checked = validateWorkerInput({ name, role, skills, phone: phone.value, email: email.value });
+  if (!checked.ok) return { error: t('csvErrors.rowError', { row: String(row), error: checked.error }) };
+  const { name: n, role: r, skills: k } = checked.value;
+  return { row: { name: n, role: r, skills: k, ...(phone.value ? { phone: phone.value } : {}), ...(email.value ? { email: email.value } : {}) } };
+};
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -84,8 +108,9 @@ export const useTeamSetup = (accountId: string) => {
   // ── bulkImportWorkers ───────────────────────────────────────────────────────
 
   /**
-   * Parses a CSV string whose columns are: name, role, skills
-   * (skills is a pipe-separated list, e.g. "opening|closing|barista").
+   * Parses a CSV string whose columns are: name, role, skills, phone, email
+   * (skills is a pipe-separated list, e.g. "opening|closing|barista"; phone
+   * and email may be left out).
    *
    * A header row is detected by checking whether the first non-blank row's
    * first cell matches /^name$/i.  If so, it is skipped.
@@ -97,7 +122,7 @@ export const useTeamSetup = (accountId: string) => {
     async (csv: string): Promise<BulkImportResult> => {
       const lines = csv.split(/\r?\n/);
       const errors: string[] = [];
-      const rows: { name: string; role: string; skills: string[] }[] = [];
+      const rows: TeamRow[] = [];
 
       // Determine whether a header row is present
       let startIndex = 0;
@@ -107,39 +132,11 @@ export const useTeamSetup = (accountId: string) => {
       }
 
       for (let i = startIndex; i < lines.length; i++) {
-        const rawLine = lines[i];
-        if (rawLine === undefined) continue;
-
-        const cells = parseCSVRow(rawLine);
+        const cells = parseCSVRow(lines[i] ?? '');
         if (cells === null) continue; // blank row
-
-        const humanIndex = i + 1; // 1-based for error messages
-
-        const name = cells[0] ?? '';
-        const role = cells[1] ?? '';
-        const skillsRaw = cells[2] ?? '';
-
-        if (!name) {
-          errors.push(t('csvErrors.nameRequired', { row: String(humanIndex) }));
-          continue;
-        }
-        if (!role) {
-          errors.push(t('csvErrors.roleRequired', { row: String(humanIndex), name }));
-          continue;
-        }
-
-        const skills = skillsRaw
-          ? skillsRaw
-              .split('|')
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [];
-        const checked = validateWorkerInput({ name, role, skills });
-        if (!checked.ok) {
-          errors.push(t('csvErrors.rowError', { row: String(humanIndex), error: checked.error }));
-          continue;
-        }
-        rows.push({ name: checked.value.name, role: checked.value.role, skills: checked.value.skills });
+        const read = readTeamRow(cells, i + 1, t);
+        if ('error' in read) errors.push(read.error);
+        else rows.push(read.row);
       }
 
       // All or nothing: a file with a bad row is fixed and imported once, so
@@ -212,21 +209,16 @@ export const useTeamSetup = (accountId: string) => {
   /**
    * Serialises the current in-memory worker list to a CSV string.
    *
-   * Columns: name, role, skills (pipe-separated)
+   * Columns: name, role, skills (pipe-separated), phone, email
    *
-   * The first row is always the header: name,role,skills
+   * The first row is always the header: name,role,skills,phone,email
    */
   const exportWorkersCSV = useCallback((): string => {
-    const header = 'name,role,skills';
+    const header = 'name,role,skills,phone,email';
 
-    const rows = workers.map((w) => {
-      const skillsCell = w.skills.join('|');
-      return [
-        escapeCSVCell(w.name),
-        escapeCSVCell(w.role),
-        escapeCSVCell(skillsCell),
-      ].join(',');
-    });
+    const rows = workers.map((w) =>
+      [w.name, w.role, w.skills.join('|'), w.phone ?? '', w.email ?? ''].map(escapeCSVCell).join(','),
+    );
 
     return [header, ...rows].join('\n');
   }, [workers]);

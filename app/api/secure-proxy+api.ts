@@ -37,6 +37,7 @@ import {
 } from '@/server/plans';
 import { authenticate, type AuthContext } from '@/server/proxyAuth';
 import * as billing from '@/server/billing';
+import * as outbox from '@/server/messaging/outboxActions';
 import { getServiceClient } from '@/server/serviceClient';
 import { jsonResponse, optionsResponse } from '@/server/http';
 import {
@@ -116,6 +117,9 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
   'markShiftNotified',
   'deleteRosterShift',
   'sendShiftMessage',
+  // The manager sent a message (wa.me link) or told the person: sets "told" on its shifts (CHG-111).
+  'confirmMessageSent',
+  'dismissMessage',
   'upsertTargets',
   'deleteDemandTarget',
   // POS sales feed the demand forecast.
@@ -823,10 +827,11 @@ async function upsertOnboarding(client: SupabaseClient, ctx: AuthContext, flags:
 
 // ─── Workers ──────────────────────────────────────────────────────────────────
 
-const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, archived_at, created_at, updated_at';
+const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, phone, email, archived_at, created_at, updated_at';
 type WorkerRow = {
   id: string; account_id: string; name: string; role: string; skills: string[] | null;
   birth_date: string | null; night_worker: boolean | null; weekly_limit_opt_out: boolean | null; no_fixed_hours: boolean | null;
+  phone?: string | null; email?: string | null;
   archived_at?: string | null; created_at?: string; updated_at?: string;
 };
 
@@ -840,6 +845,9 @@ const rowToWorker = (row: WorkerRow) => ({
   nightWorker: Boolean(row.night_worker),
   weeklyLimitOptOut: Boolean(row.weekly_limit_opt_out),
   noFixedHours: Boolean(row.no_fixed_hours),
+  // Contact (CHG-111): E.164 phone and email, or null.
+  phone: row.phone ?? null,
+  email: row.email ?? null,
   // Set: former staff since then (CHG-110), kept for their past shifts.
   archivedAt: row.archived_at ?? null,
   createdAt: row.created_at,
@@ -871,7 +879,7 @@ async function upsertWorker(client: SupabaseClient, ctx: AuthContext, worker: un
   if (ifUpdatedAt !== undefined && !isStoredTimestamp(ifUpdatedAt)) return badRequest('ifUpdatedAt must be the updatedAt of the worker as it was read');
   const { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours } = checked.value;
 
-  // Labor attributes: absent fields are left as stored (or the column default on insert).
+  // Labor attributes and contact: absent fields are left as stored (or the column default on insert).
   const result = await updateOrInsert<WorkerRow>(
     client, 'workers', ctx, id,
     {
@@ -882,12 +890,19 @@ async function upsertWorker(client: SupabaseClient, ctx: AuthContext, worker: un
       ...(nightWorker !== undefined ? { night_worker: nightWorker } : {}),
       ...(weeklyLimitOptOut !== undefined ? { weekly_limit_opt_out: weeklyLimitOptOut } : {}),
       ...(noFixedHours !== undefined ? { no_fixed_hours: noFixedHours } : {}),
+      ...contactColumns(checked.value),
     },
     WORKER_COLUMNS,
     ifUpdatedAt,
   );
   return 'error' in result ? result.error : ok({ success: true, worker: rowToWorker(result.row) });
 }
+
+/** The contact columns a checked worker sets: only the fields it carries (CHG-111). */
+const contactColumns = (w: { phone?: string | null; email?: string | null }) => ({
+  ...(w.phone !== undefined ? { phone: w.phone } : {}),
+  ...(w.email !== undefined ? { email: w.email } : {}),
+});
 
 /** Rows one import may hold. */
 const IMPORT_WORKERS_MAX = 200;
@@ -903,13 +918,13 @@ async function importWorkers(client: SupabaseClient, ctx: AuthContext, workers: 
   if (!Array.isArray(workers) || workers.length === 0 || workers.length > IMPORT_WORKERS_MAX) {
     return badRequest(`workers must be a list of 1 to ${IMPORT_WORKERS_MAX} people`);
   }
-  const rows: { id: string; name: string; role: string; skills: string[] }[] = [];
+  const rows: { id: string; name: string; role: string; skills: string[]; phone?: string | null; email?: string | null }[] = [];
   for (let i = 0; i < workers.length; i += 1) {
     const checked = validateWorkerInput(workers[i]);
     if (!checked.ok) return badRequest(`Row ${i + 1}: ${checked.error}`);
     const { id, name, role, skills } = checked.value;
     if (id === undefined || !isUuid(id)) return badRequest(`Row ${i + 1}: id must be a UUID`);
-    rows.push({ id, name, role, skills });
+    rows.push({ id, name, role, skills, ...contactColumns(checked.value) });
   }
   if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each person needs a different id');
 
@@ -1609,52 +1624,8 @@ async function markShiftNotified(client: SupabaseClient, ctx: AuthContext, id: u
 }
 
 // ─── Shift messages ───────────────────────────────────────────────────────────
-// A message a manager writes for the worker of one roster shift. It is stored
-// as `pending`: no delivery channel (push, SMS, email) is connected, so nothing
-// leaves the server and the status says so.
-
-const SHIFT_MESSAGE_COLUMNS = 'id, roster_id, worker_id, channel, body, status, sent_at, created_at';
-const SHIFT_MESSAGE_MAX_BODY = 1000;
-const SHIFT_MESSAGE_LIST_LIMIT = 100;
-type ShiftMessageRow = {
-  id: string; roster_id: string; worker_id: string; channel: string; body: string; status: string;
-  sent_at: string | null; created_at: string;
-};
-const rowToShiftMessage = (row: ShiftMessageRow) => ({
-  id: row.id, shiftId: row.roster_id, workerId: row.worker_id, channel: row.channel, body: row.body,
-  status: row.status, sentAt: row.sent_at, createdAt: row.created_at,
-});
-
-async function sendShiftMessage(client: SupabaseClient, ctx: AuthContext, id: unknown, body: unknown): Promise<Result> {
-  if (!isUuid(id)) return badRequest('id must be a UUID');
-  const text = typeof body === 'string' ? body.trim() : '';
-  if (!text) return badRequest('body is required');
-  if (text.length > SHIFT_MESSAGE_MAX_BODY) return badRequest(`body must be ${SHIFT_MESSAGE_MAX_BODY} characters or fewer`);
-  const shift = await ownRosterRow(client, ctx, id);
-  if (isResult(shift)) return shift;
-  if (!shift) return notFound();
-  const { data, error } = await client
-    .from('shift_messages')
-    .insert({ account_id: ctx.accountId, roster_id: shift.id, worker_id: shift.worker_id, channel: 'push', body: text, status: 'pending' })
-    .select(SHIFT_MESSAGE_COLUMNS)
-    .single();
-  if (error) return dbFailure('insert shift_messages', error);
-  return ok({ success: true, message: rowToShiftMessage(data as ShiftMessageRow) });
-}
-
-async function listShiftMessages(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
-  if (!isUuid(id)) return badRequest('id must be a UUID');
-  const { data, error } = await client
-    .from('shift_messages')
-    .select(SHIFT_MESSAGE_COLUMNS)
-    .eq('account_id', ctx.accountId)
-    .eq('roster_id', id)
-    .order('created_at', { ascending: false })
-    .limit(SHIFT_MESSAGE_LIST_LIMIT);
-  if (error) return dbFailure('select shift_messages', error);
-  return ok({ messages: ((data ?? []) as ShiftMessageRow[]).map(rowToShiftMessage) });
-}
-
+// Notes and every other message to staff live in message_outbox (CHG-111):
+// server/messaging/outboxActions.ts.
 
 // ─── Business locations ───────────────────────────────────────────────────────
 // Labor law follows the work location, so the jurisdiction lives here. The
@@ -2084,10 +2055,6 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return addShiftTemplates(client, ctx, p.templates);
     case 'deleteShiftTemplate':
       return deleteOwned(client, 'shift_templates', ctx, p.id);
-    case 'sendShiftMessage':
-      return sendShiftMessage(client, ctx, p.id, p.body);
-    case 'listShiftMessages':
-      return listShiftMessages(client, ctx, p.id);
     case 'listLocations':
       return listLocations(client, ctx);
     case 'upsertLocation':
@@ -2119,7 +2086,7 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
     default:
-      return dispatchRoster(client, ctx, p) ?? dispatchTeam(client, ctx, p);
+      return dispatchRoster(client, ctx, p) ?? dispatchMessages(client, ctx, p) ?? dispatchTeam(client, ctx, p);
   }
 }
 
@@ -2140,6 +2107,24 @@ function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return markShiftNotified(client, ctx, p.id);
     case 'deleteRosterShift':
       return deleteOwned(client, 'roster', ctx, p.id);
+    default:
+      return null;
+  }
+}
+
+/** Messages to staff (CHG-111): the outbox and shift notes; null for any other action. */
+function dispatchMessages(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'listOutbox':
+      return outbox.listOutbox(client, ctx, p);
+    case 'confirmMessageSent':
+      return outbox.confirmMessageSent(client, ctx, p);
+    case 'dismissMessage':
+      return outbox.dismissMessage(client, ctx, p.id);
+    case 'sendShiftMessage':
+      return outbox.sendShiftMessage(client, ctx, p);
+    case 'listShiftMessages':
+      return outbox.listShiftMessages(client, ctx, p.id);
     default:
       return null;
   }

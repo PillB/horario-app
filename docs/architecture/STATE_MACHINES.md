@@ -19,7 +19,7 @@ Map:
 | 11 | Paddle events | `paddle_events`, `apply_paddle_subscription`, `record_paddle_event` | database |
 | 12 | Monthly auto-assign counter | `usage_limits`, `consume_auto_assign`, `apply_auto_assign` | database |
 | 13 | Demand target model vs override | trigger `demand_targets_keep_override` | database |
-| 14 | Shift messages | `shift_messages` | database |
+| 14 | Messages to staff (outbox) | `message_outbox`, roster triggers, `mark_outbox_sent`, `claim_outbox` / `complete_outbox`, `components/scheduler/MessagesToSend.tsx` | database + server + client |
 | 15 | Checkout and billing actions | `server/billing.ts`, `app/pay.tsx` | server + client |
 | 16 | Removing a person (team, former staff) | `useSchedulerHandlers`, `WorkerRemovalConfirm`, `FormerStaffList`, proxy `deleteWorker` / `restoreWorker`, `remove_worker()`, `restore_worker()`, `workers.archived_at` | client + server + database |
 | 17 | Adding availability | `useSchedulerHandlers.handleAvailabilitySubmit`, `useWorkers.addAvailabilityDays`, proxy `addAvailabilitySlots` | client + server |
@@ -249,16 +249,24 @@ Open: the month boundary is UTC, not the business's time zone.
 
 A stored override is never replaced by a forecast row (trigger). Removing an override leaves no target for that date until the next forecast. No defect.
 
-## 14. Shift messages
+## 14. Messages to staff (outbox, CHG-111)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: message saved
-  pending --> pending: forever (nothing sends it)
-  pending --> [*]: shift deleted
+  [*] --> queued: roster trigger / enqueue_note (same transaction as the change)
+  queued --> sent: mark_outbox_sent (wa.me confirmed or told in person) / complete_outbox ok
+  queued --> cancelled: superseded, person archived, note dismissed
+  queued --> sending: claim_outbox (automatic channels, lease)
+  sending --> sent: complete_outbox ok
+  sending --> queued: retryable failure (backoff)
+  sending --> failed: not retryable, or max attempts
+  failed --> sent: sent by hand
+  failed --> cancelled: superseded
 ```
 
-`sent`, `failed` and `delivered` are allowed by the table but unreachable: there is no delivery channel yet. When push or email is built, this table should become a transactional outbox: the message row is written in the same transaction as the change, a worker claims rows with `FOR UPDATE SKIP LOCKED`, sends with an idempotency key, retries with backoff, and marks the row sent; "told" should follow delivery instead of a button.
+Before CHG-111 `shift_messages` stayed `pending` forever and "Mark as told" sent nothing. Now every message is a `message_outbox` row written by statement-level triggers on `roster` in the transaction that publishes, moves, unpublishes or removes the shift: one message per person per ISO week, deduplicated by a key over the shifts and their publish time, a change message with what the person was told, and a cancellation for a told shift. Sending it (`mark_outbox_sent`) marks the message sent and the shifts told in one transaction. The trigger `message_outbox_guard` enforces the moves above for every writer. Automatic channels are claimed with `FOR UPDATE SKIP LOCKED` and a lease, retried with exponential backoff and stop at a maximum of attempts; the row id is the idempotency key. `shift_messages` is read-only (its pending notes were copied in as notes). Details, types and trade-offs: `docs/architecture/features/message-outbox.md`.
+
+Open: no dispatcher caller and no per-account channel choice (every row is `whatsapp_link`); a template time edit queues no change message; a wa.me "Yes, sent" is the manager's word, not a delivery receipt.
 
 ## 15. Checkout and billing actions
 
@@ -326,4 +334,4 @@ Also fixed (F-9): the roster form and the publish check required one availabilit
 - **Idempotency by client id**: a create keeps its id until saved; a retried auto-assign batch is recognised by its ids; Paddle events by event id.
 - **Event ordering by source time** (`occurred_at`), never by arrival.
 - **Connection pooling**: not needed in the app server (it talks HTTPS to PostgREST, which pools). See `STACK.md`.
-- **Transactional outbox**: not needed today; required for message delivery when it is built (section 14).
+- **Transactional outbox** (CHG-111): messages to staff are written by roster triggers in the transaction of the change, claimed with `FOR UPDATE SKIP LOCKED`, retried with backoff, idempotent by row id (section 14).

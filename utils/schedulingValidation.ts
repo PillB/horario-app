@@ -9,6 +9,7 @@
  * column (account_id, created_at, …) by adding it to the body.
  */
 import { isDateKey } from '@/utils/dateKeys';
+import { validateWorkerContact, type WorkerContact } from '@/utils/workerContactValidation';
 import { validateWorkerLabor, type WorkerLaborAttributes } from '@/utils/workerLaborValidation';
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -56,7 +57,7 @@ const readId = (raw: Record<string, unknown>): { ok: true; id: string | undefine
 
 // ─── Workers ─────────────────────────────────────────────────────────────────
 
-export type WorkerInput = { id?: string; name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes>;
+export type WorkerInput = { id?: string; name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes> & Partial<WorkerContact>;
 
 export const validateWorkerInput = (raw: unknown, today?: string): ValidationResult<WorkerInput> => {
   if (!isRecord(raw)) return fail('worker is required');
@@ -71,6 +72,9 @@ export const validateWorkerInput = (raw: unknown, today?: string): ValidationRes
   // Labor attributes: absent fields stay absent (an update keeps what is stored).
   const labor = validateWorkerLabor(raw, today);
   if (!labor.ok) return fail(labor.error);
+  // Contact (CHG-111): phone normalized to E.164, email trimmed; absent stays absent.
+  const contact = validateWorkerContact(raw);
+  if (!contact.ok) return fail(contact.error);
   return {
     ok: true,
     value: {
@@ -79,6 +83,7 @@ export const validateWorkerInput = (raw: unknown, today?: string): ValidationRes
       role: raw.role.trim(),
       skills: (skills as string[]).map((s) => s.trim()),
       ...labor.values,
+      ...contact.values,
     },
   };
 };

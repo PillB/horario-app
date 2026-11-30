@@ -1,9 +1,9 @@
 /**
  * ShiftMessagesPanel — messages for the worker of one roster shift.
  *
- * The quick actions (`ShiftMessageActions`) store a message through the secure
- * proxy, and the list shows what is stored for the shift. Nothing is delivered
- * yet: no push, SMS or email channel is connected, and the panel says so.
+ * The quick actions (`ShiftMessageActions`) queue a note for the person of the
+ * shift in the message outbox (CHG-111); the manager sends it from "Messages to
+ * send" on the roster step (wa.me link), and the list shows each note's status.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -69,7 +69,7 @@ export function ShiftMessagesPanel({ shiftId, date, role, startTime, endTime }: 
           <View key={message.id} style={styles.row} testID={`shift-message-${message.id}`}>
             <ThemedText>{message.body}</ThemedText>
             <ThemedText style={styles.muted}>
-              {message.status === 'pending' ? t('shiftMessages.statusPending') : message.status}
+              {t(`shiftMessages.status.${message.status}`) || message.status}
               {' · '}
               {message.createdAt.slice(0, 16).replace('T', ' ')}
             </ThemedText>

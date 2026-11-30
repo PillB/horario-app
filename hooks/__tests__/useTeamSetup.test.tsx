@@ -4,7 +4,7 @@
  */
 import { act } from 'react-test-renderer';
 
-import { useTeamSetup } from '../useTeamSetup';
+import { readTeamRow, useTeamSetup } from '../useTeamSetup';
 import { callsOf, installFakeProxy, renderHook, type ProxyBody } from '../testUtils/fakeProxy';
 
 type Hook = ReturnType<typeof useTeamSetup>;
@@ -72,5 +72,46 @@ describe('useTeamSetup.bulkImportWorkers', () => {
     });
     const [a, b] = callsOf(fetchMock, 'importWorkers').map((c) => (c.workers as { id: string }[]).map((w) => w.id));
     expect(b).toEqual(a);
+  });
+});
+
+describe('team file contact columns (CHG-111)', () => {
+  const t = (key: string, params?: Record<string, string>) => `${key}${params ? JSON.stringify(params) : ''}`;
+
+  it('reads phone and email (trimmed, case kept), a local Peruvian number gets +51', () => {
+    expect(readTeamRow(['Ana', 'Cook', 'grill', '987 654 321', ' Ana@Example.com '], 2, t)).toEqual({
+      row: { name: 'Ana', role: 'Cook', skills: ['grill'], phone: '+51987654321', email: 'Ana@Example.com' },
+    });
+  });
+
+  it('leaves out empty contact columns, so an old three-column file still imports', () => {
+    expect(readTeamRow(['Bea', 'Server', ''], 3, t)).toEqual({ row: { name: 'Bea', role: 'Server', skills: [] } });
+  });
+
+  it('names the row and the reason for a bad phone or email', () => {
+    expect(readTeamRow(['Ana', 'Cook', '', 'abc'], 4, t)).toEqual({
+      error: 'csvErrors.rowError{"row":"4","error":"workerContact.errors.PHONE_INVALID"}',
+    });
+    expect(readTeamRow(['Ana', 'Cook', '', '', 'ana@'], 5, t)).toEqual({
+      error: 'csvErrors.rowError{"row":"5","error":"workerContact.errors.EMAIL_INVALID"}',
+    });
+  });
+
+  it('sends phone and email with the import, and exports them as columns', async () => {
+    const fetchMock = installFakeProxy(async (body: ProxyBody) => {
+      if (body.action === 'listWorkers') {
+        return { body: { workers: [{ id: 'w1', displayId: 'W-1', name: 'Ana, A.', role: 'Cook', skills: ['grill'], phone: '+51987654321', email: 'ana@example.com' }], hasMore: false } };
+      }
+      if (body.action === 'listWorkerAvailability') return { body: { availabilities: [], hasMore: false } };
+      return { body: { success: true, added: 1, workers: [] } };
+    });
+    const hook = await renderHook(useProps, { accountId: 'acc-1' });
+    await act(async () => {
+      await hook.result.bulkImportWorkers('name,role,skills,phone,email\nBea,Server,,+52 55 1234 5678,bea@example.com');
+    });
+    expect(callsOf(fetchMock, 'importWorkers')[0]?.workers).toEqual([
+      { id: expect.any(String), name: 'Bea', role: 'Server', skills: [], phone: '+525512345678', email: 'bea@example.com' },
+    ]);
+    expect(hook.result.exportWorkersCSV().split('\n')).toEqual(['name,role,skills,phone,email', '"Ana, A.",Cook,grill,+51987654321,ana@example.com']);
   });
 });

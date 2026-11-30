@@ -40,6 +40,9 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   markShiftNotified: { id: W1 },
   deleteRosterShift: { id: W1 },
   sendShiftMessage: { id: W1, body: 'Can you cover this shift?' },
+  // Recording a message as sent marks its shifts as told (CHG-111).
+  confirmMessageSent: { id: W1, via: 'whatsapp_link', body: 'Hola Ana' },
+  dismissMessage: { id: W1 },
   upsertTargets: { targets: [{ date: '2026-11-02', role: 'Cook', required: 2 }] },
   deleteDemandTarget: { target: { date: '2026-11-02', role: 'Cook' } },
   uploadPosSales: { rows: [{ date: '2026-11-02', revenue: 100 }] },
@@ -67,6 +70,8 @@ const MEMBER_OPEN = [
   'listShiftTemplates',
   'listRoster',
   'listShiftMessages',
+  // The messages to send (CHG-111): a read, like the roster it is built from.
+  'listOutbox',
   'listLocations',
   'listLocationHistory',
   'getUsageLimit',
