@@ -19,6 +19,7 @@ import { CapabilityMatrix } from '@/components/CapabilityMatrix';
 import { PricingModal } from '@/components/PricingModal';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { LocationsManager } from '@/components/locations/LocationsManager';
+import { isArtifactRuntime } from '@/services/runtime';
 import { MyRequestsCard } from '@/components/requests/MyRequestsCard';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { ThemedText } from '@/components/ThemedText';
@@ -41,6 +42,8 @@ const lockedLocationIdsOf = (usage: PlanUsage | null): string[] | null => usage?
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
 const AUTH_ENABLED = (process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '').startsWith('pk_');
+/** Without Clerk: the connector signs the person in inside a Claude artifact (CHG-112); else the fixed dev account. */
+const IDENTITY_NOTICE_KEY = isArtifactRuntime() ? 'profile.identity.artifactDesc' : 'profile.identity.devModeDesc';
 const APP_VERSION = '1.0.0';
 
 // ─── Clerk user info — two-implementation pattern (same as useSubscription) ────
@@ -282,7 +285,7 @@ export default function ProfileScreen() {
         {!AUTH_ENABLED && (
           <ThemedView style={styles.devNotice}>
             <ThemedText style={styles.devNoticeText}>
-              {t('profile.identity.devModeDesc')}
+              {t(IDENTITY_NOTICE_KEY)}
             </ThemedText>
             <ThemedText style={styles.devAccountId}>
               {t('profile.identity.accountIdLabel')}: {accountId}

@@ -5,6 +5,6 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', '.claude/**', 'playwright-report/**', 'test-results/**'],
+    ignores: ['dist/*', 'dist-artifact/**', '.claude/**', 'playwright-report/**', 'test-results/**'],
   },
 ]);

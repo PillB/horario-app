@@ -27,8 +27,10 @@
  *   This avoids a "useAuth called outside ClerkProvider" error when auth is disabled.
  */
 
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { setTokenProvider } from '@/services/authToken';
+import { isArtifactRuntime } from '@/services/runtime';
+import { fetchViewer } from '@/services/staffRequestService';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -91,7 +93,37 @@ function ClerkIdentityProvider({ children }: { children: React.ReactNode }) {
  * Place this INSIDE ClerkProvider in app/_layout.tsx so that
  * ClerkIdentityProvider can safely call useAuth().
  */
+/**
+ * In a Claude artifact (CHG-112) there is no Clerk session in the page: the
+ * Horario connector signs the person in on the server. The account comes from
+ * `whoAmI` through the connector. Until it answers, isLoaded is false; on an
+ * error (no connector yet) it resolves to the defaults, and the data hooks then
+ * show the connector's own message saying what to do.
+ */
+function ArtifactIdentityProvider({ children }: { children: React.ReactNode }) {
+  const [value, setValue] = useState<Identity>({ accountId: ENV_ACCOUNT_ID, userId: ENV_USER_ID, isLoaded: false });
+  useEffect(() => {
+    let live = true;
+    void fetchViewer().then((result) => {
+      if (!live) return;
+      const viewer = result.ok ? result.data : null;
+      setValue({
+        accountId: viewer?.accountId || ENV_ACCOUNT_ID,
+        userId: viewer?.userId || ENV_USER_ID,
+        isLoaded: true,
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return <IdentityContext.Provider value={value}>{children}</IdentityContext.Provider>;
+}
+
 export function IdentityProvider({ children }: { children: React.ReactNode }) {
+  if (isArtifactRuntime()) {
+    return <ArtifactIdentityProvider>{children}</ArtifactIdentityProvider>;
+  }
   if (AUTH_ENABLED) {
     return <ClerkIdentityProvider>{children}</ClerkIdentityProvider>;
   }

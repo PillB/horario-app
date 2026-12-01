@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOptionalT } from '@/hooks/useOptionalT';
 
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch } from '@/services/proxyTransport';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import type { PosSalesRow } from '@/services/forecastEngine';
 
-const SECURE_PROXY_URL =
-  process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 type ProxyResponse = {
   rows: { date: string; revenue: number; covers: number | null }[];
@@ -38,19 +36,7 @@ export const usePosData = (
     setError(null);
 
     try {
-      const token = await getSessionToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(SECURE_PROXY_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ action: 'listPosSales', accountId, limit }),
-      });
+      const response = await proxyFetch({ action: 'listPosSales', accountId, limit });
 
       if (!response.ok) {
         const message =

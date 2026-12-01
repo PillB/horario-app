@@ -2411,6 +2411,54 @@ async function dispatchTeam(client: SupabaseClient, ctx: AuthContext, p: Record<
   }
 }
 
+/** A proxy answer, plus the Retry-After the rate limiter asks for. */
+export type ProxyOutcome = Result & { retryAfterSeconds?: number };
+
+/**
+ * Runs one proxy action for an authenticated caller: role checks, the rate
+ * limit, the plan gate and the dispatch. Shared by POST (Clerk session token)
+ * and the MCP route (Clerk OAuth token, app/api/mcp+api.ts, CHG-112), so both
+ * doors apply exactly the same rules.
+ */
+export async function runProxyAction(payload: Record<string, unknown> & { action: string }, ctx: AuthContext): Promise<ProxyOutcome> {
+  if (MANAGER_ACTIONS.has(payload.action) && !ctx.canManage) {
+    return fail(
+      403,
+      SCHEDULING_WRITE_ACTIONS.has(payload.action)
+        ? 'Only an admin of this business can change the schedule. Ask an admin to make this change'
+        : 'Only an admin of this business can do this',
+    );
+  }
+
+  if (ADMIN_ACTIONS.has(payload.action) && !isPlatformAdmin(ctx)) {
+    return fail(403, 'Only a platform admin can do this');
+  }
+
+  // Counted per signed-in user after authentication, so an anonymous flood
+  // cannot fill the table and one user cannot use up another's allowance.
+  const isWrite = MANAGER_ACTIONS.has(payload.action) || MEMBER_WRITE_ACTIONS.has(payload.action);
+  const verdict = rateLimiter.hit(`${ctx.userId}:${isWrite ? 'w' : 'r'}`, isWrite ? WRITE_LIMIT : READ_LIMIT);
+  if (!verdict.allowed) return { ...failCoded(429, 'RATE_LIMITED'), retryAfterSeconds: verdict.retryAfterSeconds };
+
+  const client = getServiceClient();
+  if (!client) {
+    console.error('[secure-proxy] Supabase service credentials are not configured');
+    return fail(503, 'Database is not configured');
+  }
+
+  try {
+    // The plan is checked at the action's first database request (server/plans.ts).
+    return await dispatch(gatedClient(client, ctx.accountId, payload, SCHEDULING_WRITE_ACTIONS), ctx, payload);
+  } catch (error) {
+    if (error instanceof PlanRefusal) {
+      const { status, ...body } = error.refusal;
+      return { status, body };
+    }
+    console.error('[secure-proxy] request failed', error);
+    return fail(500, 'Request failed');
+  }
+}
+
 export async function POST(request: Request): Promise<Response> {
   const origin = request.headers.get('origin');
   const respond = (r: Result) => jsonResponse(r.body, r.status, origin);
@@ -2427,48 +2475,11 @@ export async function POST(request: Request): Promise<Response> {
 
   const auth = await authenticate(request);
   if (!auth.ok) return respond(fail(auth.status, auth.error));
-  if (MANAGER_ACTIONS.has(payload.action) && !auth.ctx.canManage) {
-    return respond(
-      fail(
-        403,
-        SCHEDULING_WRITE_ACTIONS.has(payload.action)
-          ? 'Only an admin of this business can change the schedule. Ask an admin to make this change'
-          : 'Only an admin of this business can do this',
-      ),
-    );
-  }
 
-  if (ADMIN_ACTIONS.has(payload.action) && !isPlatformAdmin(auth.ctx)) {
-    return respond(fail(403, 'Only a platform admin can do this'));
-  }
-
-  // Counted per signed-in user after authentication, so an anonymous flood
-  // cannot fill the table and one user cannot use up another's allowance.
-  const isWrite = MANAGER_ACTIONS.has(payload.action) || MEMBER_WRITE_ACTIONS.has(payload.action);
-  const verdict = rateLimiter.hit(`${auth.ctx.userId}:${isWrite ? 'w' : 'r'}`, isWrite ? WRITE_LIMIT : READ_LIMIT);
-  if (!verdict.allowed) {
-    const response = respond(failCoded(429, 'RATE_LIMITED'));
-    response.headers.set('Retry-After', String(verdict.retryAfterSeconds));
-    return response;
-  }
-
-  const client = getServiceClient();
-  if (!client) {
-    console.error('[secure-proxy] Supabase service credentials are not configured');
-    return respond(fail(503, 'Database is not configured'));
-  }
-
-  try {
-    // The plan is checked at the action's first database request (server/plans.ts).
-    return respond(await dispatch(gatedClient(client, auth.ctx.accountId, payload, SCHEDULING_WRITE_ACTIONS), auth.ctx, payload));
-  } catch (error) {
-    if (error instanceof PlanRefusal) {
-      const { status, ...body } = error.refusal;
-      return respond({ status, body });
-    }
-    console.error('[secure-proxy] request failed', error);
-    return respond(fail(500, 'Request failed'));
-  }
+  const outcome = await runProxyAction(payload as Record<string, unknown> & { action: string }, auth.ctx);
+  const response = respond(outcome);
+  if (outcome.retryAfterSeconds !== undefined) response.headers.set('Retry-After', String(outcome.retryAfterSeconds));
+  return response;
 }
 
 export function OPTIONS(request: Request): Response {

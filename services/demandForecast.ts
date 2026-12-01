@@ -8,7 +8,7 @@
  * (`forecastHistory`, `listForecastSignals`), because hosting allows 10 ms of
  * CPU per request.
  */
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch } from '@/services/proxyTransport';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import type { ForecastModelName } from '@/services/forecasting/models';
 import {
@@ -130,7 +130,6 @@ export type UpsertDemandTargetResult = {
   error?: string;
 };
 
-const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 const DEFAULT_FORECAST_METADATA: ForecastGenerationMetadata = {
   hasHistorical: false,
@@ -147,18 +146,7 @@ const DEFAULT_FORECAST_METADATA: ForecastGenerationMetadata = {
 export class PlanRequiredError extends Error {}
 
 const handleSecureFetch = async <T>(payload: Record<string, unknown>): Promise<T> => {
-  const token = await getSessionToken();
-
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  const response = await fetch(SECURE_PROXY_URL, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const response = await proxyFetch(payload);
 
   if (!response.ok) {
     const message = proxyErrorText(await response.json().catch(() => null)) ?? `Secure proxy responded with status ${response.status}`;

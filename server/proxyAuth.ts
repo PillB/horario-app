@@ -36,8 +36,12 @@ const ORG_ADMIN_ROLES = new Set(['admin', 'org:admin']);
 type JWK = { kid?: string; kty: string; n: string; e: string; alg?: string; use?: string };
 type JWKSet = { keys: JWK[] };
 
-type TokenClaims = {
+export type TokenClaims = {
   sub?: string;
+  /** Set on Clerk OAuth access tokens (the MCP route's resource URL), never on session tokens. */
+  aud?: string | string[];
+  /** Session id: on every Clerk session token, never on an OAuth access token. */
+  sid?: string;
   exp?: number;
   nbf?: number;
   iss?: string;
@@ -103,8 +107,26 @@ async function fetchJwks(url: string): Promise<JWKSet> {
 const decodeSegment = <T>(segment: string): T =>
   JSON.parse(Buffer.from(segment, 'base64url').toString()) as T;
 
-/** Returns verified claims, or null when the token is invalid for any reason. */
-export async function verifyClerkToken(token: string, jwksUrl: string): Promise<TokenClaims | null> {
+/** Expiry, not-before, subject and issuer, with a small clock skew. */
+function claimsUsable(claims: TokenClaims, jwksUrl: string): boolean {
+  const now = Date.now() / 1000;
+  if (!claims.exp || now > claims.exp + CLOCK_SKEW_SECONDS) return false;
+  if (claims.nbf && now < claims.nbf - CLOCK_SKEW_SECONDS) return false;
+  if (!claims.sub) return false;
+  const issuer = expectedIssuer(jwksUrl);
+  return Boolean(issuer) && claims.iss?.replace(/\/$/, '') === issuer;
+}
+
+/** The key named by `kid`; a token without `kid` only when the key set is unambiguous. */
+const signingKey = (jwks: JWKSet, kid: string | undefined): JWK | undefined =>
+  kid ? jwks.keys.find((k) => k.kid === kid) : jwks.keys.length === 1 ? jwks.keys[0] : undefined;
+
+/**
+ * Checks a Clerk-signed JWT: RS256 signature against the instance JWKS, expiry,
+ * not-before, subject and issuer. Returns its claims, or null when any check
+ * fails. Callers add the checks of their own token kind.
+ */
+export async function verifyClerkJwt(token: string, jwksUrl: string): Promise<TokenClaims | null> {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -112,23 +134,9 @@ export async function verifyClerkToken(token: string, jwksUrl: string): Promise<
     const claims = decodeSegment<TokenClaims>(parts[1]);
 
     if (!header.alg || !ALLOWED_JWT_ALGORITHMS.has(header.alg)) return null;
+    if (!claimsUsable(claims, jwksUrl)) return null;
 
-    const now = Date.now() / 1000;
-    if (!claims.exp || now > claims.exp + CLOCK_SKEW_SECONDS) return null;
-    if (claims.nbf && now < claims.nbf - CLOCK_SKEW_SECONDS) return null;
-    if (!claims.sub) return null;
-
-    const issuer = expectedIssuer(jwksUrl);
-    if (!issuer || claims.iss?.replace(/\/$/, '') !== issuer) return null;
-
-    const parties = authorizedParties();
-    if (parties && claims.azp && !parties.has(claims.azp)) return null;
-
-    const jwks = await fetchJwks(jwksUrl);
-    // A token without `kid` is only accepted when the key set is unambiguous.
-    const jwk = header.kid
-      ? jwks.keys.find((k) => k.kid === header.kid)
-      : jwks.keys.length === 1 ? jwks.keys[0] : undefined;
+    const jwk = signingKey(await fetchJwks(jwksUrl), header.kid);
     if (!jwk) return null;
 
     const publicKey = createPublicKey({ key: jwk as unknown as CryptoJWK, format: 'jwk' });
@@ -138,6 +146,20 @@ export async function verifyClerkToken(token: string, jwksUrl: string): Promise<
   } catch {
     return null;
   }
+}
+
+/**
+ * Returns verified session-token claims, or null when the token is invalid for
+ * any reason. A token with an `aud` claim is an OAuth access token (CHG-112):
+ * it was issued to a connector for the MCP route only, so it is refused here.
+ */
+export async function verifyClerkToken(token: string, jwksUrl: string): Promise<TokenClaims | null> {
+  const claims = await verifyClerkJwt(token, jwksUrl);
+  if (!claims) return null;
+  if (claims.aud !== undefined) return null;
+  const parties = authorizedParties();
+  if (parties && claims.azp && !parties.has(claims.azp)) return null;
+  return claims;
 }
 
 export const accountIdFromClaims = (claims: TokenClaims): string | null =>
