@@ -7,7 +7,7 @@
  * Pure utils live in utils/schedulerUtils.ts and utils/schedulerValidators.ts.
  * Types live in types/scheduler.ts.
  */
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View, Modal } from 'react-native';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -31,8 +31,11 @@ import PosUploadSection from '@/components/scheduler/PosUploadSection';
 import { ForecastEnhancementsCard } from '@/components/scheduler/ForecastEnhancementsCard';
 import { SyncStatusBar } from '@/components/SyncStatusBar';
 import { TeamTools } from '@/components/scheduler/TeamTools';
+import { SchedulerRequests } from '@/components/requests/StaffRequestsPanel';
 import { LocationPicker } from '@/components/scheduler/LocationPicker';
 import { ShiftMessagesPanel } from '@/components/scheduler/ShiftMessagesPanel';
+import { AttendancePanel, ShiftClock } from '@/components/scheduler/AttendancePanel';
+import { useRosterAttendance } from '@/hooks/useAttendance';
 import { usePosData } from '@/hooks/usePosData';
 import { useProLocks } from '@/hooks/useProLocks';
 import { useActivationMilestone } from '@/hooks/useActivationMilestone';
@@ -157,6 +160,8 @@ export default function SchedulerScreen() {
     handleUnpublishShift,
     handleSetWeekStatus,
     handleNotifyShift,
+    handleAddPhone,
+    handleMessagesSent,
     handleRemoveWorker,
     handleEditWorker,
     editingWorkerId,
@@ -265,6 +270,25 @@ export default function SchedulerScreen() {
     []
   );
 
+  // Attendance (CHG-111): one list shared by the shift rows and the panel.
+  const { attendance, timeZone: attendanceZone } = useRosterAttendance(accountId, locations);
+  // Bumped after an approved request changed shifts or days off: the stored lists and the Days off list reload (CHG-111).
+  const [scheduleChanges, setScheduleChanges] = useState(0);
+  const handleScheduleChanged = useCallback(() => {
+    retrySync();
+    setScheduleChanges((n) => n + 1);
+  }, [retrySync]);
+  const attendanceNames = React.useMemo(
+    () => new Map([...workers, ...formerWorkers].map((w) => [w.id, w.name] as const)),
+    [formerWorkers, workers],
+  );
+  const renderShiftClock = React.useCallback(
+    (shift: { id: string; workerId: string; date: string; worker?: { name: string } }) => (
+      <ShiftClock shift={shift} workerName={shift.worker?.name ?? shift.workerId} attendance={attendance} timeZone={attendanceZone} />
+    ),
+    [attendance, attendanceZone],
+  );
+
   const assignPanel = (
         <View>
           <LocationPicker locations={locations} selectedId={selectedLocationId} onSelect={selectLocation} />
@@ -306,13 +330,18 @@ export default function SchedulerScreen() {
           handleUnpublishShift={handleUnpublishShift}
           onSetWeekStatus={handleSetWeekStatus}
           handleNotifyShift={handleNotifyShift}
+          workers={workers}
+          onMessagesSent={handleMessagesSent}
+          onAddPhone={handleAddPhone}
           rowNotice={shiftRowNotice}
           onRemoveShift={handleRemoveShift}
           rosterLoaded={rosterLoaded}
           upcomingShifts={upcomingShifts}
           staffingGaps={staffingGaps}
           onSelectShiftForNotes={handleSelectShiftForNotes}
+          renderShiftExtra={renderShiftClock}
         />
+        <AttendancePanel attendance={attendance} workers={workers} names={attendanceNames} timeZone={attendanceZone} />
         </View>
         </TourStep>
   );
@@ -431,7 +460,18 @@ export default function SchedulerScreen() {
           />
           </TourStep>
           <ErrorBoundary>
-            <TeamTools accountId={accountId} workers={workers} onImported={retrySync} />
+            <SchedulerRequests
+              accountId={accountId}
+              workers={workers}
+              formerWorkers={formerWorkers}
+              shiftTemplates={shiftTemplates}
+              rosterByDate={rosterByDate}
+              scheduleLocations={scheduleLocations}
+              onScheduleChanged={handleScheduleChanged}
+            />
+          </ErrorBoundary>
+          <ErrorBoundary>
+            <TeamTools accountId={accountId} workers={workers} onImported={retrySync} reloadSignal={scheduleChanges} />
           </ErrorBoundary>
         </View>
         ) : null}

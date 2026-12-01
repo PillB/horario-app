@@ -14,6 +14,7 @@ import { getLocales } from 'expo-localization';
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PageTitle } from '@/components/PageTitle';
 import { ThemedText } from '@/components/ThemedText';
 import { brand } from '@/constants/Colors';
@@ -211,7 +212,10 @@ export default function WelcomeScreen() {
           <ThemedText style={styles.note}>{t('landing.hero.note')}</ThemedText>
         </View>
 
-        <ThemedText style={styles.footer}>{t('landing.footer')}</ThemedText>
+        <View style={styles.footer}>
+          <ThemedText style={styles.footerText}>{t('landing.footer')}</ThemedText>
+          <LegalLinks />
+        </View>
       </View>
     </ScrollView>
   );
@@ -295,5 +299,6 @@ const styles = StyleSheet.create({
   faqQ: { fontSize: 18, fontWeight: '700', color: INK, lineHeight: 24 },
   final: { alignItems: 'flex-start', gap: 12, marginTop: 24, paddingVertical: 16 },
   finalTitle: { fontSize: 26, fontWeight: '800', color: INK, lineHeight: 32 },
-  footer: { fontSize: 15, color: BODY, marginTop: 8, marginBottom: 24 },
+  footer: { marginTop: 8, marginBottom: 24, gap: 8 },
+  footerText: { fontSize: 15, color: BODY },
 });

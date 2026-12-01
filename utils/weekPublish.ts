@@ -10,7 +10,7 @@
  * too, so "no violations" never stands for "not checked".
  */
 import { evaluateCompliance, type ComplianceResult, type ComplianceShift } from '@/hooks/useCompliance';
-import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
+import { addDaysToKey, isoWeekDates } from '@/utils/dateKeys';
 import type { BusinessLocation } from '@/utils/locationValidation';
 
 export type PublishCheck = {
@@ -40,8 +40,8 @@ export const weekPublishCheck = (compliance: ComplianceResult, ids: readonly str
   };
 };
 
-/** Sunday of the week `key` falls in (the roster calendar's weeks run Sunday to Saturday). */
-export const calendarWeekStart = (key: string): string => addDaysToKey(key, -weekdayOfKey(key));
+/** Monday of the week `key` falls in (weeks run Monday to Sunday everywhere, CHG-111). */
+export const calendarWeekStart = (key: string): string => isoWeekDates(key)[0];
 
 /** The check for publishing one shift: the violations that involve it, in its calendar week. */
 export const shiftPublishCheck = (
@@ -53,6 +53,27 @@ export const shiftPublishCheck = (
   const result = evaluateCompliance({ shifts: allShifts, locations, locationsLoaded, weekStart: calendarWeekStart(shift.date) });
   if (result.status !== 'ready' || result.unlinkedShiftIds.includes(shift.id)) return { violations: 0, unchecked: 1 };
   return { violations: result.byVerdict.violation.filter((f) => f.shiftIds.includes(shift.id)).length, unchecked: 0 };
+};
+
+/**
+ * The check before approving a swap (CHG-111): the week with the shift given to
+ * the taker, counting the violations that involve that shift (the taker's rest
+ * before and after it, their daily and weekly hours, minors' rules). The same
+ * question Publish asks, so approving never moves a shift into a violation
+ * without the manager seeing it. A shift that is not on screen (another week
+ * not loaded, or removed meanwhile) or a taker unknown here is "not checked".
+ */
+export const swapApprovalCheck = (
+  swap: { rosterId: string; takerWorkerId: string | null },
+  allShifts: readonly ComplianceShift[],
+  taker: ComplianceShift['worker'],
+  locations: readonly BusinessLocation[],
+  locationsLoaded: boolean,
+): PublishCheck => {
+  const shift = allShifts.find((s) => s.id === swap.rosterId);
+  if (!shift || !swap.takerWorkerId) return { violations: 0, unchecked: 1 };
+  const moved: ComplianceShift = { ...shift, workerId: swap.takerWorkerId, worker: taker };
+  return shiftPublishCheck(moved, allShifts.map((s) => (s.id === shift.id ? moved : s)), locations, locationsLoaded);
 };
 
 export const needsConfirm = (check: PublishCheck): boolean => check.violations > 0 || check.unchecked > 0;

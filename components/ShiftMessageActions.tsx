@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
+import { newUuid } from '@/utils/schedulingValidation';
 import { useT } from '@/contexts/LocaleContext';
 import {
   PRESET_TEMPLATES,
@@ -158,6 +159,7 @@ export default function ShiftMessageActions({
   const [toastVisible, setToastVisible] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingNoteRef = useRef<{ body: string; id: string } | null>(null);
 
   // ── Helpers ──
 
@@ -193,8 +195,11 @@ export default function ShiftMessageActions({
     async (payload: Omit<ShiftMessage, 'id' | 'createdAt' | 'status'>): Promise<void> => {
       setSending(true);
       setErrorText(null);
+      // The note keeps its id until it is saved, so a retry after a lost answer is the same note (CHG-111).
+      if (pendingNoteRef.current?.body !== payload.body) pendingNoteRef.current = { body: payload.body, id: newUuid() };
       try {
-        const saved = await sendShiftMessage(payload);
+        const saved = await sendShiftMessage(payload, pendingNoteRef.current.id);
+        pendingNoteRef.current = null;
         onMessageSent?.(saved);
         showToast();
         setSheetVisible(false);

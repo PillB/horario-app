@@ -9,7 +9,7 @@ import { evaluateCompliance, type ComplianceShift } from '@/hooks/useCompliance'
 import type { Worker } from '@/types/scheduler';
 import type { BusinessLocation } from '@/utils/locationValidation';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
-import { calendarWeekStart, needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek, weekPublishCheck } from '@/utils/weekPublish';
+import { calendarWeekStart, needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek, swapApprovalCheck, weekPublishCheck } from '@/utils/weekPublish';
 
 const location = (over: Partial<BusinessLocation>): BusinessLocation => ({
   id: '00000000-0000-0000-0000-0000000000e1',
@@ -77,7 +77,11 @@ describe('shiftPublishCheck', () => {
 
   it('checks a shift of a later week, not the week on screen', () => {
     const later = [shift('n-mon', '2026-11-09', close), shift('n-tue', '2026-11-10', open)];
-    expect(calendarWeekStart('2026-11-10')).toBe('2026-11-08');
+    // Weeks run Monday to Sunday, as on Home and in auto-assign (CHG-111): a Sunday belongs to
+    // the week that started six days before, not to the next one.
+    expect(calendarWeekStart('2026-11-10')).toBe('2026-11-09');
+    expect(calendarWeekStart('2026-11-09')).toBe('2026-11-09');
+    expect(calendarWeekStart('2026-11-15')).toBe('2026-11-09');
     expect(shiftPublishCheck(later[1], later, [MADRID], true)).toEqual({ violations: 1, unchecked: 0 });
   });
 
@@ -98,5 +102,27 @@ describe('shiftsInWeek and the message', () => {
       'weekActions.confirm.violations{"n":"2"} weekActions.confirm.unchecked{"n":"1"} weekActions.confirm.question',
     );
     expect(publishCheckMessage({ violations: 0, unchecked: 3 }, t)).toBe('weekActions.confirm.unchecked{"n":"3"} weekActions.confirm.question');
+  });
+});
+
+// CHG-111 red-team fix: approving a swap ran no labor check although the docs said it did.
+describe('swapApprovalCheck', () => {
+  const ben: Worker = { id: 'w-ben', displayId: 'W-2', name: 'Ben', role: 'Clerk', skills: [], availability: [] };
+  // Ben closes Monday 17:00–23:00 in Madrid; Ana offers her Tuesday 07:00 open.
+  const bensClose: ComplianceShift = { ...shift('b-mon', '2026-11-02', close, MADRID.id), workerId: ben.id, worker: ben };
+  const anasOpen = shift('a-tue', '2026-11-03', open, MADRID.id);
+
+  it('finds the 8 h rest Ben would get if he took the open after his close (Spain, 12 h)', () => {
+    const check = swapApprovalCheck({ rosterId: 'a-tue', takerWorkerId: ben.id }, [bensClose, anasOpen], ben, [MADRID], true);
+    expect(check).toEqual({ violations: 1, unchecked: 0 });
+    expect(needsConfirm(check)).toBe(true);
+    // The same shift stays fine with Ana, who did not close Monday: the finding is the move's.
+    expect(shiftPublishCheck(anasOpen, [bensClose, anasOpen], [MADRID], true)).toEqual({ violations: 0, unchecked: 0 });
+  });
+
+  it('asks nothing when the taker is rested, and says "not checked" for a shift it cannot see', () => {
+    const bensWed: ComplianceShift = { ...shift('b-wed', '2026-11-04', close, MADRID.id), workerId: ben.id, worker: ben };
+    expect(swapApprovalCheck({ rosterId: 'a-tue', takerWorkerId: ben.id }, [bensWed, anasOpen], ben, [MADRID], true)).toEqual({ violations: 0, unchecked: 0 });
+    expect(swapApprovalCheck({ rosterId: 'gone', takerWorkerId: ben.id }, [anasOpen], ben, [MADRID], true)).toEqual({ violations: 0, unchecked: 1 });
   });
 });

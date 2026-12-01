@@ -7,7 +7,7 @@
  *  - Days off: one-off dates a worker cannot work (`useTimeOff`), saved
  *    through the proxy. Auto-assign skips a worker on a day off.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
@@ -26,9 +26,14 @@ type Props = {
   workers: readonly WorkerRef[];
   /** Called after an import saved at least one worker, to reload the team list. */
   onImported: () => void;
+  /**
+   * Bumped when something else changed the stored days off (an approved
+   * time-off request, CHG-111): the Days off list reloads. 0 = nothing yet.
+   */
+  reloadSignal?: number;
 };
 
-export function TeamTools({ accountId, workers, onImported }: Props) {
+export function TeamTools({ accountId, workers, onImported, reloadSignal = 0 }: Props) {
   const { t } = useT();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -63,7 +68,10 @@ export function TeamTools({ accountId, workers, onImported }: Props) {
   const [selectedId, setSelectedId] = useState('');
   const activeId = workers.some((w) => w.id === selectedId) ? selectedId : workers[0]?.id ?? '';
   const workerIds = useMemo(() => workers.map((w) => w.id), [workers]);
-  const { timeOff, error: timeOffError, addTimeOff, removeTimeOff } = useTimeOff(accountId, workerIds);
+  const { timeOff, error: timeOffError, addTimeOff, removeTimeOff, refresh: refreshTimeOff } = useTimeOff(accountId, workerIds);
+  useEffect(() => {
+    if (reloadSignal > 0) void refreshTimeOff();
+  }, [reloadSignal, refreshTimeOff]);
   const exceptions = useMemo(() => timeOff.filter((item) => item.workerId === activeId), [activeId, timeOff]);
   const [date, setDate] = useState('');
   const [reason, setReason] = useState('');

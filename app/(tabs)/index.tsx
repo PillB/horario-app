@@ -20,6 +20,8 @@ import { usePostingHabit } from '@/hooks/usePostingHabit';
 import { useTeamInvite } from '@/hooks/useTeamInvite';
 import { useLocations } from '@/hooks/useLocations';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useStaffRequests } from '@/hooks/useStaffRequests';
+import { RequestsSummaryCard } from '@/components/requests/RequestsSummaryCard';
 import { useT } from '@/contexts/LocaleContext';
 import { useIdentity } from '@/contexts/IdentityContext';
 import { TourStep } from '@/components/TourStep';
@@ -52,10 +54,13 @@ export default function HomeScreen() {
   // Tabs stay mounted: coming back from the roster (where a week was just
   // published) must show it, and a location added on Profile hides the setup
   // card. The first focus is the mount, which already loads.
+  // Staff requests waiting for a manager (CHG-111).
+  const staffRequests = useStaffRequests({ accountId: ACCOUNT_ID });
   useRefreshOnFocus(() => {
     refresh();
     postingHabit.refresh();
     void refreshLocations();
+    void staffRequests.reload();
   });
   const { inviteModalVisible, openInvite, closeInvite } = useTeamInvite();
 
@@ -213,6 +218,12 @@ export default function HomeScreen() {
         )}
       </ThemedView>
       </TourStep>
+
+      <RequestsSummaryCard
+        pendingCount={staffRequests.pendingCount}
+        viewer={staffRequests.viewer}
+        onOpen={() => router.push(schedulerHref('workers'))}
+      />
 
       {locationsLoaded && locations.length === 0 ? (
         <ErrorBoundary>

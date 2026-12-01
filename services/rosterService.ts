@@ -16,6 +16,9 @@
 import { getSessionToken } from '@/services/authToken';
 import { reportPlanRefusal } from '@/services/planSignal';
 import { proxyErrorText } from '@/services/serverErrorLocale';
+import type { AttendanceEntry } from '@/utils/attendanceValidation';
+
+import type { OutboxKind, OutboxPayload } from '@/utils/messageText';
 
 const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
@@ -37,6 +40,9 @@ export type DbWorker = {
   nightWorker?: boolean;
   weeklyLimitOptOut?: boolean;
   noFixedHours?: boolean;
+  /** Contact (CHG-111): E.164 phone, email; null when not given. Absent on rows from an older proxy. */
+  phone?: string | null;
+  email?: string | null;
   /** Set: former staff since then (CHG-110), kept for their past shifts. Absent on rows from an older proxy. */
   archivedAt?: string | null;
   createdAt?: string;
@@ -125,7 +131,7 @@ class ProxyError extends Error {
   }
 }
 
-const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
+export const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
   const token = await getSessionToken();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -155,7 +161,7 @@ const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 /** Runs a write; a thrown error or `success: false` becomes `{ success: false, error }`. */
-const mutate = async <T extends Record<string, unknown>>(
+export const mutate = async <T extends Record<string, unknown>>(
   body: Record<string, unknown>,
   fallback: string,
 ): Promise<({ success: true } & T) | { success: false; error: string; status?: number }> => {
@@ -231,9 +237,9 @@ export const listWorkers = async (_accountId?: string): Promise<DbWorker[]> => o
  * was deleted).
  */
 export const upsertWorker = async (worker: Partial<DbWorker> & Pick<DbWorker, 'name' | 'role'>, ifUpdatedAt?: string): Promise<UpsertWorkerResult> => {
-  const { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours } = worker;
+  const { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours, phone, email } = worker;
   const result = await mutate<{ worker: DbWorker }>(
-    { action: 'upsertWorker', worker: { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours }, ...(ifUpdatedAt ? { ifUpdatedAt } : {}) },
+    { action: 'upsertWorker', worker: { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours, phone, email }, ...(ifUpdatedAt ? { ifUpdatedAt } : {}) },
     'Unable to save worker',
   );
   return result.success ? { success: true, worker: result.worker } : result;
@@ -245,7 +251,7 @@ export const upsertWorker = async (worker: Partial<DbWorker> & Pick<DbWorker, 'n
  * the same import can be sent again safely.
  */
 export const importWorkers = async (
-  workers: (Pick<DbWorker, 'id' | 'name' | 'role'> & { skills: string[] })[],
+  workers: (Pick<DbWorker, 'id' | 'name' | 'role'> & { skills: string[]; phone?: string | null; email?: string | null })[],
 ): Promise<{ success: true; added: number; workers: DbWorker[] } | { success: false; error: string }> => {
   const result = await mutate<{ added?: number; workers?: DbWorker[] }>({ action: 'importWorkers', workers }, 'Unable to import the team');
   return result.success ? { success: true, added: result.added ?? 0, workers: result.workers ?? [] } : result;
@@ -495,14 +501,18 @@ export const deleteRosterShift = async (id: string): Promise<MutationResult> => 
 
 // ── Shift messages ────────────────────────────────────────────────────────────
 
-/** A message stored for the worker of one roster shift. `pending` = stored, not delivered. */
+/**
+ * A note for the person of one roster shift (CHG-111: stored in the message
+ * outbox as kind `note`; `queued` until the manager sends it from "Messages to
+ * send" or dismisses it).
+ */
 export type DbShiftMessage = {
   id: string;
   shiftId: string;
   workerId: string;
   channel: string;
   body: string;
-  status: 'pending' | 'sent' | 'failed' | 'delivered';
+  status: 'queued' | 'sending' | 'sent' | 'failed' | 'cancelled';
   sentAt: string | null;
   createdAt: string;
 };
@@ -533,9 +543,15 @@ export const uploadPosSales = async (rows: PosSaleUploadRow[]): Promise<UploadPo
 
 export type SaveShiftMessageResult = { success: true; message: DbShiftMessage } | { success: false; error: string };
 
-/** Stores a message for a roster shift (manager only). Nothing is delivered: no channel is connected. */
-export const saveShiftMessage = async (shiftId: string, body: string): Promise<SaveShiftMessageResult> => {
-  const result = await mutate<{ message?: DbShiftMessage }>({ action: 'sendShiftMessage', id: shiftId, body }, 'Unable to save the message');
+/**
+ * Queues a note for the person of a roster shift (manager only). `messageId`
+ * is kept by the caller until the save succeeds, so a retry is the same note.
+ */
+export const saveShiftMessage = async (shiftId: string, body: string, messageId?: string): Promise<SaveShiftMessageResult> => {
+  const result = await mutate<{ message?: DbShiftMessage }>(
+    { action: 'sendShiftMessage', id: shiftId, body, ...(messageId ? { messageId } : {}) },
+    'Unable to save the message',
+  );
   if (!result.success) return result;
   return result.message ? { success: true, message: result.message } : { success: false, error: 'Unable to save the message' };
 };
@@ -548,4 +564,111 @@ export const fetchShiftMessages = async (shiftId: string): Promise<ListResult<Db
   } catch (err) {
     return { ok: false, error: messageOf(err, 'Unable to load messages') };
   }
+};
+
+// ─── Attendance (CHG-111) ─────────────────────────────────────────────────────
+
+export type { AttendanceEntry };
+
+export type AttendanceWriteResult =
+  | { success: true; entry: AttendanceEntry; error?: never }
+  | { success: false; entry?: never; error: string; status?: number };
+
+/**
+ * Entries clocked in on `fromDate`..`toDate` (with a day of margin each side for
+ * the business zone; the caller keeps its own local dates), plus every open entry.
+ */
+export const fetchAttendance = (range: { fromDate: string; toDate: string }): Promise<ListResult<AttendanceEntry>> =>
+  fetchAllPages<AttendanceEntry>('listAttendance', 'entries', range);
+
+const attendanceWrite = async (body: Record<string, unknown>, fallback: string): Promise<AttendanceWriteResult> => {
+  const result = await mutate<{ entry?: AttendanceEntry }>(body, fallback);
+  if (!result.success) return result;
+  return result.entry ? { success: true, entry: result.entry } : { success: false, error: fallback };
+};
+
+/**
+ * Clocks a person in now; the server's clock sets the time. `id` is the client's
+ * id, kept until the save succeeds, so a retry after a lost answer is the same entry.
+ */
+export const clockIn = (entry: { id: string; workerId: string; rosterId: string | null }): Promise<AttendanceWriteResult> =>
+  attendanceWrite({ action: 'clockIn', entry }, 'Unable to clock in');
+
+/** Clocks an open entry out now; an entry already closed answers as stored. */
+export const clockOut = (id: string): Promise<AttendanceWriteResult> => attendanceWrite({ action: 'clockOut', id }, 'Unable to clock out');
+
+/**
+ * A manager's correction, with a reason. `ifUpdatedAt` is the entry's `updatedAt`
+ * exactly as received: 409 when someone changed it since, 404 when there is none.
+ */
+export const correctAttendance = (
+  correction: { id: string; clockIn: string; clockOut: string | null; reason: string },
+  ifUpdatedAt: string,
+): Promise<AttendanceWriteResult> =>
+  attendanceWrite({ action: 'correctAttendance', correction, ifUpdatedAt }, 'Unable to save the correction');
+
+// ── Message outbox (CHG-111) ──────────────────────────────────────────────────
+
+export type OutboxStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'cancelled';
+
+/** One message to one person, as the database queued it (message_outbox). */
+export type DbOutboxMessage = {
+  id: string;
+  kind: OutboxKind;
+  workerId: string;
+  rosterId: string | null;
+  /** Every shift the message covers; sending it marks them as told. */
+  rosterIds: string[];
+  /** Monday of the message's week, 'YYYY-MM-DD'. */
+  weekStart: string;
+  channel: 'whatsapp_link' | 'whatsapp_api' | 'email';
+  payload: OutboxPayload;
+  /** The exact text that was sent; null until sent. */
+  body: string | null;
+  status: OutboxStatus;
+  attempts: number;
+  lastError: string | null;
+  sentVia: string | null;
+  sentAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * `available: false`: the server has no outbox yet (migration not applied);
+ * the roster keeps its plain "told" button then.
+ */
+export type OutboxListResult =
+  | { ok: true; available: boolean; messages: DbOutboxMessage[]; truncated: boolean }
+  | { ok: false; error: string };
+
+/** The messages still to send (queued, sending, failed) from the week of `fromWeek` on. */
+export const fetchPendingMessages = async (fromWeek: string): Promise<OutboxListResult> => {
+  try {
+    const result = await proxyPost<{ available?: boolean; messages?: DbOutboxMessage[]; hasMore?: boolean }>({ action: 'listOutbox', fromWeek });
+    return { ok: true, available: result.available !== false, messages: Array.isArray(result.messages) ? result.messages : [], truncated: result.hasMore === true };
+  } catch (err) {
+    return { ok: false, error: messageOf(err, 'Unable to load messages') };
+  }
+};
+
+export type ConfirmSentResult = { success: true; message: DbOutboxMessage } | { success: false; error: string; status?: number };
+
+/**
+ * The manager sent the message with the WhatsApp link (`text` is what was
+ * filled in), or told the person another way. The server records it as sent
+ * and marks its shifts as told in one transaction.
+ */
+export const confirmMessageSent = async (id: string, via: 'whatsapp_link' | 'in_person', text?: string): Promise<ConfirmSentResult> => {
+  const result = await mutate<{ message?: DbOutboxMessage }>(
+    { action: 'confirmMessageSent', id, via, ...(via === 'whatsapp_link' ? { body: text ?? '' } : {}) },
+    'Unable to save that the message was sent',
+  );
+  if (!result.success) return result;
+  return result.message ? { success: true, message: result.message } : { success: false, error: 'Unable to save that the message was sent' };
+};
+
+/** A note the manager will not send. */
+export const dismissMessage = async (id: string): Promise<MutationResult> => {
+  const result = await mutate({ action: 'dismissMessage', id }, 'Unable to dismiss the note');
+  return result.success ? { success: true } : result;
 };

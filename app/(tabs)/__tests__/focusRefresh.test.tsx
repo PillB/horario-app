@@ -80,6 +80,8 @@ jest.mock('@/components/LanguageSelector', () => ({ LanguageSelector: () => null
 import HomeScreen from '../index';
 // eslint-disable-next-line import/first
 import ProfileScreen from '../profile';
+// eslint-disable-next-line import/first
+import { LegalLinks } from '@/components/legal/LegalLinks';
 
 const hasSetupCard = (tree: renderer.ReactTestRenderer) =>
   tree.root.findAll((node) => node.props.testID === 'location-setup-card').length > 0;
@@ -129,6 +131,17 @@ describe('Profile on focus', () => {
     act(() => mockFocus!());
     expect(mockRefreshPlan).toHaveBeenCalledTimes(1);
     expect(mockLocationsManager).toHaveBeenLastCalledWith(expect.objectContaining({ reloadSignal: 1 }));
+    act(() => tree.unmount());
+  });
+});
+
+describe('Profile legal links (CHG-111)', () => {
+  it('shows the Terms of Service and Privacy Policy links', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<ProfileScreen />);
+    });
+    expect(tree.root.findAllByType(LegalLinks)).toHaveLength(1);
     act(() => tree.unmount());
   });
 });

@@ -27,8 +27,10 @@ import { formatCurrency } from '@/utils/schedulerUtils';
 import { useT } from '@/contexts/LocaleContext';
 import { useIdentity } from '@/contexts/IdentityContext';
 import { InsightsPanel } from '@/components/analytics/InsightsPanel';
+import { HoursReport } from '@/components/analytics/HoursReport';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { useViewer } from '@/hooks/useViewer';
 import { PageTitle } from '@/components/PageTitle';
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -144,6 +146,17 @@ function TruncatedNotice({ visible, style }: { visible: boolean; style: object }
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
+
+/** The Hours report lists everyone's clock-ins and exports them: managers only (CHG-111). */
+function ManagersHoursReport({ accountId, reloadSignal }: { accountId: string; reloadSignal: number }) {
+  const viewer = useViewer(accountId);
+  if (!viewer?.canManage) return null;
+  return (
+    <ErrorBoundary>
+      <HoursReport accountId={accountId} reloadSignal={reloadSignal} />
+    </ErrorBoundary>
+  );
+}
 
 export default function AnalyticsScreen() {
   const { t } = useT();
@@ -349,6 +362,7 @@ export default function AnalyticsScreen() {
             <ErrorBoundary>
               <InsightsPanel key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} range={range} />
             </ErrorBoundary>
+            <ManagersHoursReport key={ACCOUNT_ID} accountId={ACCOUNT_ID} reloadSignal={focusReloads} />
           </>
         )}
       </ScrollView>

@@ -290,6 +290,20 @@ describe('gatedClient', () => {
     expect(log).not.toContain('shifts');
   });
 
+  // CHG-111 red-team fix: over the people limit a manager can still decline a request (it writes nothing).
+  it('refuses a staff-request approval over the people limit, never a decline', async () => {
+    const answers = {
+      account_entitlements: { data: [expiredTrial], error: null },
+      workers: { data: null, error: null, count: 12 },
+      locations: { data: null, error: null, count: 1 },
+    };
+    const writes = new Set([...WRITES, 'decideTimeOffRequest', 'decideSwap']);
+    for (const action of ['decideTimeOffRequest', 'decideSwap']) {
+      expect(await planGate(fakeClient(answers, []), 'acct', { action, id: 'r1', approve: true }, writes)).toMatchObject({ status: 402, code: 'PLAN_TEAM_OVER' });
+      expect(await planGate(fakeClient(answers, []), 'acct', { action, id: 'r1', approve: false }, writes)).toBeNull();
+    }
+  });
+
   it('refuses a write over the people limit but not a delete', async () => {
     const answers = {
       account_entitlements: { data: [expiredTrial], error: null },
@@ -410,6 +424,18 @@ describe('gatedClient', () => {
       expect(log.filter((l) => l.startsWith('in:roster'))).toEqual(['in:roster:150', 'in:roster:150', 'in:roster:100']);
       const rosterDown = { ...overQuota, 'roster:in': { data: null, error: { message: 'down' } as never } };
       expect(await gateWeek(rosterDown)).toEqual({ status: 500, error: 'Database request failed' });
+    });
+
+    // CHG-111 red-team fix: approving a swap moves a roster row, so it is judged where the shift is.
+    it('locks a swap approval at an extra location, by the location the shift was offered at; a decline passes', async () => {
+      const writes = new Set([...WRITES_WITH_ROSTER, 'decideSwap']);
+      const swapAt = (location: string) => ({ ...overQuota, shift_swap_requests: { data: { shift_location: location }, error: null } });
+      expect(await planGate(fakeClient(swapAt('loc-b'), []), 'acct', { action: 'decideSwap', id: 'x1', approve: true }, writes)).toEqual(B_LOCKED_REFUSAL);
+      expect(await planGate(fakeClient(swapAt('loc-hq'), []), 'acct', { action: 'decideSwap', id: 'x1', approve: true }, writes)).toBeNull();
+      const log: string[] = [];
+      expect(await planGate(fakeClient(swapAt('loc-b'), log), 'acct', { action: 'decideSwap', id: 'x1', approve: false }, writes)).toBeNull();
+      // A decline reads nothing: not even the plan.
+      expect(log).toEqual([]);
     });
 
     it('fails closed when the extras or the stored shift cannot be read', async () => {

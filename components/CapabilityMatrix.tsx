@@ -5,7 +5,7 @@
  * Every cell comes from `constants/pricing.ts`, the definition the proxy
  * enforces: the limits from TIER_LIMITS and the features from FEATURE_GATES.
  * Only features that exist in the app are listed (CAPABILITY_FEATURES); gates
- * for planned features (swaps, PIN clock, hours export…) are not shown as
+ * for planned features (PIN clock, hours export…) are not shown as
  * included. Before (red team H4) it was a hand-written Free / Pro table that
  * put unlimited people and auto-schedule on Pro only although Esencial has 40
  * people and unlimited auto-schedule, and listed messaging, advanced analytics

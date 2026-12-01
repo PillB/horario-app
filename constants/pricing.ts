@@ -105,18 +105,18 @@ export const FEATURE_GATES: Record<string, SubscriptionTier> = {
   'labor_law.warnings': 'gratis',
   'uncovered_loss_metric': 'gratis',
   'onboarding': 'gratis',
-  'swaps.view': 'gratis', // planned: no shift swaps
+  'swaps.view': 'gratis', // swaps exist (CHG-111) and are not gated
   'time_off.view': 'gratis', // days off exist and are not gated (CHG-098)
 
   // Esencial
   'scheduling.auto_assign_unlimited': 'esencial',
   'labor_law.explanations': 'esencial', // not enforced: every plan sees the rule and its citation
   'labor_law.blocking': 'esencial', // planned: findings warn, they never block a save
-  'swaps.manage': 'esencial', // planned
+  'swaps.manage': 'esencial', // not enforced: staff requests and swaps are open on every plan (CHG-111)
   'open_shifts': 'esencial', // planned
   'time_off.manage': 'esencial', // not enforced: days off are open on every plan
-  'attendance.pin_clock': 'esencial', // planned
-  'export.hours': 'esencial', // planned
+  'attendance.pin_clock': 'esencial', // planned: staff clock in themselves (a manager records attendance on every plan, CHG-111)
+  'export.hours': 'esencial', // not enforced: the hours report and its CSV are open on every plan (CHG-111)
   'support.email': 'esencial', // planned: no support channel is promised in the app
 
   // Pro

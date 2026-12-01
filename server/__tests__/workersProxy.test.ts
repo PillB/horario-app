@@ -70,6 +70,22 @@ describe('secure proxy worker labor attributes (no database)', () => {
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
 
+  // CHG-111: contact details, checked before the database like the labor attributes.
+  it.each([
+    ['a phone of letters', { phone: 'abc' }, 'phone must be a number with its country code, such as +51 987 654 321'],
+    ['a Peruvian number of five digits', { phone: '+51 98765' }, 'phone has the wrong number of digits for its country'],
+    ['a phone that is not a string', { phone: 51987654321 }, 'phone must be a number with its country code, such as +51 987 654 321'],
+    ['an email without a domain', { email: 'ana@' }, 'email must look like name@example.com'],
+  ])('rejects %s with 400', async (_label, contact, message) => {
+    expect(await upsert({ ...valid, ...contact })).toEqual({ status: 400, body: { error: message } });
+  });
+
+  it('checks every imported row\'s phone before the database', async () => {
+    const res = await post({ action: 'importWorkers', workers: [{ id: '11111111-1111-4111-8111-111111111111', name: 'Ana', role: 'Cook', skills: [], phone: '12' }] });
+    expect(res.status).toBe(400);
+    expect(String(res.body.error)).toMatch(/phone/);
+  });
+
   // CHG-110: former staff.
   it.each([
     ['a restore without a UUID', { action: 'restoreWorker', id: 'w-1' }, 'id must be a UUID'],

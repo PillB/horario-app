@@ -123,7 +123,7 @@ jest.mock('@/utils/staffingGaps', () => {
 });
 
 // eslint-disable-next-line import/first
-import { useSchedulerHandlers } from '../useSchedulerHandlers';
+import { readWorkerExtras, useSchedulerHandlers, type WorkerFormState } from '../useSchedulerHandlers';
 // eslint-disable-next-line import/first
 import { upsertOnboardingProgress } from '@/services/onboardingProgress';
 // eslint-disable-next-line import/first
@@ -939,5 +939,23 @@ describe('onboarding flags come from server-confirmed rows (D9)', () => {
     expect(upsertOnboardingProgress).toHaveBeenCalledWith('org_a', { workers: false, templates: false, forecast: true }, 'u1');
     expect(screen.h.onboardingSteps.map((s) => s.completed)).toEqual([false, false, true]);
     screen.unmount();
+  });
+});
+
+describe('readWorkerExtras (CHG-111)', () => {
+  const form: WorkerFormState = {
+    name: 'Ana', role: 'Cook', skills: '', birthDate: '', nightWorker: false, weeklyLimitOptOut: false, noFixedHours: false, phone: '', email: '',
+  };
+
+  it('stores a typed local number in E.164 and an empty field as null', () => {
+    expect(readWorkerExtras({ ...form, phone: '987-654-321', email: '' }, '2026-11-30')).toEqual({
+      ok: true,
+      values: { birthDate: null, nightWorker: false, weeklyLimitOptOut: false, noFixedHours: false, phone: '+51987654321', email: null },
+    });
+  });
+
+  it('answers the translation key of the first bad field', () => {
+    expect(readWorkerExtras({ ...form, phone: 'call me' }, '2026-11-30')).toEqual({ ok: false, errorKey: 'workerContact.errors.PHONE_INVALID' });
+    expect(readWorkerExtras({ ...form, email: 'ana@' }, '2026-11-30')).toEqual({ ok: false, errorKey: 'workerContact.errors.EMAIL_INVALID' });
   });
 });

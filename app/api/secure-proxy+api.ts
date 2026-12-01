@@ -37,6 +37,8 @@ import {
 } from '@/server/plans';
 import { authenticate, type AuthContext } from '@/server/proxyAuth';
 import * as billing from '@/server/billing';
+import * as staff from '@/server/staffRequests';
+import * as outbox from '@/server/messaging/outboxActions';
 import { getServiceClient } from '@/server/serviceClient';
 import { jsonResponse, optionsResponse } from '@/server/http';
 import {
@@ -49,13 +51,14 @@ import { resolvePack } from '@/services/labor/engine';
 import { READ_LIMIT, WRITE_LIMIT, rateLimiter } from '@/server/rateLimit';
 import { validateOverrides } from '@/services/labor/overrides';
 import { OnboardingProgress } from '@/services/onboardingProgress';
-import { inOneIsoWeek, isDateKey, todayKey } from '@/utils/dateKeys';
+import { addDaysToKey, inOneIsoWeek, isDateKey, todayKey } from '@/utils/dateKeys';
 import {
   type BusinessLocation,
   type LocationHistoryEntry,
   type LocationHistoryValues,
   validateLocationInput,
 } from '@/utils/locationValidation';
+import { isInstant, validateClockIn, validateCorrection, type AttendanceEntry } from '@/utils/attendanceValidation';
 import {
   isShiftStatus,
   isUuid,
@@ -94,7 +97,7 @@ const notFound = () => fail(404, 'Not found');
  * them notified. Members keep every read. Reversible: drop an action from
  * this set to open it to members again.
  */
-const SCHEDULING_WRITE_ACTIONS = new Set([
+export const SCHEDULING_WRITE_ACTIONS = new Set([
   'upsertWorker', // includes the labor attributes (birth date, night worker, weekly-limit opt-out, no fixed hours)
   'deleteWorker',
   // Un-archives a former person: counted against the people limit like an add (CHG-110).
@@ -116,10 +119,17 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
   'markShiftNotified',
   'deleteRosterShift',
   'sendShiftMessage',
+  // The manager sent a message (wa.me link) or told the person: sets "told" on its shifts (CHG-111).
+  'confirmMessageSent',
+  'dismissMessage',
   'upsertTargets',
   'deleteDemandTarget',
   // POS sales feed the demand forecast.
   'uploadPosSales',
+  // Staff requests (CHG-111): approving writes days off (and may remove shifts) or moves a roster
+  // shift. A decline writes nothing and passes the plan gate (server/plans.ts isDecline).
+  'decideTimeOffRequest',
+  'decideSwap',
 ]);
 
 /**
@@ -130,6 +140,12 @@ const SCHEDULING_WRITE_ACTIONS = new Set([
  */
 const MANAGER_ACTIONS = new Set([
   ...SCHEDULING_WRITE_ACTIONS,
+  // Attendance (CHG-111): the manager records it until members clock themselves. None of it is
+  // plan-gated (red-team fix): the record of entry and exit is a legal duty (DS 004-2006-TR
+  // arts. 1-2) that a plan over its people limit must not block. A clock in creates no shift.
+  'clockIn',
+  'clockOut',
+  'correctAttendance',
   // A location decides which labor rules apply, so only admins set it (QA, CHG-080).
   'upsertLocation',
   'deleteLocation',
@@ -137,10 +153,27 @@ const MANAGER_ACTIONS = new Set([
   'createCheckoutSession',
   'changeSubscription',
   'createBillingPortalSession',
+  // Who is who on the team (CHG-111). Not plan-gated: a link changes no schedule.
+  'decideWorkerClaim',
+  'unlinkWorker',
 ]);
 
-/** Writes open to members (their own data); they share the write rate limit. */
-const MEMBER_WRITE_ACTIONS = new Set(['upsertOnboarding', 'forecast']);
+/**
+ * Writes open to members (their own data); they share the write rate limit.
+ * The staff-request ones (CHG-111) act only as the session's user: the SQL
+ * function takes the user id from the session and checks it is linked.
+ */
+const MEMBER_WRITE_ACTIONS = new Set([
+  'upsertOnboarding',
+  'forecast',
+  'claimWorker',
+  'cancelWorkerClaim',
+  'requestTimeOff',
+  'cancelTimeOffRequest',
+  'offerShift',
+  'respondToSwap',
+  'cancelSwap',
+]);
 
 // The sentences of our own triggers, read back into params for a coded refusal (CHG-110).
 const SHIFT_CLASH = /^This person already has a shift on (\S+) from (\S+) to (\S+)$/;
@@ -160,22 +193,54 @@ const exclusionFailure = (message: string): Result => {
   // worker_availability_no_overlap (CHG-110): the slot it names is the one in the way.
   const slot = AVAILABILITY_CLASH.exec(message);
   if (slot) return failCoded(409, 'AVAILABILITY_OVERLAP', { day: slot[1], from: slot[2], to: slot[3] });
+  // attendance_correct (CHG-111).
+  if (message === 'This correction overlaps another attendance entry of this person') return failCoded(409, 'ATTENDANCE_OVERLAP');
   if (message.startsWith('This person is already available')) {
     return fail(409, `${message}. Nothing was saved. Change the hours, or remove that slot first`);
   }
   return failCoded(409, 'CONFLICT');
 };
 
+/** Sentences of the attendance functions and the roster trigger (CHG-111), by their code. */
+const ATTENDANCE_SENTENCES: Record<string, ServerErrorCode> = {
+  'This person is former staff. Restore them on the team step before clocking them in': 'WORKER_ARCHIVED_CLOCK',
+  'This shift has clock-in records. Its date, person and template stay as they were': 'SHIFT_HAS_ATTENDANCE',
+  'A corrected time cannot be in the future': 'ATTENDANCE_FUTURE',
+  'The exit time must be after the entry time': 'ATTENDANCE_ORDER',
+  // attendance_clock_in (20261130000120): only a shift of today or yesterday.
+  'Clock in against a shift of today or yesterday': 'ATTENDANCE_SHIFT_NOT_NOW',
+};
+
+/** 23505 from our functions and indexes that the app can explain; any other is a generic conflict. */
+const UNIQUE_SENTENCES: Record<string, ServerErrorCode> = {
+  'This person is already clocked in': 'ALREADY_CLOCKED_IN',
+  'This clock in was already saved and clocked out': 'ATTENDANCE_ID_CLOSED',
+};
+const uniqueFailure = (message: string): Result => {
+  if (Object.hasOwn(UNIQUE_SENTENCES, message)) return failCoded(409, UNIQUE_SENTENCES[message]);
+  if (message.includes('shift_swap_requests_one_open_per_shift')) return failCoded(409, 'SWAP_ACTIVE');
+  return failCoded(409, 'CONFLICT');
+};
+
 /** Database refusals the manager can act on, by SQLSTATE; null = not one of ours (a 500). */
 const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
-  '23505': () => failCoded(409, 'CONFLICT'),
+  // attendance_clock_in (CHG-111): one open entry per person; a retried id whose entry is closed.
+  // offer_shift: two offers of one shift at once meet the one-open-request index.
+  '23505': uniqueFailure,
+  // A deadlock the database broke by cancelling this request: nothing was saved, a retry works.
+  '40P01': () => failCoded(409, 'RETRY_CONFLICT'),
   '23503': () => failCoded(409, 'STILL_REFERENCED'),
   '23P01': exclusionFailure,
+  // The staff-request functions' refusals, 'staff_request:<CODE>' (CHG-111).
+  P0001: (message) => staff.staffRequestRefusal({ message }),
+  P0002: (message) => staff.staffRequestRefusal({ message }),
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
   '23514': (message) => {
     if (message.includes('roster_notified_needs_published')) return failCoded(409, 'NOTIFY_NEEDS_PUBLISHED');
     // Trigger roster_worker_active (CHG-110): its sentence is written for the manager.
     if (message === 'This person is former staff. Restore them on the team step before giving them shifts') return failCoded(409, 'WORKER_ARCHIVED');
+    if (Object.hasOwn(ATTENDANCE_SENTENCES, message)) return failCoded(409, ATTENDANCE_SENTENCES[message]);
+    if (message.includes('attendance_out_after_in')) return failCoded(409, 'ATTENDANCE_ORDER');
     if (message.startsWith('This person is former staff')) return fail(409, message);
     return null;
   },
@@ -259,7 +324,12 @@ async function updateOrInsert<Row>(
  * What a refused delete (23503: roster shifts still point at the row) tells the
  * manager to do, per table (F-11, CHG-109; before, "Record is still referenced").
  */
-const IN_USE_CODES: Record<string, ServerErrorCode> = { workers: 'IN_USE_WORKER', shift_templates: 'IN_USE_TEMPLATE' };
+const IN_USE_CODES: Record<string, ServerErrorCode> = {
+  workers: 'IN_USE_WORKER',
+  shift_templates: 'IN_USE_TEMPLATE',
+  // A shift someone clocked in on is part of the attendance record (CHG-111).
+  roster: 'IN_USE_SHIFT',
+};
 export const IN_USE_MESSAGES: Record<string, string> = Object.fromEntries(
   Object.entries(IN_USE_CODES).map(([table, code]) => [table, codedError(code).error]),
 );
@@ -823,10 +893,11 @@ async function upsertOnboarding(client: SupabaseClient, ctx: AuthContext, flags:
 
 // ─── Workers ──────────────────────────────────────────────────────────────────
 
-const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, archived_at, created_at, updated_at';
+const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, phone, email, archived_at, created_at, updated_at';
 type WorkerRow = {
   id: string; account_id: string; name: string; role: string; skills: string[] | null;
   birth_date: string | null; night_worker: boolean | null; weekly_limit_opt_out: boolean | null; no_fixed_hours: boolean | null;
+  phone?: string | null; email?: string | null;
   archived_at?: string | null; created_at?: string; updated_at?: string;
 };
 
@@ -840,6 +911,9 @@ const rowToWorker = (row: WorkerRow) => ({
   nightWorker: Boolean(row.night_worker),
   weeklyLimitOptOut: Boolean(row.weekly_limit_opt_out),
   noFixedHours: Boolean(row.no_fixed_hours),
+  // Contact (CHG-111): E.164 phone and email, or null.
+  phone: row.phone ?? null,
+  email: row.email ?? null,
   // Set: former staff since then (CHG-110), kept for their past shifts.
   archivedAt: row.archived_at ?? null,
   createdAt: row.created_at,
@@ -871,7 +945,7 @@ async function upsertWorker(client: SupabaseClient, ctx: AuthContext, worker: un
   if (ifUpdatedAt !== undefined && !isStoredTimestamp(ifUpdatedAt)) return badRequest('ifUpdatedAt must be the updatedAt of the worker as it was read');
   const { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours } = checked.value;
 
-  // Labor attributes: absent fields are left as stored (or the column default on insert).
+  // Labor attributes and contact: absent fields are left as stored (or the column default on insert).
   const result = await updateOrInsert<WorkerRow>(
     client, 'workers', ctx, id,
     {
@@ -882,12 +956,19 @@ async function upsertWorker(client: SupabaseClient, ctx: AuthContext, worker: un
       ...(nightWorker !== undefined ? { night_worker: nightWorker } : {}),
       ...(weeklyLimitOptOut !== undefined ? { weekly_limit_opt_out: weeklyLimitOptOut } : {}),
       ...(noFixedHours !== undefined ? { no_fixed_hours: noFixedHours } : {}),
+      ...contactColumns(checked.value),
     },
     WORKER_COLUMNS,
     ifUpdatedAt,
   );
   return 'error' in result ? result.error : ok({ success: true, worker: rowToWorker(result.row) });
 }
+
+/** The contact columns a checked worker sets: only the fields it carries (CHG-111). */
+const contactColumns = (w: { phone?: string | null; email?: string | null }) => ({
+  ...(w.phone !== undefined ? { phone: w.phone } : {}),
+  ...(w.email !== undefined ? { email: w.email } : {}),
+});
 
 /** Rows one import may hold. */
 const IMPORT_WORKERS_MAX = 200;
@@ -903,13 +984,13 @@ async function importWorkers(client: SupabaseClient, ctx: AuthContext, workers: 
   if (!Array.isArray(workers) || workers.length === 0 || workers.length > IMPORT_WORKERS_MAX) {
     return badRequest(`workers must be a list of 1 to ${IMPORT_WORKERS_MAX} people`);
   }
-  const rows: { id: string; name: string; role: string; skills: string[] }[] = [];
+  const rows: { id: string; name: string; role: string; skills: string[]; phone?: string | null; email?: string | null }[] = [];
   for (let i = 0; i < workers.length; i += 1) {
     const checked = validateWorkerInput(workers[i]);
     if (!checked.ok) return badRequest(`Row ${i + 1}: ${checked.error}`);
     const { id, name, role, skills } = checked.value;
     if (id === undefined || !isUuid(id)) return badRequest(`Row ${i + 1}: id must be a UUID`);
-    rows.push({ id, name, role, skills });
+    rows.push({ id, name, role, skills, ...contactColumns(checked.value) });
   }
   if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each person needs a different id');
 
@@ -1099,7 +1180,11 @@ const rowToTimeOff = (row: TimeOffRow) => ({
   id: row.id, accountId: row.account_id, workerId: row.worker_id, date: row.date, reason: row.reason, createdAt: row.created_at,
 });
 
-/** Days off of the tenant's workers, oldest date first; `date` narrows to one day (auto-assign). */
+/**
+ * Days off of the tenant's workers, oldest date first; `date` narrows to one day (auto-assign).
+ * The reason (a time-off request's reason is copied there on approval) is a manager's to read:
+ * a member gets the dates with an empty reason (CHG-111 red-team fix).
+ */
 async function listTimeOff(client: SupabaseClient, ctx: AuthContext, payload: unknown): Promise<Result> {
   const p = isRecord(payload) ? payload : {};
   const page = readPage(p.page);
@@ -1113,7 +1198,8 @@ async function listTimeOff(client: SupabaseClient, ctx: AuthContext, payload: un
     .range(...pageRange(page));
   if (error) return dbFailure('list worker_time_off', error);
   const { rows, ...meta } = pageOf(data as TimeOffRow[] | null, page);
-  return ok({ ...meta, timeOff: rows.map(rowToTimeOff) });
+  const visible = ctx.canManage ? rows : rows.map((row) => ({ ...row, reason: '' }));
+  return ok({ ...meta, timeOff: visible.map(rowToTimeOff) });
 }
 
 type TimeOffValues = { id?: string; worker_id: string; date: string; reason: string };
@@ -1609,52 +1695,8 @@ async function markShiftNotified(client: SupabaseClient, ctx: AuthContext, id: u
 }
 
 // ─── Shift messages ───────────────────────────────────────────────────────────
-// A message a manager writes for the worker of one roster shift. It is stored
-// as `pending`: no delivery channel (push, SMS, email) is connected, so nothing
-// leaves the server and the status says so.
-
-const SHIFT_MESSAGE_COLUMNS = 'id, roster_id, worker_id, channel, body, status, sent_at, created_at';
-const SHIFT_MESSAGE_MAX_BODY = 1000;
-const SHIFT_MESSAGE_LIST_LIMIT = 100;
-type ShiftMessageRow = {
-  id: string; roster_id: string; worker_id: string; channel: string; body: string; status: string;
-  sent_at: string | null; created_at: string;
-};
-const rowToShiftMessage = (row: ShiftMessageRow) => ({
-  id: row.id, shiftId: row.roster_id, workerId: row.worker_id, channel: row.channel, body: row.body,
-  status: row.status, sentAt: row.sent_at, createdAt: row.created_at,
-});
-
-async function sendShiftMessage(client: SupabaseClient, ctx: AuthContext, id: unknown, body: unknown): Promise<Result> {
-  if (!isUuid(id)) return badRequest('id must be a UUID');
-  const text = typeof body === 'string' ? body.trim() : '';
-  if (!text) return badRequest('body is required');
-  if (text.length > SHIFT_MESSAGE_MAX_BODY) return badRequest(`body must be ${SHIFT_MESSAGE_MAX_BODY} characters or fewer`);
-  const shift = await ownRosterRow(client, ctx, id);
-  if (isResult(shift)) return shift;
-  if (!shift) return notFound();
-  const { data, error } = await client
-    .from('shift_messages')
-    .insert({ account_id: ctx.accountId, roster_id: shift.id, worker_id: shift.worker_id, channel: 'push', body: text, status: 'pending' })
-    .select(SHIFT_MESSAGE_COLUMNS)
-    .single();
-  if (error) return dbFailure('insert shift_messages', error);
-  return ok({ success: true, message: rowToShiftMessage(data as ShiftMessageRow) });
-}
-
-async function listShiftMessages(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
-  if (!isUuid(id)) return badRequest('id must be a UUID');
-  const { data, error } = await client
-    .from('shift_messages')
-    .select(SHIFT_MESSAGE_COLUMNS)
-    .eq('account_id', ctx.accountId)
-    .eq('roster_id', id)
-    .order('created_at', { ascending: false })
-    .limit(SHIFT_MESSAGE_LIST_LIMIT);
-  if (error) return dbFailure('select shift_messages', error);
-  return ok({ messages: ((data ?? []) as ShiftMessageRow[]).map(rowToShiftMessage) });
-}
-
+// Notes and every other message to staff live in message_outbox (CHG-111):
+// server/messaging/outboxActions.ts.
 
 // ─── Business locations ───────────────────────────────────────────────────────
 // Labor law follows the work location, so the jurisdiction lives here. The
@@ -1805,6 +1847,132 @@ async function listLocationHistory(client: SupabaseClient, ctx: AuthContext, p: 
     .limit((p.limit as number | undefined) ?? LOCATION_HISTORY_DEFAULT_LIMIT);
   if (error) return dbFailure('list location history', error);
   return ok({ history: (data as unknown as LocationHistoryRow[]).map(rowToHistoryEntry) });
+}
+
+// ─── Attendance (CHG-111) ─────────────────────────────────────────────────────
+// Written only by SQL functions (20261130000117_attendance.sql) that stamp the
+// time with the database clock, record who and keep a history; the service
+// role can read the table and nothing else.
+
+const ATTENDANCE_COLUMNS =
+  'id, account_id, worker_id, roster_id, clock_in, clock_out, source, corrected_at, created_by, updated_by, created_at, updated_at, planned_start, planned_end, planned_time_zone';
+type AttendanceRow = {
+  id: string; account_id: string; worker_id: string; roster_id: string | null; clock_in: string; clock_out: string | null;
+  source: string; corrected_at: string | null; created_by: string; updated_by: string; created_at: string; updated_at: string;
+  planned_start?: string | null; planned_end?: string | null; planned_time_zone?: string | null;
+};
+
+const rowToAttendance = (row: AttendanceRow): AttendanceEntry => ({
+  id: row.id,
+  accountId: row.account_id,
+  workerId: row.worker_id,
+  rosterId: row.roster_id,
+  clockIn: row.clock_in,
+  clockOut: row.clock_out,
+  source: 'manager',
+  correctedAt: row.corrected_at,
+  createdBy: row.created_by,
+  updatedBy: row.updated_by,
+  createdAt: row.created_at,
+  // Through to_jsonb the database prints "2026-11-30T10:00:00.123456+00:00", the same text PostgREST prints.
+  updatedAt: row.updated_at,
+  // The plan the clock in was made against (20261130000120).
+  plannedStart: row.planned_start ?? null,
+  plannedEnd: row.planned_end ?? null,
+  plannedTimeZone: row.planned_time_zone ?? null,
+});
+
+/** Longest period one list request covers. */
+export const ATTENDANCE_MAX_DAYS = 400;
+
+/**
+ * Whose entries the caller may read: a manager every person's (null), a member
+ * only their own linked person's ('' when they are nobody on the team, so they
+ * read none). Coworkers' clock times and late arrivals are not a member's to see.
+ */
+async function attendanceReader(client: SupabaseClient, ctx: AuthContext): Promise<{ workerId: string | null } | { failed: Result }> {
+  if (ctx.canManage) return { workerId: null };
+  const own = await staff.linkedWorkerId(client, ctx);
+  if (own.error) return { failed: dbFailure('attendance reader', own.error) };
+  return { workerId: own.id ?? '' };
+}
+
+/**
+ * Entries whose clock in falls in [fromDate - 1 day, toDate + 2 days) UTC, so
+ * every business zone's local dates fromDate..toDate are inside (UTC-12 to
+ * UTC+14); the app keeps those of its own dates. Open entries come too,
+ * whatever their date: someone still on the clock from last week is news.
+ * A member reads only their own (attendanceReader).
+ */
+async function listAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> {
+  if (!isISODate(p.fromDate) || !isISODate(p.toDate)) return badRequest('fromDate and toDate must be real YYYY-MM-DD dates');
+  if (p.toDate < p.fromDate || daysBetweenIso(p.fromDate, p.toDate) > ATTENDANCE_MAX_DAYS) {
+    return badRequest(`toDate must be on or after fromDate, at most ${ATTENDANCE_MAX_DAYS} days later`);
+  }
+  const page = readPage(p.page);
+  if (typeof page === 'string') return badRequest(page);
+  const reader = await attendanceReader(client, ctx);
+  if ('failed' in reader) return reader.failed;
+  if (reader.workerId === '') return ok({ page, pageSize: LIST_PAGE_SIZE, hasMore: false, entries: [] });
+  const from = `${addDaysToKey(p.fromDate, -1)}T00:00:00Z`;
+  const to = `${addDaysToKey(p.toDate, 2)}T00:00:00Z`;
+  let query = client.from('attendance').select(ATTENDANCE_COLUMNS).eq('account_id', ctx.accountId);
+  if (reader.workerId) query = query.eq('worker_id', reader.workerId);
+  const { data, error } = await query
+    .or(`clock_out.is.null,and(clock_in.gte.${from},clock_in.lt.${to})`)
+    .order('clock_in', { ascending: true })
+    .order('id', { ascending: true })
+    .range(...pageRange(page));
+  if (error) return dbFailure('list attendance', error);
+  const { rows, ...meta } = pageOf(data as AttendanceRow[] | null, page);
+  return ok({ ...meta, entries: rows.map(rowToAttendance) });
+}
+
+/** The answer of an attendance function: the stored entry, or the refusal its error maps to. */
+const attendanceAnswer = (context: string, data: unknown, error: { message?: string; code?: string } | null): Result => {
+  if (error?.code === 'P0002') return notFound();
+  if (error?.code === '22023') {
+    console.error(`[secure-proxy] ${context}:`, error.code, error.message ?? '');
+    return badRequest((error.message ?? '').replace(/^attendance: /, '') || 'Invalid request');
+  }
+  if (error) return dbFailure(context, error);
+  if (isRecord(data) && data.conflict === true) return failCoded(409, 'EDIT_CONFLICT');
+  return ok({ success: true, entry: rowToAttendance(data as AttendanceRow) });
+};
+
+/** Clocks a person in now (the database's now), against a shift or without one. */
+async function clockIn(client: SupabaseClient, ctx: AuthContext, entry: unknown): Promise<Result> {
+  const checked = validateClockIn(entry);
+  if (!checked.ok) return badRequest(checked.message);
+  const { id, workerId, rosterId } = checked.value;
+  const { data, error } = await client.rpc('attendance_clock_in', {
+    p_account_id: ctx.accountId, p_id: id, p_worker_id: workerId, p_roster_id: rosterId, p_actor: ctx.userId,
+  });
+  return attendanceAnswer('attendance_clock_in', data, error);
+}
+
+/** Closes an open entry now; an entry already closed answers as stored (a retry changes nothing). */
+async function clockOut(client: SupabaseClient, ctx: AuthContext, id: unknown): Promise<Result> {
+  if (!isUuid(id)) return badRequest('id must be a UUID');
+  const { data, error } = await client.rpc('attendance_clock_out', { p_account_id: ctx.accountId, p_id: id, p_actor: ctx.userId });
+  return attendanceAnswer('attendance_clock_out', data, error);
+}
+
+/**
+ * A manager's correction of an entry's times, with a reason. Saved only while
+ * the entry is still the version the editor read (`ifUpdatedAt`, compared in
+ * the function): 409 when it changed, 404 when there is none.
+ */
+async function correctAttendance(client: SupabaseClient, ctx: AuthContext, correction: unknown, ifUpdatedAt: unknown): Promise<Result> {
+  const checked = validateCorrection(correction);
+  if (!checked.ok) return badRequest(checked.message);
+  if (!isStoredTimestamp(ifUpdatedAt) || !isInstant(ifUpdatedAt)) return badRequest('ifUpdatedAt must be the updatedAt of the entry as it was read');
+  const { id, clockIn: inAt, clockOut: outAt, reason } = checked.value;
+  const { data, error } = await client.rpc('attendance_correct', {
+    p_account_id: ctx.accountId, p_id: id, p_clock_in: inAt, p_clock_out: outAt,
+    p_if_updated_at: ifUpdatedAt, p_reason: reason, p_actor: ctx.userId,
+  });
+  return attendanceAnswer('attendance_correct', data, error);
 }
 
 // ─── Usage limits ─────────────────────────────────────────────────────────────
@@ -2084,10 +2252,6 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return addShiftTemplates(client, ctx, p.templates);
     case 'deleteShiftTemplate':
       return deleteOwned(client, 'shift_templates', ctx, p.id);
-    case 'sendShiftMessage':
-      return sendShiftMessage(client, ctx, p.id, p.body);
-    case 'listShiftMessages':
-      return listShiftMessages(client, ctx, p.id);
     case 'listLocations':
       return listLocations(client, ctx);
     case 'upsertLocation':
@@ -2119,11 +2283,45 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
     default:
-      return dispatchRoster(client, ctx, p) ?? dispatchTeam(client, ctx, p);
+      return dispatchRoster(client, ctx, p) ?? dispatchMessages(client, ctx, p) ?? dispatchTeam(client, ctx, p);
   }
 }
 
-/** The roster's and later actions (split from dispatch to keep it under the complexity ceiling, CHG-110); null for any other action. */
+/** Staff requests (CHG-111, server/staffRequests.ts); null for any other action. */
+function dispatchStaff(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'whoAmI':
+      return staff.whoAmI(client, ctx, dbFailure);
+    case 'listStaffRequests':
+      return staff.listStaffRequests(client, ctx, dbFailure);
+    case 'claimWorker':
+      return staff.claimWorker(client, ctx, p, dbFailure);
+    case 'cancelWorkerClaim':
+      return staff.cancelWorkerClaim(client, ctx, p, dbFailure);
+    case 'decideWorkerClaim':
+      return staff.decideWorkerClaim(client, ctx, p, dbFailure);
+    case 'unlinkWorker':
+      return staff.unlinkWorker(client, ctx, p, dbFailure);
+    case 'requestTimeOff':
+      return staff.requestTimeOff(client, ctx, p, dbFailure);
+    case 'cancelTimeOffRequest':
+      return staff.cancelTimeOffRequest(client, ctx, p, dbFailure);
+    case 'decideTimeOffRequest':
+      return staff.decideTimeOffRequest(client, ctx, p, dbFailure);
+    case 'offerShift':
+      return staff.offerShift(client, ctx, p, dbFailure);
+    case 'respondToSwap':
+      return staff.respondToSwap(client, ctx, p, dbFailure);
+    case 'cancelSwap':
+      return staff.cancelSwap(client, ctx, p, dbFailure);
+    case 'decideSwap':
+      return staff.decideSwap(client, ctx, p, dbFailure);
+    default:
+      return null;
+  }
+}
+
+/** The roster's and later actions (split from dispatch to keep it under the complexity ceiling, CHG-110), then the staff requests' (CHG-111); null for any other action. */
 function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
   switch (p.action) {
     case 'listRoster':
@@ -2140,6 +2338,40 @@ function dispatchRoster(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return markShiftNotified(client, ctx, p.id);
     case 'deleteRosterShift':
       return deleteOwned(client, 'roster', ctx, p.id);
+    default:
+      return dispatchAttendance(client, ctx, p);
+  }
+}
+
+/** Attendance (CHG-111); null for any other action. */
+function dispatchAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'listAttendance':
+      return listAttendance(client, ctx, p);
+    case 'clockIn':
+      return clockIn(client, ctx, p.entry);
+    case 'clockOut':
+      return clockOut(client, ctx, p.id);
+    case 'correctAttendance':
+      return correctAttendance(client, ctx, p.correction, p.ifUpdatedAt);
+    default:
+      return dispatchStaff(client, ctx, p);
+  }
+}
+
+/** Messages to staff (CHG-111): the outbox and shift notes; null for any other action. */
+function dispatchMessages(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'listOutbox':
+      return outbox.listOutbox(client, ctx, p);
+    case 'confirmMessageSent':
+      return outbox.confirmMessageSent(client, ctx, p);
+    case 'dismissMessage':
+      return outbox.dismissMessage(client, ctx, p.id);
+    case 'sendShiftMessage':
+      return outbox.sendShiftMessage(client, ctx, p);
+    case 'listShiftMessages':
+      return outbox.listShiftMessages(client, ctx, p.id);
     default:
       return null;
   }

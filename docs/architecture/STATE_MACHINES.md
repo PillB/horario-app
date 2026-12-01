@@ -19,10 +19,14 @@ Map:
 | 11 | Paddle events | `paddle_events`, `apply_paddle_subscription`, `record_paddle_event` | database |
 | 12 | Monthly auto-assign counter | `usage_limits`, `consume_auto_assign`, `apply_auto_assign` | database |
 | 13 | Demand target model vs override | trigger `demand_targets_keep_override` | database |
-| 14 | Shift messages | `shift_messages` | database |
+| 14 | Messages to staff (outbox) | `message_outbox`, roster triggers, `mark_outbox_sent`, `claim_outbox` / `complete_outbox`, `components/scheduler/MessagesToSend.tsx` | database + server + client |
 | 15 | Checkout and billing actions | `server/billing.ts`, `app/pay.tsx` | server + client |
 | 16 | Removing a person (team, former staff) | `useSchedulerHandlers`, `WorkerRemovalConfirm`, `FormerStaffList`, proxy `deleteWorker` / `restoreWorker`, `remove_worker()`, `restore_worker()`, `workers.archived_at` | client + server + database |
 | 17 | Adding availability | `useSchedulerHandlers.handleAvailabilitySubmit`, `useWorkers.addAvailabilityDays`, proxy `addAvailabilitySlots` | client + server |
+| 18 | "This is me" claim | `worker_claims`, `workers.user_id`, `claim_worker()` / `decide_worker_claim()` | database (diagram: [features/staff-requests.md](features/staff-requests.md)) |
+| 19 | Time-off request | `time_off_requests`, `request_time_off()` / `decide_time_off_request()` | database (same file) |
+| 20 | Shift swap | `shift_swap_requests`, `offer_shift()` / `respond_to_swap()` / `decide_swap()` | database (same file) |
+| 21 | Attendance entry | `attendance`, `attendance_clock_in()` / `attendance_clock_out()` / `attendance_correct()`, `purge_attendance()` | database (diagram: [features/attendance-and-hours.md](features/attendance-and-hours.md)) |
 
 ---
 
@@ -249,16 +253,24 @@ Open: the month boundary is UTC, not the business's time zone.
 
 A stored override is never replaced by a forecast row (trigger). Removing an override leaves no target for that date until the next forecast. No defect.
 
-## 14. Shift messages
+## 14. Messages to staff (outbox, CHG-111)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: message saved
-  pending --> pending: forever (nothing sends it)
-  pending --> [*]: shift deleted
+  [*] --> queued: roster trigger / enqueue_note (same transaction as the change)
+  queued --> sent: mark_outbox_sent (wa.me confirmed or told in person) / complete_outbox ok
+  queued --> cancelled: superseded, person archived, note dismissed
+  queued --> sending: claim_outbox (automatic channels, lease)
+  sending --> sent: complete_outbox ok
+  sending --> queued: retryable failure (backoff)
+  sending --> failed: not retryable, or max attempts
+  failed --> sent: sent by hand
+  failed --> cancelled: superseded
 ```
 
-`sent`, `failed` and `delivered` are allowed by the table but unreachable: there is no delivery channel yet. When push or email is built, this table should become a transactional outbox: the message row is written in the same transaction as the change, a worker claims rows with `FOR UPDATE SKIP LOCKED`, sends with an idempotency key, retries with backoff, and marks the row sent; "told" should follow delivery instead of a button.
+Before CHG-111 `shift_messages` stayed `pending` forever and "Mark as told" sent nothing. Now every message is a `message_outbox` row written by statement-level triggers on `roster` in the transaction that publishes, moves, unpublishes or removes the shift: one message per person per ISO week, deduplicated by a key over the shifts and their publish time, a change message with what the person was told, and a cancellation for a told shift. Sending it (`mark_outbox_sent`) marks the message sent and the shifts told in one transaction. The trigger `message_outbox_guard` enforces the moves above for every writer. Automatic channels are claimed with `FOR UPDATE SKIP LOCKED` and a lease, retried with exponential backoff and stop at a maximum of attempts; the row id is the idempotency key. `shift_messages` is read-only (its pending notes were copied in as notes). Details, types and trade-offs: `docs/architecture/features/message-outbox.md`.
+
+Open: no dispatcher caller and no per-account channel choice (every row is `whatsapp_link`); a template time edit queues no change message; a wa.me "Yes, sent" is the manager's word, not a delivery receipt.
 
 ## 15. Checkout and billing actions
 
@@ -283,11 +295,12 @@ stateDiagram-v2
   Asking --> OnTeam: Keep
   Asking --> Removing: Confirm (deleteWorker withShifts)
   state Removing {
-    [*] --> Locked: roster lock (the one roster_no_overlap takes)
-    Locked --> UpcomingRemoved: delete shifts dated today or later (today in the shift location's zone)
+    [*] --> Locked: roster lock (the one roster_no_overlap takes), then staff_requests lock
+    Locked --> RequestsClosed: open swaps, claims, time-off requests of the person closed
+    RequestsClosed --> UpcomingRemoved: delete shifts dated today or later without clock-ins (today in the shift location's zone)
     UpcomingRemoved --> [*]
   }
-  Removing --> Former: past shifts remain (archived_at set, availability deleted, days off kept)
+  Removing --> Former: past shifts remain (archived_at set, user_id cleared, availability deleted, days off kept)
   Removing --> Gone: no shift remains (deleted; availability and days off by cascade)
   Former --> OnTeam: Restore (restore_worker under the people-limit lock)
   Former --> Former: Restore refused, 402 (the team is full)
@@ -303,7 +316,9 @@ Fixed (CHG-110): the confirm used to delete the person and every shift of theirs
 
 Trade-offs: "today" on the server is per shift, in the zone of the shift's location, else the account's oldest location, else UTC; the question on screen counts with the screen's zone (the only location, else the device), so the counts can differ for a shift without a location in an account with several locations near midnight; the banner shows the server's counts. A shift dated today counts as upcoming and is removed even when it already started. Availability is deleted on archive (it has no use while former, and is personal data with no record-keeping purpose); a restored person needs it entered again, and the banner says so. Days off are kept with the history.
 
-Open: Analytics fairness still includes former staff who worked part of the period. Compliance names a former person "(former)" on their past shifts but does not say they left. There is no time-boxed purge of former staff after the retention period.
+Fixed (CHG-111 red team, migration `20261130000120`): removing a person who had taken an open swap failed with 500 (the taker CHECK broke when ON DELETE SET NULL cleared the taker), and their open swaps, claims and time-off requests stayed open. Now `private.close_worker_requests` runs first (from `remove_worker` and, for a plain delete, trigger `workers_close_requests`): an open offer they had accepted is open again; any other open swap they are in expires with `person_left`; pending time-off requests are cancelled; pending claims rejected, a confirmed one revoked; on archive `workers.user_id` is cleared, so a former person's account no longer acts as them. Shifts with clock-ins are kept even from today on.
+
+Open: Analytics fairness still includes former staff who worked part of the period. Compliance names a former person "(former)" on their past shifts but does not say they left. There is no time-boxed purge of former staff after the retention period; attendance has one (`purge_attendance`, at least 5 years, section 21) but nothing runs it yet.
 
 ## 17. Adding availability
 
@@ -319,6 +334,22 @@ Fixed (CHG-109, F-5): one request per day, so a failure in the middle left some 
 
 Also fixed (F-9): the roster form and the publish check required one availability slot to hold the whole shift, while the assigner joins slots that touch across midnight; a night shift auto-fill made could not be published, and a person available all day could not get a night shift by hand. Both now use the assigner's rule (`availabilityCoversShift`), and a refused publish says why next to the shift.
 
+## 18–20. Staff requests: fixes of the CHG-111 red team
+
+Diagrams and guards: [features/staff-requests.md](features/staff-requests.md). Fixed in migration `20261130000120` and the proxy:
+
+- **Lock order.** `roster:<account>` advisory lock, then `staff_requests:<account>`, then rows, then the outbox lock. `offer_shift`, `respond_to_swap` and `decide_worker_claim` locked a request row and then waited on the worker row (foreign key) while `remove_worker` held the worker row and wanted the request row, a cycle that could end in a deadlock (40P01, a 500 before). They now take the roster lock first; `expire_shift_swaps` skips locked rows. A remaining 40P01 answers 409 `RETRY_CONFLICT`. Proof: `server/__tests__/staffRequestLocks.integration.test.ts` (the second connection waits on the advisory lock, not a row).
+- **Time off "remove".** Deleted past and attended shifts (or failed on the attendance foreign key). Now only shifts from today on without clock-ins; the others are named as kept. An existing day off keeps the manager's reason.
+- **Reused client ids.** A retry answers the stored row only while it is the same open request; otherwise `REQUEST_ID_USED`. The hooks drop a kept id once a reload lists the row, and on a tenant switch.
+- **Two offers of one shift at once** answer `SWAP_ACTIVE` (the unique index's 23505), not a generic conflict.
+- **Plan gate.** `decideSwap` goes through the location lock (`shift_location`); over the people limit a decline passes.
+- **Swap approval** runs the labor-rule engine in the app and asks "Approve anyway?" (the server still checks only the row rules).
+- **Unlink** is offered for every current link, not only claims confirmed in the last 30 days.
+
+## 21. Attendance entry
+
+Diagram: [features/attendance-and-hours.md](features/attendance-and-hours.md) ("State of an entry"). Fixed by the CHG-111 red team: a clock in against a shift is refused unless the shift is dated yesterday or today in its zone (409 `ATTENDANCE_SHIFT_NOT_NOW`; a shift 40 days ahead was accepted and then frozen); a client id whose entry is already clocked out answers 409 `ATTENDANCE_ID_CLOSED` instead of the old entry (the person's next clock in after a lost answer); the shift's planned times and zone are copied onto the entry at clock in and never change, so a template edit does not rewrite past plans; `clockIn` is no longer under the people limit; a member's `listAttendance` returns only their own entries and the Hours card is for managers. `purge_attendance(interval)` deletes closed entries older than at least 5 years with their history (service role only); nothing schedules it.
+
 ## Patterns used and why
 
 - **Optimistic locking**: edits send the row's `updated_at` exactly as read and the UPDATE compares it (409 on change, 404 on delete). Chosen over a version column because every edited table already has a trigger-maintained `updated_at`.
@@ -326,4 +357,4 @@ Also fixed (F-9): the roster form and the publish check required one availabilit
 - **Idempotency by client id**: a create keeps its id until saved; a retried auto-assign batch is recognised by its ids; Paddle events by event id.
 - **Event ordering by source time** (`occurred_at`), never by arrival.
 - **Connection pooling**: not needed in the app server (it talks HTTPS to PostgREST, which pools). See `STACK.md`.
-- **Transactional outbox**: not needed today; required for message delivery when it is built (section 14).
+- **Transactional outbox** (CHG-111): messages to staff are written by roster triggers in the transaction of the change, claimed with `FOR UPDATE SKIP LOCKED`, retried with backoff, idempotent by row id (section 14).

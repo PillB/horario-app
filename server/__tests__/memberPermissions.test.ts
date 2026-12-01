@@ -40,9 +40,16 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   markShiftNotified: { id: W1 },
   deleteRosterShift: { id: W1 },
   sendShiftMessage: { id: W1, body: 'Can you cover this shift?' },
+  // Recording a message as sent marks its shifts as told (CHG-111).
+  confirmMessageSent: { id: W1, via: 'whatsapp_link', body: 'Hola Ana' },
+  dismissMessage: { id: W1 },
   upsertTargets: { targets: [{ date: '2026-11-02', role: 'Cook', required: 2 }] },
   deleteDemandTarget: { target: { date: '2026-11-02', role: 'Cook' } },
   uploadPosSales: { rows: [{ date: '2026-11-02', revenue: 100 }] },
+  // Attendance (CHG-111): the manager records it.
+  clockIn: { entry: { id: W1, workerId: W1, rosterId: null } },
+  clockOut: { id: W1 },
+  correctAttendance: { correction: { id: W1, clockIn: '2026-11-02T08:00:00Z', clockOut: null, reason: 'late' }, ifUpdatedAt: '2026-11-02T08:00:00Z' },
   upsertLocation: { location: { name: 'HQ' } },
   deleteLocation: { id: W1 },
   // Spends the business's monthly auto-schedule allowance without saving anything (CHG-109).
@@ -50,6 +57,11 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   createCheckoutSession: { tier: 'pro', billingInterval: 'month' },
   changeSubscription: { tier: 'pro', billingInterval: 'month' },
   createBillingPortalSession: {},
+  // Staff requests (CHG-111): deciding is the manager's.
+  decideWorkerClaim: { id: W1, confirm: true },
+  unlinkWorker: { workerId: W1 },
+  decideTimeOffRequest: { id: W1, approve: true },
+  decideSwap: { id: W1, approve: true },
 };
 
 /** Open to members: reads, a forecast (model rows are stored only for a manager), their own per-user data. */
@@ -67,11 +79,25 @@ const MEMBER_OPEN = [
   'listShiftTemplates',
   'listRoster',
   'listShiftMessages',
+  // The messages to send (CHG-111): a read, like the roster it is built from.
+  'listOutbox',
   'listLocations',
   'listLocationHistory',
+  'listAttendance',
   'getUsageLimit',
   'listPosSales',
   'getSubscription',
+  // Staff requests (CHG-111): who am I, my requests, and requests a member sends for themselves
+  // (the SQL function acts only as the session's user and checks the link).
+  'whoAmI',
+  'listStaffRequests',
+  'claimWorker',
+  'cancelWorkerClaim',
+  'requestTimeOff',
+  'cancelTimeOffRequest',
+  'offerShift',
+  'respondToSwap',
+  'cancelSwap',
 ];
 
 /** Platform admins only (HORARIO_PLATFORM_ADMIN_USER_IDS): they act on any account. */

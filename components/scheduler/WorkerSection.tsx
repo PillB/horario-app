@@ -17,6 +17,7 @@ import { AvailabilityLabel } from './AvailabilityLabel';
 import { SectionCard } from './SectionCard';
 import { InputField } from './InputField';
 import { WorkerIdPicker } from './WorkerIdPicker';
+import { WorkerContactFields } from './WorkerContactFields';
 import { WorkerLaborFields } from './WorkerLaborFields';
 import { WorkerRemovalConfirm } from './WorkerRemovalConfirm';
 import { FormerStaffList } from './FormerStaffList';
@@ -302,6 +303,7 @@ export const WorkerSection = ({
             returnKeyType="done"
             onSubmitEditing={() => Keyboard.dismiss()}
           />
+          <WorkerContactFields workerForm={workerForm} updateWorkerField={updateWorkerField} />
           <WorkerLaborFields workerForm={workerForm} updateWorkerField={updateWorkerField} />
           {/* [3] primaryButton background must be brand.primary (#0D9488) or brand.primaryDark —
               never brand.accent (#F59E0B) with white text (only 2.25:1).

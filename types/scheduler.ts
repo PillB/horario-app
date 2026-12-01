@@ -27,6 +27,9 @@ export type Worker = {
   weeklyLimitOptOut?: boolean;
   /** No fixed hours in the contract (Ireland s.17 notice). */
   noFixedHours?: boolean;
+  /** Contact (CHG-111): E.164 phone for WhatsApp, email; null when not given. */
+  phone?: string | null;
+  email?: string | null;
 };
 
 export type OnboardingStep = {
