@@ -44,8 +44,21 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-/** What a solver returns: its status text and column values (null without a solution). */
-export type LpSolution = { status: string; values: Record<string, number> | null };
+/**
+ * What a solver returns: its status text and column values (null without a solution).
+ * `objective` is the incumbent's objective value and `bound` the best bound the solver
+ * proved (the MIP dual bound): no feasible solution beats it. Both are absent when the
+ * solver does not report them (CHG-113).
+ */
+export type LpSolution = {
+  status: string;
+  values: Record<string, number> | null;
+  objective?: number;
+  bound?: number;
+};
+
+/** One solver stage as reported: status, time, and the incumbent and proven bound when known. */
+export type StageReport = { kind: Stage['kind']; status: string; ms: number; objective?: number; bound?: number };
 
 /** Solves CPLEX LP text within a time limit. May throw (e.g. the WASM failed to load). */
 export type LpSolver = (lp: string, options: { timeLimitSeconds: number }) => LpSolution | Promise<LpSolution>;
@@ -70,7 +83,15 @@ export type SolverReport = {
   /** Error text when the solver or worker failed. */
   error?: string;
   /** HiGHS status of each stage that ran, in order. */
-  stages: { kind: Stage['kind']; status: string; ms: number }[];
+  stages: StageReport[];
+  /**
+   * Proven upper bound on the positions any legal schedule can fill in this run (from the
+   * coverage stage's MIP dual bound, rounded down), counting only (worker, slot) pairs that
+   * pass the hard constraints. When it equals the filled positions, every shortfall left is
+   * unavoidable under the rules and the availability entered. Absent when the coverage stage
+   * did not run or reported no bound (CHG-113).
+   */
+  coverageBound?: number;
   /** True when every stage that ran proved optimality. */
   optimal: boolean;
   /** Wall time spent in the solver, in ms. */
@@ -207,6 +228,21 @@ export function finalizeSchedule(model: AssignmentModel, proposed: AssignedShift
 
 const PROVEN = 'Optimal';
 
+const finite = (x: number | undefined): x is number => typeof x === 'number' && Number.isFinite(x);
+
+function stageReport(stage: Stage, solution: LpSolution, ms: number): StageReport {
+  const out: StageReport = { kind: stage.kind, status: solution.status, ms };
+  if (finite(solution.objective) && solution.values) out.objective = solution.objective;
+  if (finite(solution.bound)) out.bound = solution.bound;
+  return out;
+}
+
+/** Integral coverage bound from the coverage stage (maximize filled positions); 1e-6 absorbs solver tolerance. */
+function coverageBoundOf(stages: readonly StageReport[]): number | undefined {
+  const bound = stages.find((st) => st.kind === 'coverage')?.bound;
+  return finite(bound) ? Math.max(0, Math.floor(bound + 1e-6)) : undefined;
+}
+
 export async function optimizeAssignments(
   input: OptimizeInput,
   options: OptimizeOptions = {},
@@ -235,7 +271,7 @@ export async function optimizeAssignments(
   if (!options.solver) return greedyResult('no_solver');
   if (model.candidates.length === 0) {
     // Nothing to decide: the greedy's (empty) schedule is optimal.
-    return { ...greedy, solver: { ...report, engine: 'ilp', optimal: true } };
+    return { ...greedy, solver: { ...report, engine: 'ilp', optimal: true, coverageBound: 0 } };
   }
 
   const solver = options.solver;
@@ -251,7 +287,7 @@ export async function optimizeAssignments(
     const t0 = now();
     try {
       const solution = await solver(buildLp(model, stage), { timeLimitSeconds: limit / 1000 });
-      report.stages.push({ kind: stage.kind, status: solution.status, ms: now() - t0 });
+      report.stages.push(stageReport(stage, solution, now() - t0));
       if (!solution.values) {
         optimal = false;
         return null;
@@ -288,6 +324,7 @@ export async function optimizeAssignments(
   }
   report.solveMs = now() - started;
   report.optimal = optimal && report.stages.length > 0;
+  report.coverageBound = coverageBoundOf(report.stages);
 
   if (proposals.length === 0) {
     return lastError ? greedyResult('solver_error', lastError) : greedyResult('no_solution');

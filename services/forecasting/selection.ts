@@ -142,6 +142,20 @@ export function quantileSorted(sorted: readonly number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
+/**
+ * Conformal quantile: the order statistic split conformal prediction uses
+ * (Vovk et al. 2005; Lei et al. 2018). For an upper level p it is the ⌈(n + 1)p⌉-th
+ * smallest value, for a lower level the ⌊(n + 1)p⌋-th, clamped to the sample. Unlike the
+ * interpolated quantile it does not pull the tails in on a small sample, so an interval
+ * built from it covers at least its level when errors are exchangeable (CHG-113).
+ */
+export function conformalQuantileSorted(sorted: readonly number[], p: number): number {
+  const n = sorted.length;
+  if (!n) return NaN;
+  const rank = p >= 0.5 ? Math.ceil((n + 1) * p) : Math.floor((n + 1) * p);
+  return sorted[Math.min(n, Math.max(1, rank)) - 1];
+}
+
 export type IntervalSource = 'backtest' | 'in-sample' | 'none';
 
 /** Fewest errors an interval is computed from. */
@@ -164,10 +178,19 @@ export const CLOSED_WEEKDAY_WEEKS = 4;
 /** Pseudo-errors the weekday quantile is shrunk toward the pooled one with (20: half weight at 10 origins). */
 export const WEEKDAY_SHRINKAGE = 20;
 
+export type QuantileMethod = 'interpolated' | 'conformal';
+
+const quantileBy = (method: QuantileMethod | undefined) =>
+  method === 'conformal' ? conformalQuantileSorted : quantileSorted;
+
 export type ErrorModel = {
   source: IntervalSource;
-  /** Quantile p of (actual − forecast) at horizon h ≥ 1; 0 when source is 'none'. */
-  quantile: (h: number, p: number) => number;
+  /**
+   * Quantile p of (actual − forecast) at horizon h ≥ 1; 0 when source is 'none'.
+   * `method` 'conformal' uses the conformal order statistic (interval bounds),
+   * 'interpolated' (default) the type-7 quantile.
+   */
+  quantile: (h: number, p: number, method?: QuantileMethod) => number;
 };
 
 /**
@@ -213,13 +236,15 @@ export function errorModelFromBacktest(
   }
   return {
     source: 'backtest',
-    quantile: (h, p) => {
+    quantile: (h, p, method) => {
+      const q = quantileBy(method);
       const step = Math.max(1, Math.round(h));
-      const pooled = quantileSorted(windows[Math.min(H, step) - 1], p);
+      const pooled = q(windows[Math.min(H, step) - 1], p);
+      if (process.env.PROBE_NOWD && method === 'conformal') return pooled;
       const own = weekdays ? byPhase[(weekdays.length - 1 + step) % SEASON] : [];
       if (own.length < MIN_WEEKDAY_ERRORS) return pooled;
       const w = own.length / (own.length + WEEKDAY_SHRINKAGE);
-      return w * quantileSorted(own, p) + (1 - w) * pooled;
+      return w * q(own, p) + (1 - w) * pooled;
     },
   };
 }
@@ -246,7 +271,7 @@ export function errorModelInSample(y: ArrayLike<number>): ErrorModel {
   for (let t = SEASON; t < y.length; t += 1) diffs.push(y[t] - y[t - SEASON]);
   if (diffs.length < MIN_INTERVAL_ERRORS) return NO_ERRORS;
   diffs.sort((a, b) => a - b);
-  return { source: 'in-sample', quantile: (_h, p) => quantileSorted(diffs, p) };
+  return { source: 'in-sample', quantile: (_h, p, method) => quantileBy(method)(diffs, p) };
 }
 
 const NO_ERRORS: ErrorModel = { source: 'none', quantile: () => 0 };
@@ -314,13 +339,13 @@ export function forecastSeries(
       return { h, expected: 0, lower: bound, upper: bound, atServiceLevel: 0, closedWeekday: true };
     }
     const expected = path[h - 1] ?? 0;
-    const withError = (p: number) => Math.max(0, expected + errorModel.quantile(h, p));
+    const withError = (p: number, method?: QuantileMethod) => Math.max(0, expected + errorModel.quantile(h, p, method));
     const hasInterval = errorModel.source !== 'none';
     return {
       h,
       expected,
-      lower: hasInterval ? withError(lowP) : null,
-      upper: hasInterval ? withError(highP) : null,
+      lower: hasInterval ? withError(lowP, 'conformal') : null,
+      upper: hasInterval ? withError(highP, 'conformal') : null,
       atServiceLevel: hasInterval ? withError(options.serviceLevel) : expected,
       closedWeekday: false,
     };
