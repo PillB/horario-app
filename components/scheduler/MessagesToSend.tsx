@@ -11,7 +11,9 @@
  * Messages are written in the app language (stated under the title).
  */
 import React, { useCallback, useMemo, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+import { openExternalUrl } from '@/utils/openExternalUrl';
 
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, type ThemeColors } from '@/constants/Colors';
@@ -62,7 +64,7 @@ export function useOutboxSender(outbox: MessageOutbox, onSent?: () => void) {
       setNotice(null);
       setOpened({ id: message.id, text });
       try {
-        await Linking.openURL(whatsAppChatLink(phone, text));
+        if (!(await openExternalUrl(whatsAppChatLink(phone, text)))) throw new Error('not opened');
       } catch {
         // Nothing opened, so there is nothing to ask "Did you send it?" about.
         setOpened(null);

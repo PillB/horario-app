@@ -6,11 +6,10 @@
  * for a checkout or portal link, or for a change; the plan itself changes
  * only when Paddle's signed webhook reaches the server, a few seconds later.
  */
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch } from '@/services/proxyTransport';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import { isSubscriptionTier, type SubscriptionTier } from '@/constants/pricing';
 
-const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'paused' | 'cancelled' | 'unpaid';
 export type PlanSource = 'paddle' | 'comp' | 'tester' | 'trial' | 'subscription' | 'default';
@@ -77,15 +76,7 @@ export type CreateCheckoutSessionResult = ServiceResult<{ checkoutUrl: string; t
 export type CreatePortalSessionResult = ServiceResult<{ portalUrl: string }>;
 
 async function proxyPost<T>(body: Record<string, unknown>): Promise<T> {
-  const token = await getSessionToken();
-  const res = await fetch(SECURE_PROXY_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
+  const res = await proxyFetch(body);
   if (!res.ok) {
     throw new Error(proxyErrorText(await res.json().catch(() => null)) ?? `Request failed (${res.status})`);
   }

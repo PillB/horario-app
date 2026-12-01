@@ -15,7 +15,10 @@
  * still applies there.
  */
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { isArtifactRuntime } from '@/services/runtime';
+import { openExternalUrl } from '@/utils/openExternalUrl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LegalLinks } from '@/components/legal/LegalLinks';
@@ -41,15 +44,17 @@ import { changeSubscription, createBillingPortalSession, createCheckoutSession }
 
 // Read at render (Expo inlines the value at build time either way).
 const checkoutEnabled = () => process.env.EXPO_PUBLIC_CHECKOUT_ENABLED === '1';
-const canBuyHere = () => checkoutEnabled() && Platform.OS !== 'ios';
+// Not in a Claude artifact (CHG-112): Paddle.js cannot load in its frame and the
+// checkout returns to /pay on the web app, so plans are bought on the web.
+const canBuyHere = () => checkoutEnabled() && Platform.OS !== 'ios' && !isArtifactRuntime();
 
 /** The checkout page replaces the app on the web (it comes back through /pay); elsewhere it opens the browser. */
 const openPaymentPage = async (url: string, sameTab: boolean): Promise<void> => {
-  if (Platform.OS === 'web' && sameTab && typeof window !== 'undefined') {
+  if (Platform.OS === 'web' && sameTab && typeof window !== 'undefined' && !isArtifactRuntime()) {
     window.location.assign(url);
     return;
   }
-  await Linking.openURL(url);
+  await openExternalUrl(url);
 };
 
 type Interval = 'month' | 'year';

@@ -10,7 +10,9 @@
  * with a WhatsApp link and Print next to it.
  */
 import React, { useState } from 'react';
-import { Linking, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+
+import { openExternalUrl } from '@/utils/openExternalUrl';
 
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, type ThemeColors } from '@/constants/Colors';
@@ -112,7 +114,7 @@ const SharePanel = ({ share, notice, onClose, styles, t }: { share: WeekShare; n
       <View style={styles.row}>
         <TextActionButton
           label={t('weekActions.share.whatsapp')}
-          onPress={() => void Linking.openURL(whatsAppLink(share.text))}
+          onPress={() => void openExternalUrl(whatsAppLink(share.text))}
           accessibilityLabel={t('weekActions.share.whatsapp')}
           accessibilityHint={t('weekActions.share.whatsappHint')}
           testID="week-share-whatsapp"

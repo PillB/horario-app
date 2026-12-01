@@ -1,4 +1,4 @@
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch } from '@/services/proxyTransport';
 
 export type OnboardingProgress = {
   workers: boolean;
@@ -6,7 +6,6 @@ export type OnboardingProgress = {
   forecast: boolean;
 };
 
-const proxyUrl = () => process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 /**
  * Both reads and writes go through the secure proxy, which scopes them to the
@@ -14,11 +13,7 @@ const proxyUrl = () => process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-
  * local insecure dev mode; with auth configured the server ignores it.
  */
 const postToProxy = async <T>(body: Record<string, unknown>): Promise<T | null> => {
-  const token = await getSessionToken();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const response = await fetch(proxyUrl(), { method: 'POST', headers, body: JSON.stringify(body) });
+  const response = await proxyFetch(body);
   if (!response.ok) {
     const payload = await response.json().catch(() => ({ error: 'Unknown error' }));
     console.warn(`Onboarding ${String(body.action)} failed`, payload?.error ?? response.status);

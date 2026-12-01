@@ -73,6 +73,8 @@ export type ShiftSwapRequest = {
 /** Who is asking: from the proxy's whoAmI. */
 export type Viewer = {
   userId: string;
+  /** The tenant the server acts on; absent from servers before CHG-112. */
+  accountId?: string;
   canManage: boolean;
   /** The person on the team this user is (confirmed link), or null. */
   worker: { id: string; name: string; role: string; archived: boolean } | null;

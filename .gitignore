@@ -58,3 +58,7 @@ scripts/complexity/tmp-fixture-*/
 
 # Screenshots written by e2e/flows.spec.ts on each run
 sim-shots/
+
+# Claude artifact build (CHG-112)
+dist-artifact/
+dist-artifact-raw/
