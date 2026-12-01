@@ -10,6 +10,8 @@ import {
   Keyboard,
 } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
+import { ShortfallProofNote } from '@/components/scheduler/ShortfallProofNote';
+import type { ShortfallProof } from '@/utils/autoAssignProof';
 import { ThemedView } from '@/components/ThemedView';
 import { type ShiftTemplate } from '@/utils/schedulerMetrics';
 import { type AssignedShift, type CoverageShortfall } from '@/services/shiftAssigner';
@@ -65,6 +67,8 @@ type Props = {
   autoAssignSuggestions: AssignedShift[] | null;
   /** Templates the last auto-assign run could not fully cover (partial or none). */
   autoAssignShortfalls?: CoverageShortfall[] | null;
+  /** What the solver proved about those gaps (CHG-113). */
+  autoAssignProof?: ShortfallProof | null;
   autoAssignApplying: boolean;
   workers: Worker[];
   /**
@@ -233,6 +237,7 @@ export const ShiftTemplateSection = ({
   dismissAutoAssign,
   autoAssignSuggestions,
   autoAssignShortfalls,
+  autoAssignProof,
   autoAssignApplying,
   workers,
   part = 'all',
@@ -509,6 +514,7 @@ export const ShiftTemplateSection = ({
                   </ThemedText>
                 );
               })}
+              <ShortfallProofNote proof={autoAssignProof} />
             </ThemedView>
           ) : null}
 

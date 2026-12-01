@@ -1,0 +1,170 @@
+{
+ "node": "v22.23.5",
+ "sizes": [
+  10,
+  50,
+  150
+ ],
+ "seeds": [
+  1,
+  2
+ ],
+ "results": [
+  {
+   "workers": 10,
+   "seed": 1,
+   "positions": 70,
+   "greedy": {
+    "filled": 41,
+    "spreadHours": 24,
+    "ms": 9
+   },
+   "ilpDay": {
+    "filled": 42,
+    "spreadHours": 18.666666666666668,
+    "ms": 63,
+    "statuses": "optimal"
+   },
+   "ilpWeek": {
+    "filled": 42,
+    "spreadHours": 18.666666666666668,
+    "ms": 50,
+    "status": "optimal",
+    "variables": 79,
+    "constraints": 72,
+    "coverageBound": 42,
+    "dropped": 0
+   }
+  },
+  {
+   "workers": 10,
+   "seed": 2,
+   "positions": 70,
+   "greedy": {
+    "filled": 44,
+    "spreadHours": 16.666666666666668,
+    "ms": 10
+   },
+   "ilpDay": {
+    "filled": 45,
+    "spreadHours": 10.666666666666666,
+    "ms": 115,
+    "statuses": "optimal"
+   },
+   "ilpWeek": {
+    "filled": 45,
+    "spreadHours": 10.666666666666666,
+    "ms": 58,
+    "status": "optimal",
+    "variables": 116,
+    "constraints": 156,
+    "coverageBound": 45,
+    "dropped": 0
+   }
+  },
+  {
+   "workers": 50,
+   "seed": 1,
+   "positions": 238,
+   "greedy": {
+    "filled": 209,
+    "spreadHours": 44.41176470588235,
+    "ms": 40
+   },
+   "ilpDay": {
+    "filled": 212,
+    "spreadHours": 45.82352941176471,
+    "ms": 440,
+    "statuses": "optimal"
+   },
+   "ilpWeek": {
+    "filled": 215,
+    "spreadHours": 32.205882352941174,
+    "ms": 254,
+    "status": "optimal",
+    "variables": 483,
+    "constraints": 507,
+    "coverageBound": 215,
+    "dropped": 0
+   }
+  },
+  {
+   "workers": 50,
+   "seed": 2,
+   "positions": 238,
+   "greedy": {
+    "filled": 188,
+    "spreadHours": 42.11764705882353,
+    "ms": 36
+   },
+   "ilpDay": {
+    "filled": 191,
+    "spreadHours": 43.529411764705884,
+    "ms": 579,
+    "statuses": "optimal"
+   },
+   "ilpWeek": {
+    "filled": 193,
+    "spreadHours": 44.470588235294116,
+    "ms": 192,
+    "status": "optimal",
+    "variables": 402,
+    "constraints": 360,
+    "coverageBound": 193,
+    "dropped": 0
+   }
+  },
+  {
+   "workers": 150,
+   "seed": 1,
+   "positions": 658,
+   "greedy": {
+    "filled": 633,
+    "spreadHours": 45.28,
+    "ms": 359
+   },
+   "ilpDay": {
+    "filled": 639,
+    "spreadHours": 54.24,
+    "ms": 4914,
+    "statuses": "feasible/optimal"
+   },
+   "ilpWeek": {
+    "filled": 653,
+    "spreadHours": 48.480000000000004,
+    "ms": 1656,
+    "status": "optimal",
+    "variables": 1432,
+    "constraints": 1402,
+    "coverageBound": 653,
+    "dropped": 0
+   }
+  },
+  {
+   "workers": 150,
+   "seed": 2,
+   "positions": 658,
+   "greedy": {
+    "filled": 637,
+    "spreadHours": 45.919999999999995,
+    "ms": 368
+   },
+   "ilpDay": {
+    "filled": 633,
+    "spreadHours": 45.279999999999994,
+    "ms": 5268,
+    "statuses": "optimal"
+   },
+   "ilpWeek": {
+    "filled": 643,
+    "spreadHours": 30.879999999999995,
+    "ms": 1632,
+    "status": "optimal",
+    "variables": 1488,
+    "constraints": 1466,
+    "coverageBound": 643,
+    "dropped": 0
+   }
+  }
+ ]
+}

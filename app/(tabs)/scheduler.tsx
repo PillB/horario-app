@@ -185,6 +185,7 @@ export default function SchedulerScreen() {
     // Auto-assign state
     autoAssignSuggestions,
     autoAssignShortfalls,
+    autoAssignProof,
     autoAssignApplying,
 
     // Freemium
@@ -312,6 +313,7 @@ export default function SchedulerScreen() {
             dismissAutoAssign={dismissAutoAssign}
             autoAssignSuggestions={autoAssignSuggestions}
             autoAssignShortfalls={autoAssignShortfalls}
+            autoAssignProof={autoAssignProof}
             autoAssignApplying={autoAssignApplying}
             workers={workers}
           />
@@ -551,6 +553,7 @@ export default function SchedulerScreen() {
             dismissAutoAssign={dismissAutoAssign}
             autoAssignSuggestions={autoAssignSuggestions}
             autoAssignShortfalls={autoAssignShortfalls}
+            autoAssignProof={autoAssignProof}
             autoAssignApplying={autoAssignApplying}
             workers={workers}
           />

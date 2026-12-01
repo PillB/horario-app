@@ -55,6 +55,7 @@ import {
   upsertOnboardingProgress,
 } from '@/services/onboardingProgress';
 import { runAutoAssign } from '@/services/optimizer/autoAssignClient';
+import { shortfallProof, type ShortfallProof } from '@/utils/autoAssignProof';
 import { useUsageLimit } from '@/hooks/useUsageLimit';
 import { trackEvent } from '@/services/analytics';
 import { useT } from '@/contexts/LocaleContext';
@@ -442,6 +443,8 @@ export function useSchedulerHandlers() {
   const [autoAssignRun, setAutoAssignRun] = useState<AutoAssignRun | null>(null);
   /** Templates the last auto-assign run could not fully cover (null = no run / cleared). */
   const [autoAssignShortfalls, setAutoAssignShortfalls] = useState<CoverageShortfall[] | null>(null);
+  // Shown only with the shortfalls above, so it needs no clearing of its own.
+  const [autoAssignProof, setAutoAssignProof] = useState<ShortfallProof | null>(null);
   const [autoAssignApplying, setAutoAssignApplying] = useState(false);
 
   // ── Active section (one step of the page is shown at a time) ──────────────
@@ -1675,6 +1678,7 @@ export function useSchedulerHandlers() {
     if (run.signal.aborted) return;
     // Every under-covered template (partial or none) is surfaced, not only empty ones.
     setAutoAssignShortfalls(result.unassigned.length > 0 ? result.unassigned : null);
+    setAutoAssignProof(shortfallProof(result.assignments.length, result.solver.coverageBound));
     if (result.assignments.length === 0) {
       showActionBanner(
         lead + (result.unassigned.length > 0
@@ -1999,6 +2003,7 @@ export function useSchedulerHandlers() {
     // Auto-assign state
     autoAssignSuggestions,
     autoAssignShortfalls,
+    autoAssignProof,
     autoAssignApplying,
 
     // Usage / freemium

@@ -34,6 +34,21 @@ const MODEL_STATUS: Record<number, string> = {
   17: 'Interrupted',
 };
 
+const INFO_KEY = { mip_dual_bound: 'bound', objective_function_value: 'objective' } as const;
+
+/**
+ * One HiGHS info value as `{ bound }` or `{ objective }`, or nothing when HiGHS has no
+ * finite value for it (an LP without integers, or no incumbent: HiGHS then reports ±inf).
+ */
+function readInfo(model: { info: { get(name: string): number } }, name: keyof typeof INFO_KEY): Partial<Record<'bound' | 'objective', number>> {
+  try {
+    const value = Number(model.info.get(name));
+    return Number.isFinite(value) ? { [INFO_KEY[name]]: value } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** primal_solution_status: 2 = feasible. */
 const FEASIBLE = 2;
 
@@ -54,11 +69,12 @@ export function createHighsSolver(load: () => Promise<HighsModule>): LpSolver {
         model.run();
         const code = model.getModelStatus();
         const status = MODEL_STATUS[code] ?? `HiGHS status ${code}`;
-        if (model.info.get('primal_solution_status') !== FEASIBLE) return { status, values: null };
+        const bound = readInfo(model, 'mip_dual_bound');
+        if (model.info.get('primal_solution_status') !== FEASIBLE) return { status, values: null, ...bound };
         const colValue = model.getSolution().colValue;
         const values: Record<string, number> = {};
         for (let i = 0; i < colValue.length; i++) values[model.getColName(i)] = colValue[i];
-        return { status, values };
+        return { status, values, ...bound, ...readInfo(model, 'objective_function_value') };
       });
     } catch (err) {
       instance = null; // an Emscripten abort leaves the module unusable

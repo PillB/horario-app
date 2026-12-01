@@ -45,6 +45,33 @@ jobs:
       # scripts/testing/drift.js: Lima, Kiritimati (UTC+14), clock +30 and +400 days, a US fall-back night.
       - run: npm run test:drift
 
+  evaluation:
+    name: Forecast calibration and solver benchmark (reports kept as artifacts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # scripts/eval: nested rolling-origin evaluation on simulated businesses and UCI Bike Sharing (CHG-113).
+      - run: npm run eval:forecast
+      # scripts/benchmark: greedy vs ILP at 10 and 50 workers; fails when the ILP is worse, exceeds its proven bound or its time.
+      - run: npm run bench:assign
+        env:
+          BENCH_SIZES: '10,50'
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-reports
+          path: |
+            scripts/eval/results/
+            scripts/benchmark/results/
+          retention-days: 90
+
   database:
     name: Database isolation tests (local Supabase)
     runs-on: ubuntu-latest
