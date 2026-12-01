@@ -137,8 +137,12 @@ const pressOne = async (page: Page, route: string, name: string, note: Note): Pr
   const href = await el.getAttribute('href').catch(() => null);
   if (href && /^https?:/.test(href) && !href.includes('localhost')) return 'skipped';
   // Switches, checkboxes, tabs and collapsibles change only their state attributes.
+  // A press that navigates away leaves no element: without a timeout, evaluate waits for it forever
+  // (the sweep stalled on Profile's "Terms of Service" link, which opens /terms).
   const stateOf = () =>
-    el.evaluate((e) => ['aria-checked', 'aria-expanded', 'aria-selected', 'aria-pressed'].map((a) => e.getAttribute(a)).join('|')).catch(() => 'gone');
+    el
+      .evaluate((e) => ['aria-checked', 'aria-expanded', 'aria-selected', 'aria-pressed'].map((a) => e.getAttribute(a)).join('|'), undefined, { timeout: 2000 })
+      .catch(() => 'gone');
   const before = await snapshot(page, stateOf);
   try {
     await el.click({ timeout: 5000 });
@@ -185,6 +189,7 @@ test('every control on every page responds without an error', async ({ page, req
     for (const i of await visibleControls(page)) names.push(await label(page, i).catch(() => `#${i}`));
     for (const name of names) {
       current = { page: route, control: name };
+      if (process.env.SWEEP_VERBOSE) console.log(`press ${route} :: ${name}`);
       presses.push({ page: route, control: name, effect: await pressOne(page, route, name, note) });
     }
     // Written after every page, so a run that stops early still leaves what it found.
