@@ -6,6 +6,21 @@
 
 ---
 
+### CHG-117 — 2026-12-07 UTC
+**Type:** EVALUATION (round 3; scorecard gap "no stronger baseline than seasonal naive")
+
+**Changed:**
+- `services/forecasting/testUtils/baselines.ts` (harness only, not used by the app): the M3 / M4 benchmarks a forecasting method has to beat. Theta(2) as SES with drift (Assimakopoulos & Nikolopoulos 2000; Hyndman & Billah 2003); M4 "Comb" (mean of SES, Holt, damped smoothing); an equal-weight combination of the app's three models (Bates & Granger 1969). Seasonal adjustment by classical decomposition (period 7) when the lag-7 autocorrelation passes the M4 90 % test. It is additive rather than the M4's multiplicative, because closed days are zeros.
+- `scripts/eval/forecast.eval.test.ts` scores each baseline on the same held-out origins and writes `baselines` per row to `results/forecast.json`. New gate: the pipeline's MASE stays within 10 % of the best baseline on every series.
+
+**Measured** (out-of-sample MASE, pipeline vs best baseline): the pipeline is best on 9 of 12 simulated rows (by 0.01–0.08). Theta is better on the 365-day trend (0.87 vs 0.89) and jump (0.98 vs 1.01) series. On real bike demand the equal-weight combination is better on casual riders (1.16 vs 1.21) and Theta on all rentals (1.14 vs 1.19).
+
+**Tried and rejected:** the combination as a fourth candidate in model selection (`combination` = mean of the single models, chosen by the backtest like the others). Selection picked it at only 0–7 % of origins, and the pipeline's MASE did not improve (bike 1.21 / 1.20). It was reverted; the extra model, labels and code did not pay. The open question is the forecast-combination puzzle: whether to always combine on real data. It needs real customer history to settle, not more simulated rows.
+
+**Tests:** `services/forecasting/__tests__/baselines.test.ts`. SES on a constant; Theta on a line rises by half the slope per step; a weekly pattern is found and white noise is not; additive indices are recovered and sum to 0; each baseline forecasts a pure weekly pattern exactly.
+
+---
+
 ### CHG-116 — 2026-12-07 UTC
 **Type:** FIX (round 3 of the frontier-standards audit, Pablo 2026-12-07: "continue until you reach top marks in all dimensions"; scorecard gap "after a sudden jump the plan covers 70–73 % of days")
 
