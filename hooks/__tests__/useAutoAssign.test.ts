@@ -432,7 +432,10 @@ describe('useAutoAssign', () => {
       await ref.current.autoAssign(DATE, templates, workers, EXISTING_ROSTER, CONSTRAINTS);
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledTimes(1);
+    // One auto_assign_used per run; the solver's own solver_run event (CHG-123) is counted apart.
+    const usedCalls = mockTrackEvent.mock.calls.filter(([name]: [string]) => name === 'auto_assign_used');
+    expect(usedCalls).toHaveLength(1);
+    expect(mockTrackEvent.mock.calls.filter(([name]: [string]) => name === 'solver_run')).toHaveLength(1);
     expect(mockTrackEvent).toHaveBeenCalledWith('auto_assign_used', expect.objectContaining({
       success: true,
       accountId: ACCOUNT_ID,

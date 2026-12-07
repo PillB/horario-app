@@ -6,6 +6,37 @@
 
 ---
 
+### CHG-123 — 2026-12-07 UTC
+**Type:** FEATURE (round 3; scorecard gap "production observability": logs were free text, and analytics events never left the device)
+
+**Changed:**
+- **Request ids and structured logs.** `server/observability.ts` defines `serverLog(level, event, fields)`, which writes one JSON line. Inside a request, every line carries `requestId`, `action`, and `account` / `user` as 12-character SHA-256 pseudonyms. The context is held in AsyncLocalStorage, so it survives every await, and two simultaneous requests keep their own ids (tested). Long text is cut at 300 characters.
+  - The proxy `POST` runs inside a request context. It takes a valid caller `X-Request-Id` (8–64 safe characters) or makes a UUID, returns it in `X-Request-Id`, and adds it to every 5xx body. It writes one `proxy.request` line with status and duration.
+  - CORS allows and exposes `X-Request-Id`.
+  - Every `console.*` in the proxy, `server/proxyAuth.ts`, `billing.ts`, `plans.ts`, `messaging/outboxActions.ts`, the Paddle webhook and referrals is now a `serverLog` with an event name (`db.failure`, `db.refused`, `config.missing`, `config.migration_missing`, `proxy.unhandled` with 4 stack lines, …).
+  - One existing line logged a raw account id (`insert_within_limit` missing). It now logs a pseudonym.
+- **App events reach the server.** `configureTransport` had never been called.
+  - `services/eventSink.ts`, started by `IdentityProvider`, sends batches of up to 25 every 15 s to the new proxy action `logEvents` with the session token. The transport's new `prepare` hook keeps a batch queued while the user is signed out.
+  - `server/appEvents.ts` validates each batch: 1–50 events, UUID ids, lowercase names, a time within the last 30 days, and up to 30 props that are text (cut at 200 characters), finite numbers or booleans. It drops any `account_id` / `user_id` the client sends, takes the account from the session, and stores the user as a pseudonym. The upsert on the event id ignores duplicates, so a retried batch is stored once.
+  - `logEvents` is a member write (any signed-in user; rate limited as a write).
+  - Migration `20261207000121_app_events.sql`: table `app_events` with checks on every column, tenant RLS SELECT, and service-role insert with no delete. `purge_app_events()` keeps at least 30 days (default 13 months) and is not scheduled.
+  - `constants/legal.ts` and the Privacy Policy (en, es) now describe app events.
+- **Quality on real use.**
+  - `solver_run` is sent for every auto-schedule, production included: engine, fallback reason, optimal, solve and wall time, positions, bound.
+  - `forecast_checked` is sent once per role on each forecast, with the 8-week check numbers (MAE, MASE vs naive, plan coverage, range coverage) and no role name.
+- **Docs:** `docs/architecture/features/observability.md`, with the log fields, the events, and SQL for solver fallback rate and p50 / p95 time, forecast quality across businesses, and the activation funnel. It also lists what is not built yet: an error tracker (needs an account), alerts, and a schedule for the purge.
+- Complexity: `POST` → `handlePost` plus `readPayload` and `roleRefusal`; `dispatchUsage` for usage actions; the transport's send step is `_send`. No baselined function grew; `POST` left the baseline.
+
+**Tests:**
+- `server/__tests__/observability.test.ts` (8): line shape, levels, context across awaits and concurrent requests, truncation, id rules, pseudonyms, the route's header and summary line.
+- `server/__tests__/appEvents.test.ts` (18): identity from the session, boundaries 50 / 30 / 30 days, refusals, idempotent upsert, 500 with a log line.
+- `services/__tests__/eventSink.test.ts` (4): token, waiting while signed out, dev without auth, 500 retry vs 400 drop.
+- `forecastEvents.test.ts`, `solverRunRecord.test.ts` (event in production).
+- Updated: 503 body with `requestId`, `logEvents` in the permissions matrix, and `useAutoAssign` counting events by name.
+- Full suite: 2276 passed, 81 skipped. tsc, lint and lint:complexity passed.
+
+---
+
 ### CHG-122 — 2026-12-07 UTC
 **Type:** CI FIX
 

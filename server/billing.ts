@@ -31,6 +31,7 @@ import {
   type PaidTier,
 } from '@/server/paddle';
 import type { AuthContext } from '@/server/proxyAuth';
+import { serverLog } from './observability';
 
 type Result = { status: number; body: unknown };
 const ok = (body: unknown): Result => ({ status: 200, body });
@@ -59,7 +60,7 @@ function configFrom(deps: BillingDeps): PaddleConfig | null {
   if (deps.config !== undefined) return deps.config;
   const read = readPaddleConfig();
   if (!read.ok) {
-    console.error('[billing] Paddle is not configured; missing:', read.missing.join(', '));
+    serverLog('error', 'config.missing', { context: 'billing', detail: `Paddle is not configured; missing: ${read.missing.join(', ')}` });
     return null;
   }
   return read.config;
@@ -72,7 +73,7 @@ async function readBilling(client: SupabaseClient, accountId: string): Promise<{
     .eq('account_id', accountId)
     .maybeSingle();
   if (error) {
-    console.error('[billing] read subscription:', error.code ?? '', error.message ?? '');
+    serverLog('error', 'db.failure', { context: 'billing: read subscription', code: error.code ?? null, detail: error.message ?? null });
     return { error: fail(500, 'Database request failed') };
   }
   return { row: (data as BillingRow | null) ?? null };
@@ -95,7 +96,7 @@ function readPlanChoice(p: Record<string, unknown>): { tier: PaidTier; interval:
 }
 
 const paddleFailure = (context: string, answer: Extract<PaddleAnswer<unknown>, { ok: false }>): Result => {
-  console.error(`[billing] ${context}:`, answer.status, answer.code ?? '', answer.detail ?? '');
+  serverLog('error', 'billing.paddle_refused', { context, status: answer.status, code: answer.code ?? null, detail: answer.detail ?? null });
   if (answer.status === 0 || answer.status >= 500) return fail(502, PADDLE_DOWN);
   return fail(502, 'The payment service refused the request. Nothing was charged. Write to support if it happens again');
 };
@@ -130,7 +131,7 @@ export async function createCheckoutSession(
   if (!answer.ok) return paddleFailure('create transaction', answer);
   const checkoutUrl = answer.data.checkout?.url ?? '';
   if (!/^https:\/\//.test(checkoutUrl)) {
-    console.error('[billing] transaction has no checkout url; set the default payment link in Paddle > Checkout > Checkout settings');
+    serverLog('error', 'config.missing', { context: 'billing', detail: 'transaction has no checkout url; set the default payment link in Paddle > Checkout > Checkout settings' });
     return fail(503, 'The payment page is not set up yet. Write to support');
   }
   return ok({ checkoutUrl, transactionId: answer.data.id, quantity: (body.items as { quantity: number }[])[0].quantity });

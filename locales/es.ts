@@ -963,7 +963,7 @@ export const es = {
         },
         usage: {
           title: 'Configuración y uso',
-          body: 'Qué pasos de configuración completaste, cuántos horarios automáticos se generaron este mes, y los códigos de referido y quién los usó.',
+          body: 'Qué pasos de configuración completaste, cuántos horarios automáticos se generaron este mes, los códigos de referido y quién los usó, y eventos de la app: qué pantallas y acciones se usan, cuánto tardó el horario automático y cómo se compararon los pronósticos con lo que pasó. Los eventos indican el negocio y un código en lugar de la persona (no tu nombre ni tu correo), y se borran a los 13 meses.',
         },
       },
       device: {

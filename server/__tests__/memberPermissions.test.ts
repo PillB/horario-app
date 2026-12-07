@@ -66,6 +66,8 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
 
 /** Open to members: reads, a forecast (model rows are stored only for a manager), their own per-user data. */
 const MEMBER_OPEN = [
+  // App events about one's own use (CHG-123).
+  'logEvents',
   'listTimeOff',
   'forecast',
   'status',

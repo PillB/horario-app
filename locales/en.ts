@@ -2223,7 +2223,7 @@ export const en = {
         },
         usage: {
           title: 'Setup and usage',
-          body: 'Which setup steps are done, how many auto-schedules were run this month, and referral codes and who used them.',
+          body: 'Which setup steps are done, how many auto-schedules were run this month, referral codes and who used them, and app events: which screens and actions are used, how long auto-schedule took and how forecasts compared with what happened. Events name the business and a code in place of the person (not your name or email), and are deleted after 13 months.',
         },
       },
       device: {

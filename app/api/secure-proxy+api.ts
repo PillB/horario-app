@@ -51,6 +51,8 @@ import { resolvePack } from '@/services/labor/engine';
 import { READ_LIMIT, WRITE_LIMIT, rateLimiter } from '@/server/rateLimit';
 import { validateOverrides } from '@/services/labor/overrides';
 import { OnboardingProgress } from '@/services/onboardingProgress';
+import { logEvents } from '@/server/appEvents';
+import { annotateRequest, currentRequest, pseudonym, requestIdFrom, runWithRequest, serverLog } from '@/server/observability';
 import { addDaysToKey, inOneIsoWeek, isDateKey, todayKey } from '@/utils/dateKeys';
 import {
   type BusinessLocation,
@@ -164,6 +166,8 @@ const MANAGER_ACTIONS = new Set([
  * function takes the user id from the session and checks it is linked.
  */
 const MEMBER_WRITE_ACTIONS = new Set([
+  // App events about the member's own use (CHG-123, server/appEvents.ts).
+  'logEvents',
   'upsertOnboarding',
   'forecast',
   'claimWorker',
@@ -248,7 +252,7 @@ const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
 
 /** Logs the database error and returns a generic message. */
 export const dbFailure = (context: string, error: { message?: string; code?: string } | null): Result => {
-  console.error(`[secure-proxy] ${context}:`, error?.code ?? '', error?.message ?? error);
+  serverLog('error', 'db.failure', { context, code: error?.code ?? null, detail: error?.message ?? (error === null ? null : String(error)) });
   const known = error?.code ? (Object.hasOwn(DB_REFUSALS, error.code) ? DB_REFUSALS[error.code](error.message ?? '') : null) : null;
   return known ?? fail(500, 'Database request failed');
 };
@@ -312,7 +316,7 @@ async function updateOrInsert<Row>(
   if (error) {
     // The row this one points to (a worker, a template) was deleted while this request ran.
     if (error.code === '23503') {
-      console.error(`[secure-proxy] insert ${table}:`, error.code, error.message ?? '');
+      serverLog('warn', 'db.refused', { context: `insert ${table}`, code: error.code, detail: error.message ?? null });
       return { error: failCoded(409, 'REFERENCE_DELETED') };
     }
     return { error: dbFailure(`insert ${table}`, error) };
@@ -343,7 +347,7 @@ async function deleteOwned(client: SupabaseClient, table: string, ctx: AuthConte
     .eq('account_id', ctx.accountId)
     .select('id');
   if (error?.code === '23503' && IN_USE_CODES[table]) {
-    console.error(`[secure-proxy] delete ${table}:`, error.code, error.message ?? '');
+    serverLog('warn', 'db.refused', { context: `delete ${table}`, code: error.code, detail: error.message ?? null });
     return failCoded(409, IN_USE_CODES[table]);
   }
   if (error) return dbFailure(`delete ${table}`, error);
@@ -468,7 +472,7 @@ const fetchHistoricalShifts = async (client: SupabaseClient, ctx: AuthContext, f
   if (filters?.role) query = query.eq('role', filters.role);
   const { data, error } = await query;
   if (error) {
-    console.warn('[secure-proxy] historical shifts unavailable:', error.message);
+    serverLog('warn', 'forecast.input_unavailable', { context: 'historical shifts', detail: error.message });
     return [] as HistoricalShift[];
   }
   return (data ?? []).map((s) => ({ date: s.date, role: s.role, hours: s.hours ?? 8, worker_id: s.worker_id }));
@@ -485,7 +489,7 @@ const fetchExternalSignals = async (client: SupabaseClient, ctx: AuthContext, fi
   if (filters?.role) query = query.eq('role', filters.role);
   const { data, error } = await query;
   if (error) {
-    console.warn('[secure-proxy] external signals unavailable:', error.message);
+    serverLog('warn', 'forecast.input_unavailable', { context: 'external signals', detail: error.message });
     return [] as ExternalSignal[];
   }
   return (data ?? []) as ExternalSignal[];
@@ -506,7 +510,7 @@ const fetchExistingTargets = async (
   if (filters?.role) query = query.eq('role', filters.role);
   const { data, error } = await query;
   if (error) {
-    console.warn('[secure-proxy] demand targets unavailable:', error.message);
+    serverLog('warn', 'forecast.input_unavailable', { context: 'demand targets', detail: error.message });
     return [];
   }
   return (data ?? []).map((row) => ({
@@ -542,7 +546,7 @@ const callForecastApi = async (inputs: { shifts: HistoricalShift[]; signals: Ext
       body: JSON.stringify(inputs),
     });
     if (!response.ok) {
-      console.warn(`[secure-proxy] forecast API responded with status ${response.status}`);
+      serverLog('warn', 'forecast.api_status', { status: response.status });
       return { forecasts: [] as DemandForecast[], attempted: true, failed: true };
     }
     const payload = (await response.json()) as DemandForecast[];
@@ -551,7 +555,7 @@ const callForecastApi = async (inputs: { shifts: HistoricalShift[]; signals: Ext
       .map((item) => ({ ...item, required: roundToInt(Number(item.required ?? 0)), source: item.source ?? 'model' }));
     return { forecasts, attempted: true, failed: false };
   } catch (error) {
-    console.warn('[secure-proxy] forecast API call failed', error);
+    serverLog('warn', 'forecast.api_failed', { detail: error instanceof Error ? error.message : String(error) });
     return { forecasts: [] as DemandForecast[], attempted: true, failed: true };
   }
 };
@@ -602,7 +606,7 @@ async function generateForecast(client: SupabaseClient, ctx: AuthContext, filter
   const modelRows = merged.filter((f) => f.source !== 'override').map((f) => toTargetRow(ctx, f, 'model'));
   if (modelRows.length && ctx.canManage) {
     const { error } = await client.from('demand_targets').upsert(modelRows, { onConflict: 'account_id,date,role' });
-    if (error) console.warn('[secure-proxy] unable to persist demand targets:', error.message);
+    if (error) serverLog('warn', 'db.failure', { context: 'persist demand targets', code: error.code ?? null, detail: error.message });
   }
   return { forecasts: merged, metadata };
 }
@@ -734,7 +738,7 @@ async function hasRows(client: SupabaseClient, table: string, ctx: AuthContext, 
   if (filters?.role) query = query.eq('role', filters.role);
   const { data, error } = await query.limit(1);
   if (error) {
-    console.warn(`[secure-proxy] ${table} unavailable:`, error.message);
+    serverLog('warn', 'db.failure', { context: `${table} unavailable`, code: error.code ?? null, detail: error.message });
     return false;
   }
   return (data ?? []).length > 0;
@@ -1140,7 +1144,7 @@ async function addAvailabilitySlots(client: SupabaseClient, ctx: AuthContext, sl
   const { data, error } = await client.from('worker_availability').insert(rows).select(AVAILABILITY_COLUMNS);
   if (!error) return ok({ success: true, availability: ((data ?? []) as AvailabilityRow[]).map(rowToAvailability) });
   if (error.code !== '23505') return dbFailure('add worker_availability', error);
-  console.error('[secure-proxy] add worker_availability:', error.code, error.message ?? '');
+  serverLog('error', 'db.failure', { context: 'add worker_availability', code: error.code, detail: error.message ?? null });
   return availabilityClash(client, ctx, rows);
 }
 
@@ -1510,7 +1514,7 @@ async function countThenInsert(
   limit: number | null,
   usedUp: RosterWrite,
 ): Promise<RosterWrite> {
-  console.error('[secure-proxy] apply_auto_assign is missing; apply migration 20261118000105. Counting and saving in two steps.');
+  serverLog('error', 'config.migration_missing', { detail: 'apply_auto_assign is missing; apply migration 20261118000105. Counting and saving in two steps.' });
   const counted = await client.rpc('consume_auto_assign', { p_user_id: ctx.userId, p_account_id: ctx.accountId, p_limit: limit });
   if (counted.error) return { data: null, error: counted.error };
   if (Number(counted.data ?? 0) < 0) return usedUp;
@@ -1562,7 +1566,7 @@ const ADD_ROSTER_SHIFTS_CONFLICTS: Record<string, (message?: string) => Result> 
 export function addRosterShiftsFailure(error: { code?: string; message?: string }): Result {
   const conflict = error.code ? ADD_ROSTER_SHIFTS_CONFLICTS[error.code] : undefined;
   if (!conflict) return dbFailure('add roster shifts', error);
-  console.error('[secure-proxy] add roster shifts:', error.code, error.message ?? '');
+  serverLog('error', 'db.failure', { context: 'add roster shifts', code: error.code, detail: error.message ?? null });
   return conflict(error.message);
 }
 
@@ -1669,7 +1673,7 @@ async function setShiftsStatus(client: SupabaseClient, ctx: AuthContext, ids: un
   const { data, error } = await client.rpc('set_roster_status', { p_account_id: ctx.accountId, p_ids: ids, p_status: status });
   if (error?.code === 'P0002') return failCoded(404, 'SHIFTS_GONE');
   if (error?.code === 'PGRST202' || error?.code === '42883') {
-    console.error('[secure-proxy] set_roster_status is missing; apply migration 20261130000114.');
+    serverLog('error', 'config.migration_missing', { detail: 'set_roster_status is missing; apply migration 20261130000114.' });
     return fail(503, 'Publishing a whole week is not available yet. Publish the shifts one at a time');
   }
   if (error) return dbFailure('set roster status', error);
@@ -1932,7 +1936,7 @@ async function listAttendance(client: SupabaseClient, ctx: AuthContext, p: Recor
 const attendanceAnswer = (context: string, data: unknown, error: { message?: string; code?: string } | null): Result => {
   if (error?.code === 'P0002') return notFound();
   if (error?.code === '22023') {
-    console.error(`[secure-proxy] ${context}:`, error.code, error.message ?? '');
+    serverLog('warn', 'db.refused', { context, code: error.code, detail: error.message ?? null });
     return badRequest((error.message ?? '').replace(/^attendance: /, '') || 'Invalid request');
   }
   if (error) return dbFailure(context, error);
@@ -2260,8 +2264,6 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return deleteLocation(client, ctx, p.id);
     case 'listLocationHistory':
       return listLocationHistory(client, ctx, p);
-    case 'getUsageLimit':
-      return getUsageLimit(client, ctx);
     case 'uploadPosSales':
       return uploadPosSales(client, ctx, p.rows);
     case 'listPosSales':
@@ -2283,7 +2285,7 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
     default:
-      return dispatchRoster(client, ctx, p) ?? dispatchMessages(client, ctx, p) ?? dispatchTeam(client, ctx, p);
+      return dispatchRoster(client, ctx, p) ?? dispatchMessages(client, ctx, p) ?? dispatchUsage(client, ctx, p) ?? dispatchTeam(client, ctx, p);
   }
 }
 
@@ -2360,6 +2362,18 @@ function dispatchAttendance(client: SupabaseClient, ctx: AuthContext, p: Record<
 }
 
 /** Messages to staff (CHG-111): the outbox and shift notes; null for any other action. */
+/** The account's usage: the auto-schedule count, and app events (CHG-123). */
+function dispatchUsage(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'getUsageLimit':
+      return getUsageLimit(client, ctx);
+    case 'logEvents':
+      return logEvents(client, ctx, p.events);
+    default:
+      return null;
+  }
+}
+
 function dispatchMessages(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
   switch (p.action) {
     case 'listOutbox':
@@ -2411,36 +2425,68 @@ async function dispatchTeam(client: SupabaseClient, ctx: AuthContext, p: Record<
   }
 }
 
+/**
+ * Every request gets an id (the caller's `X-Request-Id` when valid, else a new one), returned
+ * in `X-Request-Id` and in any 5xx body, and one `proxy.request` log line with its action,
+ * status and duration (CHG-123, server/observability.ts).
+ */
 export async function POST(request: Request): Promise<Response> {
-  const origin = request.headers.get('origin');
-  const respond = (r: Result) => jsonResponse(r.body, r.status, origin);
+  const requestId = requestIdFrom(request.headers.get('x-request-id'));
+  const started = Date.now();
+  return runWithRequest({ requestId }, async () => {
+    const response = await handlePost(request);
+    response.headers.set('X-Request-Id', requestId);
+    serverLog(response.status >= 500 ? 'error' : 'info', 'proxy.request', { status: response.status, durationMs: Date.now() - started });
+    return response;
+  });
+}
 
+/** A 5xx body names the request, so a reported error leads to its log lines. */
+const withRequestId = (r: Result): unknown =>
+  r.status >= 500 && isRecord(r.body) ? { ...r.body, requestId: currentRequest()?.requestId } : r.body;
+
+/** The request body with its action, or the 400 to answer. */
+async function readPayload(
+  request: Request,
+): Promise<{ ok: true; payload: Record<string, unknown> & { action: string } } | { ok: false; refusal: Result }> {
   let payload: unknown;
   try {
     payload = await request.json();
   } catch {
-    return respond(badRequest('Invalid request payload'));
+    return { ok: false, refusal: badRequest('Invalid request payload') };
   }
-  if (!isRecord(payload) || typeof payload.action !== 'string') {
-    return respond(badRequest('Missing action'));
+  if (!isRecord(payload) || typeof payload.action !== 'string') return { ok: false, refusal: badRequest('Missing action') };
+  return { ok: true, payload: payload as Record<string, unknown> & { action: string } };
+}
+
+/** 403 when the session's role may not run the action. */
+function roleRefusal(action: string, ctx: AuthContext): Result | null {
+  if (MANAGER_ACTIONS.has(action) && !ctx.canManage) {
+    return fail(
+      403,
+      SCHEDULING_WRITE_ACTIONS.has(action)
+        ? 'Only an admin of this business can change the schedule. Ask an admin to make this change'
+        : 'Only an admin of this business can do this',
+    );
   }
+  if (ADMIN_ACTIONS.has(action) && !isPlatformAdmin(ctx)) return fail(403, 'Only a platform admin can do this');
+  return null;
+}
+
+async function handlePost(request: Request): Promise<Response> {
+  const origin = request.headers.get('origin');
+  const respond = (r: Result) => jsonResponse(withRequestId(r), r.status, origin);
+
+  const read = await readPayload(request);
+  if (!read.ok) return respond(read.refusal);
+  const { payload } = read;
+  annotateRequest({ action: payload.action.slice(0, 64) });
 
   const auth = await authenticate(request);
   if (!auth.ok) return respond(fail(auth.status, auth.error));
-  if (MANAGER_ACTIONS.has(payload.action) && !auth.ctx.canManage) {
-    return respond(
-      fail(
-        403,
-        SCHEDULING_WRITE_ACTIONS.has(payload.action)
-          ? 'Only an admin of this business can change the schedule. Ask an admin to make this change'
-          : 'Only an admin of this business can do this',
-      ),
-    );
-  }
-
-  if (ADMIN_ACTIONS.has(payload.action) && !isPlatformAdmin(auth.ctx)) {
-    return respond(fail(403, 'Only a platform admin can do this'));
-  }
+  annotateRequest({ account: pseudonym(auth.ctx.accountId), user: pseudonym(auth.ctx.userId) });
+  const refused = roleRefusal(payload.action, auth.ctx);
+  if (refused) return respond(refused);
 
   // Counted per signed-in user after authentication, so an anonymous flood
   // cannot fill the table and one user cannot use up another's allowance.
@@ -2454,7 +2500,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const client = getServiceClient();
   if (!client) {
-    console.error('[secure-proxy] Supabase service credentials are not configured');
+    serverLog('error', 'config.missing', { detail: 'Supabase service credentials are not configured' });
     return respond(fail(503, 'Database is not configured'));
   }
 
@@ -2466,7 +2512,7 @@ export async function POST(request: Request): Promise<Response> {
       const { status, ...body } = error.refusal;
       return respond({ status, body });
     }
-    console.error('[secure-proxy] request failed', error);
+    serverLog('error', 'proxy.unhandled', { detail: error instanceof Error ? `${error.name}: ${error.message}` : String(error), stack: error instanceof Error ? error.stack?.split('\n').slice(0, 4).join(' | ') : undefined });
     return respond(fail(500, 'Request failed'));
   }
 }

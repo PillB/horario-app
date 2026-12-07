@@ -21,6 +21,7 @@ import {
 } from './shiftOptimizer';
 import type { SolverRequest, SolverResponse } from './solverProtocol';
 import { isProductionApp } from '@/utils/appEnv';
+import { trackEvent } from '@/services/analytics';
 
 export type RunAutoAssignOptions = {
   /** Solver budget in ms (default 2000). */
@@ -102,12 +103,12 @@ export type SolverRunRecord = {
 };
 
 /**
- * Keeps the last run on `globalThis.__horarioLastSolve` outside production builds, so a
- * Playwright test can read which engine ran in a real browser and how long it took.
- * Production builds keep nothing.
+ * Reports every run as a `solver_run` event (CHG-123), so solver fallbacks and times are
+ * measured on real use. Outside production builds it also keeps the last run on
+ * `globalThis.__horarioLastSolve`, so a Playwright test can read which engine ran in a real
+ * browser and how long it took; production builds keep nothing there.
  */
 export function recordSolverRun(result: OptimizedAssignmentResult, wallMs: number): SolverRunRecord | null {
-  if (isProductionApp()) return null;
   const record: SolverRunRecord = {
     engine: result.solver.engine,
     fallbackReason: result.solver.fallbackReason,
@@ -117,9 +118,22 @@ export function recordSolverRun(result: OptimizedAssignmentResult, wallMs: numbe
     positions: result.assignments.length,
     coverageBound: result.solver.coverageBound,
   };
+  void trackEvent('solver_run', solverRunProps(record));
+  if (isProductionApp()) return null;
   (globalThis as { __horarioLastSolve?: SolverRunRecord }).__horarioLastSolve = record;
   return record;
 }
+
+/** The event's fields: numbers and short codes only (-1 / '' when absent). */
+export const solverRunProps = (r: SolverRunRecord): Record<string, string | number | boolean> => ({
+  engine: r.engine,
+  fallback_reason: r.fallbackReason ?? '',
+  optimal: r.optimal,
+  solve_ms: r.solveMs,
+  wall_ms: r.wallMs,
+  positions: r.positions,
+  coverage_bound: r.coverageBound ?? -1,
+});
 
 export function runAutoAssign(input: OptimizeInput, options: RunAutoAssignOptions = {}): Promise<OptimizedAssignmentResult> {
   const started = Date.now();

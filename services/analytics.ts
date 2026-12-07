@@ -39,6 +39,9 @@ export type AnalyticsEvent =
   | 'template_added'
   | 'shift_assigned'
   | 'auto_assign_used'
+  // Model and solver quality on real use (CHG-123)
+  | 'solver_run'
+  | 'forecast_checked'
   // Upgrade / monetisation
   | 'upgrade_viewed'
   | 'upgrade_started'

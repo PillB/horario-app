@@ -15,7 +15,6 @@
       "SchedulerScreen": 24
     },
     "app/api/secure-proxy+api.ts": {
-      "POST": 17,
       "adminGrantEntitlement": 20,
       "dispatch": 31,
       "forecastHistory": 17,

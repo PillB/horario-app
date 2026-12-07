@@ -28,6 +28,7 @@ import {
   type SubscriptionTier,
 } from '@/constants/pricing';
 import { codedError, type ServerErrorCode, type ServerErrorParams } from '@/utils/serverErrors';
+import { pseudonym, serverLog } from './observability';
 
 export type EntitlementSource = 'paddle' | 'comp' | 'tester' | 'trial';
 export const ENTITLEMENT_SOURCES: EntitlementSource[] = ['paddle', 'comp', 'tester', 'trial'];
@@ -197,7 +198,7 @@ export async function resolvePlan(
   let { data, error } = await read();
   if (error) {
     if (tableMissing(error)) {
-      console.error('[plans] account_entitlements is missing; apply migration 20261111000099. No plan limits are enforced.');
+      serverLog('error', 'config.migration_missing', { detail: 'account_entitlements is missing; apply migration 20261111000099. No plan limits are enforced.' });
       return { ok: true, plan: UNLIMITED };
     }
     return { ok: false, error };
@@ -483,7 +484,7 @@ export async function planGate(
 
   const resolved = await readPlan();
   if (!resolved.ok) {
-    console.error('[plans] could not read the plan:', resolved.error?.message ?? '');
+    serverLog('error', 'plans.read_failed', { detail: resolved.error?.message ?? null });
     return PLAN_UNREADABLE;
   }
   const { plan, limits } = resolved.plan;
@@ -603,9 +604,11 @@ export async function insertWithinLimit(
     // Every migration is required, so this is a broken deployment: refuse rather than
     // insert without the lock, which would let two simultaneous adds pass the limit (CHG-110).
     if (error.code === 'PGRST202' || error.code === '42883') {
-      console.error(
-        `[plans] insert_within_limit is missing (${error.code}); apply migration 20261111000101. Refused the ${table} insert for account ${accountId} with 503 instead of inserting without the limit lock.`,
-      );
+      serverLog('error', 'config.migration_missing', {
+        code: error.code,
+        detail: `insert_within_limit is missing; apply migration 20261111000101. Refused the ${table} insert with 503 instead of inserting without the limit lock.`,
+        account: pseudonym(accountId),
+      });
       throw new PlanRefusal(LIMIT_LOCK_MISSING);
     }
     return { data: null, error };

@@ -18,6 +18,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { getServiceClient } from '@/server/serviceClient';
 import { accountFromCustomData, readWebhookConfig, subscriptionFieldsFromEvent, verifyPaddleSignature } from '@/server/paddle';
+import { serverLog } from '@/server/observability';
 
 export const runtime = 'nodejs';
 
@@ -48,7 +49,7 @@ async function readSignedEvent(request: Request, secret: string): Promise<{ even
   if (raw.length > MAX_BODY_BYTES) return reply(413, { error: 'Too large' });
   const signature = verifyPaddleSignature(request.headers.get('paddle-signature'), raw, secret);
   if (!signature.ok) {
-    console.error('[paddle-webhook] refused:', signature.reason);
+    serverLog('error', 'paddle_webhook', { detail: ['refused:', signature.reason].map((v) => String(v)).join(' ') });
     return reply(401, { error: 'Invalid signature' });
   }
   let parsed: unknown;
@@ -68,7 +69,7 @@ function signedAccountOf(event: Envelope, secret: string): string | null {
     ? (event.data.custom_data as Record<string, unknown>).horario_account
     : undefined;
   if (!account && named !== undefined) {
-    console.error('[paddle-webhook] custom data names an account without a valid signature:', event.event_id);
+    serverLog('error', 'paddle_webhook', { detail: ['custom data names an account without a valid signature:', event.event_id].map((v) => String(v)).join(' ') });
   }
   return account;
 }
@@ -83,7 +84,7 @@ async function applySubscription(
 ): Promise<Response | null> {
   const mapped = subscriptionFieldsFromEvent(event.data, config.prices);
   if (!mapped.ok) {
-    console.error(`[paddle-webhook] ${event.event_type} ${event.event_id} not applied: ${mapped.reason}`);
+    serverLog('error', 'paddle_webhook', { detail: [`${event.event_type} ${event.event_id} not applied: ${mapped.reason}`].map((v) => String(v)).join(' ') });
     return null;
   }
   const { data, error } = await client.rpc('apply_paddle_subscription', {
@@ -95,13 +96,13 @@ async function applySubscription(
     p_fields: mapped.fields,
   });
   if (error) {
-    console.error('[paddle-webhook] apply_paddle_subscription:', error.code ?? '', error.message ?? '');
+    serverLog('error', 'paddle_webhook', { detail: ['apply_paddle_subscription:', error.code ?? '', error.message ?? ''].map((v) => String(v)).join(' ') });
     return reply(500, { error: 'Could not store the event' });
   }
   const outcome = (data as { outcome?: string } | null)?.outcome ?? 'unknown';
   if (outcome === 'unmatched' || outcome === 'second_subscription') {
     // Needs a person: a payment with no account, or a business paying twice (refund one in Paddle).
-    console.error(`[paddle-webhook] ${outcome}: event ${event.event_id}, subscription ${mapped.fields.paddle_subscription_id}`);
+    serverLog('error', 'paddle_webhook', { detail: [`${outcome}: event ${event.event_id}, subscription ${mapped.fields.paddle_subscription_id}`].map((v) => String(v)).join(' ') });
   }
   return reply(200, { ok: true, outcome });
 }
@@ -109,7 +110,7 @@ async function applySubscription(
 export async function POST(request: Request): Promise<Response> {
   const config = readWebhookConfig();
   if (!config.ok) {
-    console.error('[paddle-webhook] not configured; missing:', config.missing.join(', '));
+    serverLog('error', 'config.missing', { context: 'paddle webhook', detail: `not configured; missing: ${config.missing.join(', ')}` });
     return reply(503, { error: 'Payments are not configured' });
   }
   const read = await readSignedEvent(request, config.webhookSecret);
@@ -118,7 +119,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const client = getServiceClient();
   if (!client) {
-    console.error('[paddle-webhook] Supabase service credentials are not configured');
+    serverLog('error', 'paddle_webhook', { detail: ['Supabase service credentials are not configured'].map((v) => String(v)).join(' ') });
     return reply(503, { error: 'Database is not configured' });
   }
   const account = signedAccountOf(event, config.webhookSecret);
@@ -136,7 +137,7 @@ export async function POST(request: Request): Promise<Response> {
     p_account_id: account,
   });
   if (error) {
-    console.error('[paddle-webhook] record_paddle_event:', error.code ?? '', error.message ?? '');
+    serverLog('error', 'paddle_webhook', { detail: ['record_paddle_event:', error.code ?? '', error.message ?? ''].map((v) => String(v)).join(' ') });
     return reply(500, { error: 'Could not store the event' });
   }
   return reply(200, { ok: true, outcome: 'recorded' });

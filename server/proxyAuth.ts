@@ -15,6 +15,7 @@
  * app/api/secure-proxy+api.ts); a personal account always manages itself.
  */
 import { createPublicKey, createVerify, type JsonWebKey as CryptoJWK } from 'crypto';
+import { serverLog } from './observability';
 
 export type AuthContext = {
   /** Clerk user id (`sub`). */
@@ -166,14 +167,14 @@ export async function authenticate(request: Request): Promise<AuthResult> {
       const id = configured && DEV_ID_RE.test(configured) ? configured : 'dev-account';
       return { ok: true, ctx: { userId: id, accountId: id, canManage: true, insecureDev: true } };
     }
-    console.error('[auth] CLERK_JWKS_URL is not set; refusing request');
+    serverLog('error', 'config.missing', { detail: 'CLERK_JWKS_URL is not set; refusing request' });
     return { ok: false, status: 503, error: 'Authentication is not configured' };
   }
   // In production the azp allow-list is mandatory, so a token minted for
   // another site on the same Clerk instance cannot be replayed here.
   const parties = authorizedParties();
   if (!parties && isProductionDeployment()) {
-    console.error('[auth] CLERK_AUTHORIZED_PARTIES is not set in production; refusing request');
+    serverLog('error', 'config.missing', { detail: 'CLERK_AUTHORIZED_PARTIES is not set in production; refusing request' });
     return { ok: false, status: 503, error: 'Authentication is not configured' };
   }
 

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalT } from '@/hooks/useOptionalT';
 
 import type { RoleModelSummary } from '@/services/forecasting/statisticalForecast';
+import { forecastCheckedEvents } from '@/services/forecasting/forecastEvents';
+import { trackEvent } from '@/services/analytics';
 import {
   DemandForecast,
   ForecastFilters,
@@ -146,6 +148,7 @@ export const useDemandForecast = (accountId: string, filters?: ForecastFilters, 
         );
         if (!current()) return;
         setLastGenerationMetadata(metadata);
+        for (const props of forecastCheckedEvents(metadata?.models ?? [])) void trackEvent('forecast_checked', props);
         if (forecasts.length > 0) setForecastRanFor(tenant);
         // A manual override always beats a model forecast for the same date and role.
         setDemandTargets((prev) => {
