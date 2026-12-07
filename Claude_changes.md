@@ -6,6 +6,24 @@
 
 ---
 
+### CHG-118 — 2026-12-07 UTC
+**Type:** FEATURE (round 3; scorecard gaps "the accuracy the app shows is in-selection, optimistic" and "no in-app forecast-vs-actual chart")
+
+**Changed:**
+- `services/forecasting/recentCheck.ts`: `recentCheck(values, end, options, multiplier)` runs the evaluation's `holdoutRun` at the last 8 weekly cut-offs, 7 days each, on each role's own history. Each day is dated back from the series end and scaled back to shifts with the signal multiplier. It returns weeks scored, mean absolute error in people a day, out-of-sample MASE with seasonal naive's on the same days, interval coverage, the plan's hit rate, and the 56 days themselves. It costs about 40 ms a role on a year of history (measured: one pipeline run 4–7 ms).
+- `statisticalForecast`: `RoleModelSummary.recentCheck`.
+- `components/scheduler/ForecastCheck.tsx`, on the Demand step under each role's model, shows:
+  - one sentence ("Checked on the last 8 weeks it had not seen: off by 1.0 people a day on average, and the plan covered demand on 86% of days");
+  - the MASE against repeating last week, and the range's coverage;
+  - a 56-column chart of shifts worked (red where above plan) with the planned headcount as a tick. The chart has an `accessibilityRole="image"` summary.
+  - The in-selection MASE line now says it is optimistic (`modelAccuracy`, en / es; other locales use the English text as before).
+
+**Tests:** `services/forecasting/__tests__/recentCheck.test.ts`: the check equals the evaluation's holdout run (oracle), dates, multiplier scaling, null on a short history. `components/__tests__/DemandSectionModel.test.tsx`: the sentences, one check per role that has one, the short day marked, the chart's label.
+
+**Not checked:** the chart has not been looked at in a browser in this change (component tests only).
+
+---
+
 ### CHG-117 — 2026-12-07 UTC
 **Type:** EVALUATION (round 3; scorecard gap "no stronger baseline than seasonal naive")
 

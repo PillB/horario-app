@@ -12,6 +12,7 @@ import { ThemedView } from '@/components/ThemedView';
 import { HISTORY_GAP_NOTICE_DAYS, type DemandForecast, type ForecastNotices } from '@/services/demandForecast';
 import { type ForecastModelName } from '@/services/forecasting/models';
 import { type RoleModelSummary } from '@/services/forecasting/statisticalForecast';
+import { ForecastCheck } from '@/components/scheduler/ForecastCheck';
 import { normaliseDateInput } from '@/utils/dateKeys';
 import { type Shift, type ShiftTemplate } from '@/utils/schedulerMetrics';
 import { SectionCard } from './SectionCard';
@@ -1065,6 +1066,7 @@ export const DemandSection = ({
                   ? t('scheduler.demand.modelShortHistory', { days: String(m.historyDays) })
                   : t('scheduler.demand.modelAccuracy', { mase: m.mase.toFixed(2), n: String(m.backtestOrigins) })}
               </ThemedText>
+              <ForecastCheck check={m.recentCheck} />
             </View>
           ))}
         </View>

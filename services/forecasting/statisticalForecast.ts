@@ -20,6 +20,7 @@ import type { DemandForecast } from '@/services/demandForecast';
 import { addDaysToKey, daysBetweenKeys, isDateKey } from '@/utils/dateKeys';
 
 import type { ForecastModelName } from './models';
+import { recentCheck, type RecentCheck } from './recentCheck';
 import {
   DEFAULT_BACKTEST,
   forecastSeries,
@@ -61,6 +62,8 @@ export type RoleModelSummary = {
   backtestOrigins: number;
   intervalSource: IntervalSource;
   params: Record<string, number>;
+  /** The pipeline checked on the last weeks it did not see (CHG-118); null on a short history. */
+  recentCheck: RecentCheck | null;
 };
 
 export type StatisticalForecastResult = {
@@ -219,6 +222,7 @@ function forecastRole(pl: Plan, role: string, result: StatisticalForecastResult)
     backtestOrigins: fc.backtestOrigins,
     intervalSource: fc.intervalSource,
     params: fc.params,
+    recentCheck: recentCheck(s.values, s.end, { serviceLevel, intervalLevel, backtest: pl.cfg }, (date) => pl.multiplier(date, role)),
   });
   fc.points.forEach((p, i) => {
     const date = pl.targets[i];

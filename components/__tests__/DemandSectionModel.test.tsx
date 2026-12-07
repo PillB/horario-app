@@ -40,6 +40,19 @@ const MODELS: RoleModelSummary[] = [
     backtestOrigins: 10,
     intervalSource: 'backtest',
     params: {},
+    recentCheck: {
+      weeks: 8,
+      meanAbsError: 1.04,
+      mase: 0.912,
+      naiveMase: 1.2,
+      coverage: 0.84,
+      intervalLevel: 0.8,
+      plannedHit: 0.857,
+      days: [
+        { date: '2026-10-18', actual: 4, expected: 3.5, planned: 4, lower: 2, upper: 5 },
+        { date: '2026-10-19', actual: 6, expected: 3.8, planned: 5, lower: 2.2, upper: 5.4 },
+      ],
+    },
   },
   {
     role: 'Host',
@@ -52,6 +65,7 @@ const MODELS: RoleModelSummary[] = [
     backtestOrigins: 0,
     intervalSource: 'in-sample',
     params: {},
+    recentCheck: null,
   },
 ];
 
@@ -116,9 +130,26 @@ describe('DemandSection forecast model', () => {
     const text = allText(render(MODELS));
     expect(text).toContain('Forecast model');
     expect(text).toContain('Cook: Holt-Winters (weekly pattern, damped trend)');
-    expect(text).toContain('MASE 0.73 over 10 backtests');
+    // The in-selection MASE is labelled as optimistic (CHG-118)…
+    expect(text).toContain('MASE 0.73 on the 10 backtests that chose it (optimistic');
     expect(text).toContain('Host: Seasonal naive (same day last week)');
     expect(text).toContain('Only 20 days of history');
+  });
+
+  it('shows the out-of-sample check: error per day, plan coverage, MASE against naive, range coverage (CHG-118)', () => {
+    const tree = render(MODELS);
+    const text = allText(tree);
+    expect(text).toContain('Checked on the last 8 weeks it had not seen: off by 1.0 people a day on average, and the plan covered demand on 86% of days.');
+    expect(text).toContain('MASE 0.91 on those days (repeating last week: 1.20); the 80% range held 84% of days.');
+    expect(text).toContain('2026-10-18 to 2026-10-19.');
+    // One check, for the role that has one; the short day is marked.
+    const host = (testID: string) => tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === testID);
+    expect(host('forecast-check')).toHaveLength(1);
+    expect(host('forecast-check-missed')).toHaveLength(1); // 6 worked against 5 planned
+    const chart = tree.root.findAll((n) => n.props.accessibilityRole === 'image' && typeof n.props.accessibilityLabel === 'string');
+    expect(chart.map((n) => n.props.accessibilityLabel)).toContain(
+      'Chart of 2 days: shifts worked against the planned headcount; the plan fell short on 1 days.',
+    );
   });
 
   it('shows the planned percentile, the expected value and the interval for a model target', () => {
