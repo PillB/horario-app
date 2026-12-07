@@ -10,7 +10,7 @@
  *      signal multiplier so past events do not distort the baseline;
  *   2. pick a model by rolling-origin backtest (selection.ts);
  *   3. forecast, multiply by the target day's signal multiplier, and take the
- *      planned headcount at the service-level quantile, rounded up. A weekday that
+ *      planned headcount at the service-level quantile, to the nearest person. A weekday that
  *      was 0 in each of its last 4 weeks (CLOSED_WEEKDAY_WEEKS) is forecast 0.
  *
  * Dates are calendar keys ("YYYY-MM-DD") handled with utils/dateKeys.ts only,
@@ -20,9 +20,11 @@ import type { DemandForecast } from '@/services/demandForecast';
 import { addDaysToKey, daysBetweenKeys, isDateKey } from '@/utils/dateKeys';
 
 import type { ForecastModelName } from './models';
+import { recentCheck, type RecentCheck } from './recentCheck';
 import {
   DEFAULT_BACKTEST,
   forecastSeries,
+  plannedHeadcount,
   type BacktestConfig,
   type IntervalSource,
   type ModelScore,
@@ -60,6 +62,8 @@ export type RoleModelSummary = {
   backtestOrigins: number;
   intervalSource: IntervalSource;
   params: Record<string, number>;
+  /** The pipeline checked on the last weeks it did not see (CHG-118); null on a short history. */
+  recentCheck: RecentCheck | null;
 };
 
 export type StatisticalForecastResult = {
@@ -218,6 +222,7 @@ function forecastRole(pl: Plan, role: string, result: StatisticalForecastResult)
     backtestOrigins: fc.backtestOrigins,
     intervalSource: fc.intervalSource,
     params: fc.params,
+    recentCheck: recentCheck(s.values, s.end, { serviceLevel, intervalLevel, backtest: pl.cfg }, (date) => pl.multiplier(date, role)),
   });
   fc.points.forEach((p, i) => {
     const date = pl.targets[i];
@@ -225,8 +230,8 @@ function forecastRole(pl: Plan, role: string, result: StatisticalForecastResult)
     const forecast: DemandForecast = {
       date,
       role,
-      // Rounded first so 3.0000000001 plans for 3, not 4.
-      required: Math.max(0, Math.ceil(round(p.atServiceLevel * m, 6))),
+      // The nearest whole person to the service-level quantile (CHG-114, see plannedHeadcount).
+      required: plannedHeadcount(p.atServiceLevel * m),
       expected: round(p.expected * m, 2),
       serviceLevel,
       model: fc.model,

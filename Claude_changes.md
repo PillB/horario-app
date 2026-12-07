@@ -6,6 +6,211 @@
 
 ---
 
+### CHG-124 — 2026-12-07 UTC
+**Type:** FEATURE (round 3; scorecard gap "business value": the roster showed hours and labor-rule findings but never what a week costs; coordinator note: labor cost in soles, without the artifact app)
+
+**Changed:**
+- **Hourly pay per person.** Migration `20261207000122_worker_hourly_rate.sql`: `workers.hourly_rate numeric(10,2)`, null or 0..1,000,000 (check `workers_hourly_rate_range`). The ceiling must hold pesos an hour (Colombia, Chile, Argentina), so it cannot catch a monthly salary in soles typed as hourly; the card shows hours next to the money, where that slip shows.
+  - `utils/workerPay.ts`: `parseHourlyRate` (form: '' → null, "7,50" read as 7.5, thousands separators refused, at most 2 decimals compared in cents), `validateWorkerPay` (payload: absent keeps, null clears), `rateFromRow` (PostgREST sends numeric as a string).
+  - `validateWorkerInput` reads `hourlyRate`; the proxy stores it on `upsertWorker` and `importWorkers` (`payColumns`), returns it in `rowToWorker`, and **`listWorkers` sends `hourlyRate: null` to a member**: a coworker's pay is managers only.
+  - Worker form: "Hourly pay (optional)" under the contact fields; Edit loads it.
+- **The week's labor cost.** `services/labor/laborCost.ts` (`weekLaborCost`), Monday to Sunday of the visible roster week, one total per currency (the location's labor pack currency: PEN in Peru):
+  - base = hours worked × rate;
+  - premium = the pack's overtime bands (US, Canada) and every premium finding with a multiplier (night premium, clopening hours, Mexico above the weekly overtime cap, paid weekly rest) at rate × (multiplier − 1), plus fixed premiums in the pack's currency;
+  - shown, not hidden: people without a rate (hours counted, money not), premium hours the engine flags without a price (Peru and Mexico daily overtime, spread of hours, pay by the clock), Poland's night premium (on the minimum wage, not the person's rate), shifts without a location or template.
+  - Not included and said on the card: employer contributions (EsSalud), gratificaciones, CTS, benefits; a premium caused by a shift before Monday.
+- `components/scheduler/LaborCostCard.tsx` on the roster step under the labor-rule findings, managers only (`useCanManage`, from `whoAmI`; hidden while unknown). `formatMoney` in `hooks/useLocale.ts` writes soles as "S/ 1,234.50".
+- Privacy Policy (en, es) lists hourly pay and that only managers see it.
+
+**Tests:**
+- `services/labor/__tests__/laborCost.test.ts` (10), amounts worked out by hand from the law: US 40 h at $20 = $800; 48 h = 40 × 20 + 8 × 30 = $1,040; California 13 h day = 8 h + 4 h at 1.5× + 1 h at 2×; Colombia 8 night hours × COP 8,000 × 0.35 = 22,400; Peru 10 h day in soles with 2 h unpriced; Poland night premium unpriced; unrated people; week bounds; two currencies.
+- `utils/__tests__/workerPay.test.ts` (23), `hooks/__tests__/formatMoney.test.ts` (3), `components/__tests__/LaborCostCard.test.tsx` (6, includes hidden for a member), `workersProxy.test.ts` (+5 refusals before the database), `readWorkerExtras` (+1).
+- `schedulingPermissions.integration.test.ts` (+1, local Supabase in CI): stored and read back as a number, `null` for a member, the table refuses -1 (23514), an edit without the rate keeps it, null clears it.
+- Full suite: 2324 passed, 82 skipped. tsc, lint and lint:complexity passed (no baselined function grew).
+
+---
+
+### CHG-123 — 2026-12-07 UTC
+**Type:** FEATURE (round 3; scorecard gap "production observability": logs were free text, and analytics events never left the device)
+
+**Changed:**
+- **Request ids and structured logs.** `server/observability.ts` defines `serverLog(level, event, fields)`, which writes one JSON line. Inside a request, every line carries `requestId`, `action`, and `account` / `user` as 12-character SHA-256 pseudonyms. The context is held in AsyncLocalStorage, so it survives every await, and two simultaneous requests keep their own ids (tested). Long text is cut at 300 characters.
+  - The proxy `POST` runs inside a request context. It takes a valid caller `X-Request-Id` (8–64 safe characters) or makes a UUID, returns it in `X-Request-Id`, and adds it to every 5xx body. It writes one `proxy.request` line with status and duration.
+  - CORS allows and exposes `X-Request-Id`.
+  - Every `console.*` in the proxy, `server/proxyAuth.ts`, `billing.ts`, `plans.ts`, `messaging/outboxActions.ts`, the Paddle webhook and referrals is now a `serverLog` with an event name (`db.failure`, `db.refused`, `config.missing`, `config.migration_missing`, `proxy.unhandled` with 4 stack lines, …).
+  - One existing line logged a raw account id (`insert_within_limit` missing). It now logs a pseudonym.
+- **App events reach the server.** `configureTransport` had never been called.
+  - `services/eventSink.ts`, started by `IdentityProvider`, sends batches of up to 25 every 15 s to the new proxy action `logEvents` with the session token. The transport's new `prepare` hook keeps a batch queued while the user is signed out.
+  - `server/appEvents.ts` validates each batch: 1–50 events, UUID ids, lowercase names, a time within the last 30 days, and up to 30 props that are text (cut at 200 characters), finite numbers or booleans. It drops any `account_id` / `user_id` the client sends, takes the account from the session, and stores the user as a pseudonym. The upsert on the event id ignores duplicates, so a retried batch is stored once.
+  - `logEvents` is a member write (any signed-in user; rate limited as a write).
+  - Migration `20261207000121_app_events.sql`: table `app_events` with checks on every column, tenant RLS SELECT, and service-role insert with no delete. `purge_app_events()` keeps at least 30 days (default 13 months) and is not scheduled.
+  - `constants/legal.ts` and the Privacy Policy (en, es) now describe app events.
+- **Quality on real use.**
+  - `solver_run` is sent for every auto-schedule, production included: engine, fallback reason, optimal, solve and wall time, positions, bound.
+  - `forecast_checked` is sent once per role on each forecast, with the 8-week check numbers (MAE, MASE vs naive, plan coverage, range coverage) and no role name.
+- **Docs:** `docs/architecture/features/observability.md`, with the log fields, the events, and SQL for solver fallback rate and p50 / p95 time, forecast quality across businesses, and the activation funnel. It also lists what is not built yet: an error tracker (needs an account), alerts, and a schedule for the purge.
+- Complexity: `POST` → `handlePost` plus `readPayload` and `roleRefusal`; `dispatchUsage` for usage actions; the transport's send step is `_send`. No baselined function grew; `POST` left the baseline.
+
+**Tests:**
+- `server/__tests__/observability.test.ts` (8): line shape, levels, context across awaits and concurrent requests, truncation, id rules, pseudonyms, the route's header and summary line.
+- `server/__tests__/appEvents.test.ts` (18): identity from the session, boundaries 50 / 30 / 30 days, refusals, idempotent upsert, 500 with a log line.
+- `services/__tests__/eventSink.test.ts` (4): token, waiting while signed out, dev without auth, 500 retry vs 400 drop.
+- `forecastEvents.test.ts`, `solverRunRecord.test.ts` (event in production).
+- Updated: 503 body with `requestId`, `logEvents` in the permissions matrix, and `useAutoAssign` counting events by name.
+- Full suite: 2276 passed, 81 skipped. tsc, lint and lint:complexity passed.
+
+---
+
+### CHG-122 — 2026-12-07 UTC
+**Type:** CI FIX
+
+**Changed:** `.github/workflows/ci.yml` job `mutation`: timeout 40 → 60 min. Since CHG-118 every `forecastRole` also runs the 8-week recent check, so the forecasting tests do more work. The run on 1172e17 took 27.5 min; the run on c93e8c0 hit the 40 min limit and was cancelled. In that run, mutants in `selection.ts` that make the backtest return null slowed tests past Jest's timeout. Their later error ("reading 'origins'" in `holdoutRun`) then crashed the Stryker child process, 118 times, and every restart cost time. The score gate (80 %) is unchanged.
+
+---
+
+### CHG-121 — 2026-12-07 UTC
+**Type:** VALIDATION + FIX (round 3; scorecard gap "mutation testing covers forecasting only, not the labor rules or the assigner")
+
+**Changed:**
+- `stryker.core.config.json`, `jest.mutation-core.config.js`, `npm run test:mutation:core`: Stryker on `services/labor/engine.ts`, `overrides.ts`, `assignerConstraints.ts` and `services/shiftAssigner.ts`, with every test that runs them (about 25 min). Weekly workflow `.github/workflows/mutation-core.yml` (Mondays, and by hand), report kept 90 days, fails below 75 %.
+- Score: **63.0 % → 77.4 %** (engine 56 → 75, overrides 76 → 86, assigner 73 → 76, assigner constraints 90).
+- New tests, all hand-worked:
+  - `services/labor/__tests__/weeklyRules.test.ts`: Mexico's weekly overtime cap and its 4 h margin at 3× (at, inside, at the edge of and past the margin), the stricter cap in the week across 2028-01-01, overtime days per week, ordinary hours above the 2027 weekly limit; France 44 h over 12 weeks (above, exactly at, a lighter 13th week, "on track" warning with the hours left, too many hours already), Great Britain 48 h over 17 weeks with and without the opt-out, weekly maximum.
+  - `services/labor/__tests__/ruleBoundaries.test.ts`: for every pack with a plain rest minimum (16) or one break trigger (12), exactly at the limit and one step past it, read from the pack, so a new pack is covered when it is added.
+  - `services/labor/__tests__/overrides.test.ts`: the law's value and whether it is hard for each override rule on 9 packs, `isStricter` on both sides of the limit, the 20-override cap, repeated break overrides.
+- **Bug found and fixed in the greedy assigner** (`services/shiftAssigner.ts`, the only engine on native and the web fallback): no test noticed when the 2-opt step was removed, and the reason was that its objective was wrong. It applied swaps that raised Σ 1/(1 + hours), which is convex and so rewards moving hours onto whoever already has more. Example (now a test): a has 2 h, b 0 h, shifts of 8 h and 4 h. The greedy gives b 8 h and a 4 h (8 and 6); the swap then made it 10 and 4. Now a change is applied only when it lowers Σ hours² of the two workers: swaps as before, plus moves of one shift to another eligible worker (b with both shifts while a has fewer hours is now evened out, also a test). Every change is still re-checked against every hard constraint; each lowers Σ hours², so the loop ends. `assignShifts` dropped below the complexity ceiling (baseline tightened, 52 left).
+- Benchmark (`BENCH_SIZES=10,50`): greedy coverage and spread unchanged on all four cases (each run is one day, so the swap rarely mattered there); no regression.
+
+**Tests:** services, hooks, utils 1448 passed; labor 307 passed; tsc, lint, lint:complexity passed.
+
+---
+
+### CHG-120 — 2026-12-07 UTC
+**Type:** FIX (round 3; open item "32 high-confidence cites have no link, so the drift monitor cannot check them")
+
+**Changed:**
+- `services/labor/packs/americas.ts`, `europe.ts`: every high-confidence cite now links to its primary source, so `npm run labor:drift` can check all of them. Each link was fetched on 2026-12-07:
+  - Canada Labour Code full text (Justice Laws), Ontario ESA 2000 (e-Laws), Mexico LFT (Cámara de Diputados PDF), Chile Código del Trabajo (BCN LeyChile), Brazil CLT compiled text (Planalto), France L3121-27 (Code du travail numérique): HTTP 200.
+  - Peru Constitution (gob.pe, page title checked): HTTP 200.
+  - Poland Kodeks pracy (ISAP): HTTP 403 to scripts, which the drift monitor reports as "blocked", not dead.
+  - Seattle, Philadelphia, LA, Berkeley and Emeryville fair-workweek cites reuse the city pages the same packs already cite for their other rules (Seattle: the Office of Labor Standards ordinance page, HTTP 200).
+- Poland notice and minors: the source was "gov.pl: …"; now the statute itself, Kodeks pracy art. 129 §3 (schedule handed over at least 1 week before the period) and art. 203 §1 (no night work for minors).
+- `services/labor/__tests__/packIntegrity.test.ts`: `UNLINKED_HIGH_CONFIDENCE` is empty, so any new high-confidence cite without a link fails the test.
+
+**Tests:** `npx jest services/labor` passed (the 490 counted a mutation sandbox copy; 307 without it).
+
+---
+
+### CHG-119 — 2026-12-07 UTC
+**Type:** VALIDATION (round 3; scorecard gap "the exact solver has never been run in a real browser")
+
+**Changed:**
+- `services/optimizer/autoAssignClient.ts`: `runAutoAssign` measures the wall time of each run, from the call to the answer (worker start and WebAssembly load included). Outside production builds, `recordSolverRun` keeps the last run on `globalThis.__horarioLastSolve`: engine, fallback reason, optimal, solver ms, wall ms, positions, coverage bound. Production builds keep nothing (tested). All three callers go through this seam.
+- `e2e/scheduler.spec.ts` SC-5, which runs auto-assign in Chromium in the CI `e2e` job, now also asserts:
+  - the exact engine ran (`engine: 'ilp'`, no fallback reason), so the Web Worker started and HiGHS WebAssembly loaded and solved in a real browser;
+  - solver time ≤ 2.5 s (budget 2 s);
+  - the whole run < 10 s (the client's budget plus grace).
+  - It logs the record for the report.
+
+**Tests:** `services/__tests__/solverRunRecord.test.ts` (kept outside production, nothing in production).
+
+**Not run locally:** this environment has no Supabase CLI, so the browser assertion runs first in CI.
+
+---
+
+### CHG-118 — 2026-12-07 UTC
+**Type:** FEATURE (round 3; scorecard gaps "the accuracy the app shows is in-selection, optimistic" and "no in-app forecast-vs-actual chart")
+
+**Changed:**
+- `services/forecasting/recentCheck.ts`: `recentCheck(values, end, options, multiplier)` runs the evaluation's `holdoutRun` at the last 8 weekly cut-offs, 7 days each, on each role's own history. Each day is dated back from the series end and scaled back to shifts with the signal multiplier. It returns weeks scored, mean absolute error in people a day, out-of-sample MASE with seasonal naive's on the same days, interval coverage, the plan's hit rate, and the 56 days themselves. It costs about 40 ms a role on a year of history (measured: one pipeline run 4–7 ms).
+- `statisticalForecast`: `RoleModelSummary.recentCheck`.
+- `components/scheduler/ForecastCheck.tsx`, on the Demand step under each role's model, shows:
+  - one sentence ("Checked on the last 8 weeks it had not seen: off by 1.0 people a day on average, and the plan covered demand on 86% of days");
+  - the MASE against repeating last week, and the range's coverage;
+  - a 56-column chart of shifts worked (red where above plan) with the planned headcount as a tick. The chart has an `accessibilityRole="image"` summary.
+  - The in-selection MASE line now says it is optimistic (`modelAccuracy`, en / es; other locales use the English text as before).
+
+**Tests:** `services/forecasting/__tests__/recentCheck.test.ts`: the check equals the evaluation's holdout run (oracle), dates, multiplier scaling, null on a short history. `components/__tests__/DemandSectionModel.test.tsx`: the sentences, one check per role that has one, the short day marked, the chart's label.
+
+**Not checked:** the chart has not been looked at in a browser in this change (component tests only).
+
+---
+
+### CHG-117 — 2026-12-07 UTC
+**Type:** EVALUATION (round 3; scorecard gap "no stronger baseline than seasonal naive")
+
+**Changed:**
+- `services/forecasting/testUtils/baselines.ts` (harness only, not used by the app): the M3 / M4 benchmarks a forecasting method has to beat. Theta(2) as SES with drift (Assimakopoulos & Nikolopoulos 2000; Hyndman & Billah 2003); M4 "Comb" (mean of SES, Holt, damped smoothing); an equal-weight combination of the app's three models (Bates & Granger 1969). Seasonal adjustment by classical decomposition (period 7) when the lag-7 autocorrelation passes the M4 90 % test. It is additive rather than the M4's multiplicative, because closed days are zeros.
+- `scripts/eval/forecast.eval.test.ts` scores each baseline on the same held-out origins and writes `baselines` per row to `results/forecast.json`. New gate: the pipeline's MASE stays within 10 % of the best baseline on every series.
+
+**Measured** (out-of-sample MASE, pipeline vs best baseline): the pipeline is best on 9 of 12 simulated rows (by 0.01–0.08). Theta is better on the 365-day trend (0.87 vs 0.89) and jump (0.98 vs 1.01) series. On real bike demand the equal-weight combination is better on casual riders (1.16 vs 1.21) and Theta on all rentals (1.14 vs 1.19).
+
+**Tried and rejected:** the combination as a fourth candidate in model selection (`combination` = mean of the single models, chosen by the backtest like the others). Selection picked it at only 0–7 % of origins, and the pipeline's MASE did not improve (bike 1.21 / 1.20). It was reverted; the extra model, labels and code did not pay. The open question is the forecast-combination puzzle: whether to always combine on real data. It needs real customer history to settle, not more simulated rows.
+
+**Tests:** `services/forecasting/__tests__/baselines.test.ts`. SES on a constant; Theta on a line rises by half the slope per step; a weekly pattern is found and white noise is not; additive indices are recovered and sum to 0; each baseline forecasts a pure weekly pattern exactly.
+
+---
+
+### CHG-116 — 2026-12-07 UTC
+**Type:** FIX (round 3 of the frontier-standards audit, Pablo 2026-12-07: "continue until you reach top marks in all dimensions"; scorecard gap "after a sudden jump the plan covers 70–73 % of days")
+
+**Found (measured):** split by how many weeks after the jump each held-out cut-off was made, the plan's shortfall was mostly at cut-offs made 0–1 weeks after the jump (41–52 % of days covered), where no forecaster can know about it yet. But even 2 weeks after it the plan covered only 57–71 %, because models are chosen and scored on mostly pre-jump weeks. A first version that adjusted the whole history once and then backtested was leaky (pre-jump backtest windows were rescaled with a ratio estimated from later weeks): bike-rental plan coverage fell from 79 % to 76 %. Replaced by the causal version below.
+
+**Changed:**
+- `services/forecasting/changePoint.ts`: `detectLevelShift` on weekly totals counted back from the last day. For each split leaving 2–8 recent weeks (with ≥ 4 weeks before), t = difference of means over its standard error. The noise comes from the pre-change weeks (median week-to-week difference ÷ 0.6745√2), floored at √mean (Poisson). Every post-change week must sit on the new side of the midpoint. The largest |t| ≥ 3.5 wins. `adjustForShift` scales the days before the change by the ratio of the means (intervention analysis, Box & Tiao 1975).
+- `forecastSeries` (option `changePoint`, default on) checks the series, forecasts from the adjusted history and returns `levelShift`. `backtest(…, changePoint)` runs the same check on each origin's training data only, so the backtest errors (and the conformal intervals built from them) stay honest.
+
+**Measured** (`npm run eval:forecast`, 12 seeds; `services/forecasting/__tests__/changePoint.test.ts`):
+- Cut-offs made 2–3 weeks after a jump: plan covers 85 % of days (was 78 %) at 120 days of history; by week after the jump at 365 days: 80 / 86 / 94 / 88 % (was 57 / 74 / 91 / 87 %).
+- Whole level-shift series: plan covers 75.4 % / 74.7 % of days (was 73.4 % / 69.9 %); the rest is cut-offs before the jump was visible.
+- False alarms: 1 and 2 of 360 weekly cut-offs on the steady Poisson and negative-binomial series, 0 on closed-Sunday and small-team. A growing business triggers it at 31 % of cut-offs (a trend is a moving level); its plan still covers 83.6 %.
+- Steady series unchanged. Bike Sharing: plan coverage 83.0 % casual (was 84.1 %), 78.3 % all (was 79.3 %), pinball 2.24 (was 2.20): a small cost on real data, inside the 95 % intervals.
+
+**Tests:** hand-built weeks (clean jump, drop, one odd week, a spike week followed by a normal one, < 4 weeks before, Poisson floor, all-zero history), adjustment, the 2–3-weeks-after test (on ≥ 80 %, off < 80 %), and false-alarm rates ≤ 2 % on four steady series. `changePoint.ts` added to the mutation run.
+
+**Gates:** tsc; lint; complexity (none grew); jest 2163 passed.
+
+---
+
+### CHG-115 — 2026-12-07 UTC
+**Type:** TEST RIGOR + SECURITY CI (round 2 of the frontier-standards audit, Pablo 2026-12-06; scorecard gap "no measured mutation score; no SAST or secret scan in CI")
+
+**Changed:**
+- Mutation testing with Stryker 10.1.1 (`npm run test:mutation`, `stryker.config.json`, `jest.mutation.config.js`: the app's Jest config with Stryker's Node environment and only the direct tests). Mutates `services/forecasting/selection.ts`, `services/forecasting/evaluation.ts`, `utils/autoAssignProof.ts`, `utils/schedulerMetrics.ts`. CI job `mutation` fails below 80 % and keeps the HTML / JSON report 90 days.
+- Measured: 76.8 % at first (evaluation.ts 67 %: `calibrationReport` had no hand-worked test, so boundary and band mutants survived). Added hand-worked tests: `calibrationReport` on 4 points with bound / plan boundaries, a point without an interval, two horizon bands, a 7-day horizon, pooled runs; the mirrored weighted lower conformal quantile (0.3 → 1, not 2); the conformal median of an even sample. Now **84.1 %** (evaluation.ts 84.8 %, selection.ts 82.3 %, autoAssignProof 95 %, schedulerMetrics 89.7 %). Many of the remaining survivors are equivalent mutants (1e-9 tolerances, `>=` vs `>` on continuous values).
+- `.github/workflows/security.yml`: CodeQL (javascript-typescript, security-extended) on PRs, main and weekly; gitleaks 8.21.2 (container) on the commits a PR or push adds.
+- `.gitignore`: `.stryker-tmp/`, `reports/mutation/`.
+
+**Not done / limits:** gitleaks was not run locally (downloading its binary was refused in this environment), so its first run is in CI. Mutation testing does not yet cover `services/labor` or the assigner (slow suites; next step, nightly).
+
+**Gates:** tsc 0 errors; lint; complexity (53 baselined, none grew); jest 2149 passed.
+
+---
+
+### CHG-114 — 2026-12-07 UTC
+**Type:** FIX + EVALUATION (Pablo, 2026-12-06: "are there any pending fixes and improvements to reach max in each dimension … retrace the analyses and fixes … DeepMind, Andrew Ng, Elon Musk and Alex Hormozi". Round 2 of the frontier-standards audit.)
+
+**Found (retraced, measured):**
+- A probe line from the CHG-113 investigation (`if (process.env.PROBE_NOWD && method === 'conformal') return pooled;`) was merged into `services/forecasting/selection.ts`. Harmless unless the variable is set, but a hidden switch in production code. Removed.
+- Small teams were over-staffed by about 1.5 people a day where an oracle at the same 80 % level needs 0.8 (CHG-113, §11 item 21). Cause: the plan rounded the P80 quantile **up**, which on 2–5 people adds about half a person a day on top of the quantile's own margin; the realised hit rate was 86 % against an 80 % target.
+- After a sudden level shift the 80 % intervals held 72 %: every backtest error counted the same, so the errors from before the jump kept the bounds narrow for weeks.
+
+**Changed:**
+- `services/forecasting/selection.ts`: `weightedQuantile` (weighted inverse CDF; the conformal variant uses ⌈p(W + 1)⌉ on the weights, and mirrors for p < 0.5 like the unweighted one) and recency weights in `errorModelFromBacktest`: origin k of n weighs 0.5^((n − 1 − k) / 4) (half-life `ERROR_HALF_LIFE_ORIGINS` = 4 origins; nonexchangeable split conformal, Barber, Candès, Ramdas & Tibshirani 2023). Equal weights give exactly the previous quantiles (tested). The weekday blend is unchanged.
+- `plannedHeadcount(q)` = nearest whole person to the service-level quantile (float noise rounded off first), shared by `statisticalForecast` (`required`) and the evaluation, so they cannot drift.
+- Probe line removed.
+
+**Measured** (`npm run eval:forecast`, 12 seeds, 8 held-out weekly origins, 14 days; `scripts/eval/results/forecast.json`):
+- Small team: over-staffing 1.03 / 0.98 people a day (was 1.49; oracle 0.80 / 0.79), days covered 86.2 % / 86.8 % (target 80 %).
+- Level shift: 80 % intervals hold 76.5 % / 77.1 % (was 72 %); planned headcount covers 73.4 % / 69.9 % of days (still below 80 %: the point forecast lags the jump; a change-point check is the next fix).
+- Stationary series: intervals 83.6–87.7 %, plans 81.6–86.8 %, skill vs seasonal naive 20–30 %. Bike Sharing (real): intervals 83–84 %, plan hit 79.3 % / 84.1 %.
+
+**Tests** (`services/forecasting/__tests__/evaluation.test.ts`): hand-worked weighted quantiles; equal weights = unweighted (both methods); a miss in the newest backtest origin moves the conformal P80 error from 0 to 10, the same miss in the oldest does not; nearest-person rounding (3.2 → 3, 3.5 → 4, 3.4999999999 → 4); small team hit ≥ 80 % and over-staffing < 1.15. Mutation checks: rounding back to ceil fails 2 tests; half-life → ∞ fails the recency test.
+
+**Gates:** tsc 0 errors; lint; complexity (53 baselined, none grew); jest 2143 passed; `test:drift` 5 variants passed; `eval:forecast` passed.
+
+---
+
 ### CHG-113 — 2026-12-01 UTC
 **Type:** EVALUATION + FIX (Pablo: "what level of SOTA techniques, validations, visualizations and reporting would DeepMind, Andrew Ng and Elon Musk ask for, and have we achieved it?" Scorecard published as an artifact; this change closes the top measurable gaps.)
 

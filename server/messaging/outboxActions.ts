@@ -23,6 +23,7 @@ import type { AuthContext } from '@/server/proxyAuth';
 import { codedError, type ServerErrorCode } from '@/utils/serverErrors';
 import { isUuid, newUuid } from '@/utils/schedulingValidation';
 import { isDateKey } from '@/utils/dateKeys';
+import { serverLog } from '../observability';
 
 type Result = { status: number; body: unknown };
 const ok = (body: unknown): Result => ({ status: 200, body });
@@ -66,7 +67,7 @@ export const rowToOutboxMessage = (row: OutboxRow) => ({
 const isMissing = (code?: string) => code === 'PGRST202' || code === '42883' || code === '42P01' || code === 'PGRST205';
 
 const outboxFailure = (context: string, error: { code?: string; message?: string }): Result => {
-  console.error(`[secure-proxy] ${context}:`, error.code ?? '', error.message ?? '');
+  serverLog('error', 'db.failure', { context, code: error.code ?? null, detail: error.message ?? null });
   if (error.code === 'P0002') return fail(404, 'Not found');
   // The message was replaced (the shift changed) or is being sent by a dispatcher.
   if (error.code === '55000') return failCoded(409, 'MESSAGE_REPLACED');

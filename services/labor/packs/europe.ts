@@ -52,7 +52,7 @@ export const EUROPE: Record<string, RulePack> = {
     baselineOnly: undefined,
     restBetweenShifts: { minHours: 11, cite: { source: 'Code du travail L3131-1', url: 'https://code.travail.gouv.fr/code-du-travail/l3131-1', confidence: 'medium' } },
     dailyTotalMax: { hours: 10, cite: { source: 'Code du travail L3121-18 (12 h by agreement)', url: 'https://code.travail.gouv.fr/code-du-travail/l3121-18', confidence: 'high' } },
-    weeklyOrdinaryMax: { hours: 35, cite: { source: 'Code du travail L3121-27 (hours above 35 are heures supplémentaires)', confidence: 'high' } },
+    weeklyOrdinaryMax: { hours: 35, cite: { source: 'Code du travail L3121-27 (hours above 35 are heures supplémentaires)', url: 'https://code.travail.gouv.fr/code-du-travail/l3121-27', confidence: 'high' } },
     weeklyMax: { hours: 48, cite: { source: 'Code du travail L3121-20', url: 'https://code.travail.gouv.fr/code-du-travail/l3121-20', confidence: 'high' } },
     averageWeeklyMax: [{ hours: 44, weeks: 12, cite: { source: 'Code du travail L3121-22 (46 h by agreement)', url: 'https://code.travail.gouv.fr/code-du-travail/l3121-22', confidence: 'high' } }],
     breaks: { triggers: [{ afterHours: 6, inclusive: true, minMinutes: 20 }], cite: { source: 'Code du travail L3121-16', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1911', confidence: 'high' } },
@@ -175,12 +175,12 @@ export const EUROPE: Record<string, RulePack> = {
     currency: 'PLN',
     baselineOnly: undefined,
     restBetweenShifts: { minHours: 11, cite: { source: 'Kodeks pracy art. 132', url: PL_MINISTRY, confidence: 'high' } },
-    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'Kodeks pracy art. 129', confidence: 'high' } },
-    weeklyOrdinaryMax: { hours: 40, cite: { source: 'Kodeks pracy art. 129 (average over the reference period)', confidence: 'high' } },
-    weeklyRest: { minHours: 35, cite: { source: 'Kodeks pracy art. 133', confidence: 'high' } },
+    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'Kodeks pracy art. 129', url: 'https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141', confidence: 'high' } },
+    weeklyOrdinaryMax: { hours: 40, cite: { source: 'Kodeks pracy art. 129 (average over the reference period)', url: 'https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141', confidence: 'high' } },
+    weeklyRest: { minHours: 35, cite: { source: 'Kodeks pracy art. 133', url: 'https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141', confidence: 'high' } },
     breaks: {
       triggers: [{ afterHours: 6, inclusive: true, minMinutes: 15 }, { afterHours: 9, minMinutes: 30 }, { afterHours: 16, minMinutes: 45 }],
-      cite: { source: 'Kodeks pracy art. 134', confidence: 'high' },
+      cite: { source: 'Kodeks pracy art. 134', url: 'https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141', confidence: 'high' },
     },
     // KP art. 151^7 §1: the night period is 8 hours that the employer sets
     // between 21:00 and 07:00. 22:00-06:00 is Horario's assumption (also the
@@ -197,8 +197,8 @@ export const EUROPE: Record<string, RulePack> = {
       dailyHours: 8,
       cite: { source: 'Kodeks pracy art. 151^7 §2-§5: a night worker (≥ 3 night hours in each 24 h, or ≥ 1/4 of working time in the reference period) may not work more than 8 hours in 24 h on particularly dangerous or physically or mentally strenuous work (list set by the employer; not for managers or rescue work)', url: PL_MINISTRY, confidence: 'high' },
     },
-    notice: { hours: 7 * 24, verdict: 'violation', cite: { source: 'gov.pl: schedule at least 1 week before the period', confidence: 'high' } },
-    minors: [{ ageFrom: 0, ageTo: 17, bannedWindows: [['22:00', '06:00']], cite: { source: 'gov.pl: no night work for minors', confidence: 'high' } }],
+    notice: { hours: 7 * 24, verdict: 'violation', cite: { source: 'Kodeks pracy art. 129 §3 (schedule at least 1 week before the period)', url: 'https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141', confidence: 'high' } },
+    minors: [{ ageFrom: 0, ageTo: 17, bannedWindows: [['22:00', '06:00']], cite: { source: 'Kodeks pracy art. 203 §1 (no night work for minors)', url: 'https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141', confidence: 'high' } }],
   },
   GB: {
     code: 'GB',

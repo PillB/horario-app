@@ -22,3 +22,6 @@ export const useViewer = (accountId: string): Viewer | null => {
   }, [accountId]);
   return viewer;
 };
+
+/** True once the server said this user manages the account; false while unknown or for a member. */
+export const useCanManage = (accountId: string): boolean => useViewer(accountId)?.canManage === true;

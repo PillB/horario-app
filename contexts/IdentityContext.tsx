@@ -29,6 +29,7 @@
 
 import React, { createContext, useContext, useEffect } from 'react';
 import { setTokenProvider } from '@/services/authToken';
+import { startEventSink } from '@/services/eventSink';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -92,6 +93,8 @@ function ClerkIdentityProvider({ children }: { children: React.ReactNode }) {
  * ClerkIdentityProvider can safely call useAuth().
  */
 export function IdentityProvider({ children }: { children: React.ReactNode }) {
+  // App events go to the server from here on (CHG-123); a batch waits while signed out.
+  useEffect(() => startEventSink(), []);
   if (AUTH_ENABLED) {
     return <ClerkIdentityProvider>{children}</ClerkIdentityProvider>;
   }

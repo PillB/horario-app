@@ -961,14 +961,21 @@ describe('onboarding flags come from server-confirmed rows (D9)', () => {
 
 describe('readWorkerExtras (CHG-111)', () => {
   const form: WorkerFormState = {
-    name: 'Ana', role: 'Cook', skills: '', birthDate: '', nightWorker: false, weeklyLimitOptOut: false, noFixedHours: false, phone: '', email: '',
+    name: 'Ana', role: 'Cook', skills: '', birthDate: '', nightWorker: false, weeklyLimitOptOut: false, noFixedHours: false, phone: '', email: '', hourlyRate: '',
   };
 
   it('stores a typed local number in E.164 and an empty field as null', () => {
     expect(readWorkerExtras({ ...form, phone: '987-654-321', email: '' }, '2026-11-30')).toEqual({
       ok: true,
-      values: { birthDate: null, nightWorker: false, weeklyLimitOptOut: false, noFixedHours: false, phone: '+51987654321', email: null },
+      values: { birthDate: null, nightWorker: false, weeklyLimitOptOut: false, noFixedHours: false, phone: '+51987654321', email: null, hourlyRate: null },
     });
+  });
+
+  // CHG-124: hourly pay as typed in Peru ("7,50") is stored as a number.
+  it('reads hourly pay with a decimal comma, and answers the key of a bad one', () => {
+    const ok = readWorkerExtras({ ...form, hourlyRate: '7,50' }, '2026-11-30');
+    expect(ok.ok && ok.values.hourlyRate).toBe(7.5);
+    expect(readWorkerExtras({ ...form, hourlyRate: '7.125' }, '2026-11-30')).toEqual({ ok: false, errorKey: 'workerPay.errors.RATE_DECIMALS', params: { max: '1000000' } });
   });
 
   it('answers the translation key of the first bad field', () => {

@@ -11,6 +11,7 @@ import { randomInt } from 'crypto';
 
 import { authenticate, type AuthContext } from '@/server/proxyAuth';
 import { jsonResponse, optionsResponse } from '@/server/http';
+import { serverLog } from '@/server/observability';
 
 export const runtime = 'nodejs';
 
@@ -55,7 +56,7 @@ async function handleCreate(db: SupabaseClient, ctx: AuthContext, channel: unkno
     .eq('status', 'pending')
     .maybeSingle();
   if (lookupError) {
-    console.error('[referrals] lookup failed', lookupError.message);
+    serverLog('error', 'referrals', { detail: ['lookup failed', lookupError.message].map((v) => String(v)).join(' ') });
     return fail(500, 'Failed to create referral');
   }
   if (existing && (!existing.expires_at || new Date(existing.expires_at) > new Date())) {
@@ -89,7 +90,7 @@ async function handleCreate(db: SupabaseClient, ctx: AuthContext, channel: unkno
       if (winner?.code) return { status: 200, body: { referralCode: winner.code } };
     }
     if (error.code !== '23505') {
-      console.error('[referrals] create failed', error.message);
+      serverLog('error', 'referrals', { detail: ['create failed', error.message].map((v) => String(v)).join(' ') });
       return fail(500, 'Failed to create referral');
     }
   }
@@ -100,7 +101,7 @@ async function handleRedeem(db: SupabaseClient, ctx: AuthContext, code: unknown)
   if (typeof code !== 'string' || !/^[A-Za-z0-9-]{4,32}$/.test(code.trim())) return fail(400, 'Missing or invalid code');
   const { data, error } = await db.rpc('redeem_referral', { p_code: code.trim(), p_user_id: ctx.userId });
   if (error) {
-    console.error('[referrals] redeem failed', error.message);
+    serverLog('error', 'referrals', { detail: ['redeem failed', error.message].map((v) => String(v)).join(' ') });
     return fail(500, 'Failed to redeem referral');
   }
   // One message for unknown, expired, exhausted or own codes, so codes can't be probed.
@@ -117,7 +118,7 @@ async function listOwn(db: SupabaseClient, ctx: AuthContext): Promise<ReferralRo
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) {
-    console.error('[referrals] list failed', error.message);
+    serverLog('error', 'referrals', { detail: ['list failed', error.message].map((v) => String(v)).join(' ') });
     return null;
   }
   return data as ReferralRow[];
@@ -143,7 +144,7 @@ export async function POST(req: Request): Promise<Response> {
 
   const db = getServiceClient();
   if (!db) {
-    console.error('[referrals] Supabase service credentials are not configured');
+    serverLog('error', 'referrals', { detail: ['Supabase service credentials are not configured'].map((v) => String(v)).join(' ') });
     return respond(fail(503, 'Database is not configured'));
   }
 

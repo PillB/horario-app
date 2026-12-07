@@ -15,6 +15,7 @@ import { SectionCard } from './SectionCard';
 import { WeekCalendar } from './WeekCalendar';
 import { TextActionButton } from './TextActionButton';
 import { CompliancePanel } from './CompliancePanel';
+import { LaborCostCard } from './LaborCostCard';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { PublishConfirm } from './PublishConfirm';
 import { WeekActions } from './WeekActions';
@@ -34,6 +35,8 @@ type StaffingGap = DemandForecast & { scheduled: number; gap: number };
 type ViewMode = 'list' | 'calendar';
 
 type Props = {
+  /** The week's labor cost card (CHG-124) is for managers only; hidden until known. */
+  canManage?: boolean;
   publishCelebration: { badgeVisible: boolean; confettiBurst: boolean };
   rosterByDate: Record<string, RosterShift[]>;
   handlePublishShift: (shiftId: string) => void;
@@ -447,6 +450,7 @@ const usePrintStyles = (enabled: boolean) => {
 };
 
 export const RosterSection = ({
+  canManage,
   publishCelebration,
   rosterByDate,
   handlePublishShift,
@@ -600,6 +604,14 @@ export const RosterSection = ({
       </View>
 
       <CompliancePanel result={compliance} weekStart={weekStartKey} />
+
+      <LaborCostCard
+        visible={canManage}
+        shifts={weekShifts}
+        locations={scheduleLocations.locations}
+        locationsLoaded={scheduleLocations.loaded}
+        weekStart={weekStartKey}
+      />
 
       <WeekActions
         weekStart={weekStartKey}

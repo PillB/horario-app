@@ -11,6 +11,7 @@
 import { isDateKey } from '@/utils/dateKeys';
 import { validateWorkerContact, type WorkerContact } from '@/utils/workerContactValidation';
 import { validateWorkerLabor, type WorkerLaborAttributes } from '@/utils/workerLaborValidation';
+import { validateWorkerPay } from '@/utils/workerPay';
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -57,7 +58,7 @@ const readId = (raw: Record<string, unknown>): { ok: true; id: string | undefine
 
 // ─── Workers ─────────────────────────────────────────────────────────────────
 
-export type WorkerInput = { id?: string; name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes> & Partial<WorkerContact>;
+export type WorkerInput = { id?: string; name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes> & Partial<WorkerContact> & { hourlyRate?: number | null };
 
 export const validateWorkerInput = (raw: unknown, today?: string): ValidationResult<WorkerInput> => {
   if (!isRecord(raw)) return fail('worker is required');
@@ -75,6 +76,9 @@ export const validateWorkerInput = (raw: unknown, today?: string): ValidationRes
   // Contact (CHG-111): phone normalized to E.164, email trimmed; absent stays absent.
   const contact = validateWorkerContact(raw);
   if (!contact.ok) return fail(contact.error);
+  // Hourly pay (CHG-124): absent stays absent, null clears.
+  const pay = validateWorkerPay(raw);
+  if (!pay.ok) return fail(pay.error);
   return {
     ok: true,
     value: {
@@ -84,6 +88,7 @@ export const validateWorkerInput = (raw: unknown, today?: string): ValidationRes
       skills: (skills as string[]).map((s) => s.trim()),
       ...labor.values,
       ...contact.values,
+      ...pay.values,
     },
   };
 };

@@ -72,6 +72,28 @@ jobs:
             scripts/benchmark/results/
           retention-days: 90
 
+  mutation:
+    name: Mutation score (Stryker, forecasting and metrics)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # stryker.config.json: mutates the pure forecasting, evaluation and metric modules, fails below
+      # the "break" score (CHG-115). Surviving mutants are listed in the report.
+      - run: npm run test:mutation
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: reports/mutation/
+          retention-days: 90
+
   database:
     name: Database isolation tests (local Supabase)
     runs-on: ubuntu-latest

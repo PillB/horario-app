@@ -8,7 +8,11 @@
  *
  *   npm run eval:forecast          prints the tables, writes scripts/eval/results/forecast.json
  *
- * The gate at the end fails the run when calibration leaves the band stated there.
+ * Each series is also forecast by strong comparison models (testUtils/baselines.ts: Theta,
+ * the M4 "Comb" benchmark, an equal-weight combination of the app's models), CHG-117.
+ *
+ * The gates at the end fail the run when the pipeline loses to seasonal naive, or falls more
+ * than 10 % behind the best comparison model.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +26,8 @@ import {
   type HoldoutRun,
 } from '@/services/forecasting/evaluation';
 import { DGPS, generate, trueQuantile, type Dgp } from '@/services/forecasting/testUtils/dgp';
+import { BASELINES } from '@/services/forecasting/testUtils/baselines';
+import { seasonalNaiveScale } from '@/services/forecasting/selection';
 import bike from './data/bikeSharingDaily.json';
 
 const SEEDS = Number(process.env.EVAL_SEEDS ?? 12);
@@ -34,7 +40,28 @@ type Row = {
   history: number | string;
   report: CalibrationReport;
   oracle?: { plannedHit: number; pinball: number; meanOverstaff: number };
+  /** Out-of-sample MASE of each comparison forecaster on the same origins (CHG-117). */
+  baselines: Record<string, number>;
 };
+
+/** MASE of a comparison forecaster at the run's origins: mean over origins, then over runs. */
+function baselineMase(runs: { run: HoldoutRun; y: number[] }[], horizon: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [name, forecaster] of Object.entries(BASELINES)) {
+    const perRun = runs.map(({ run, y }) => {
+      const perOrigin = run.origins.map(({ origin }) => {
+        const train = y.slice(0, origin);
+        const f = forecaster(train, horizon).map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+        let abs = 0;
+        for (let h = 0; h < horizon; h += 1) abs += Math.abs(y[origin + h] - f[h]);
+        return abs / horizon / seasonalNaiveScale(train);
+      });
+      return perOrigin.reduce((a, b) => a + b, 0) / perOrigin.length;
+    });
+    out[name] = perRun.reduce((a, b) => a + b, 0) / perRun.length;
+  }
+  return out;
+}
 
 /** What a forecaster that knew the true distribution would have planned on the same days. */
 function oracleScores(dgp: Dgp, n: number, runs: { run: HoldoutRun; y: number[] }[]) {
@@ -59,7 +86,7 @@ const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 const f2 = (x: number | null) => (x === null || Number.isNaN(x) ? '—' : x.toFixed(2));
 
 function format(rows: Row[]): string {
-  const head = ['series', 'days', 'MASE', 'naive', 'skill', 'reported', 'cov80 [95% CI]', 'width', 'P80 hit [95% CI]', 'oracle hit', 'pinball', 'oracle', 'overstaff', 'oracle'];
+  const head = ['series', 'days', 'MASE', 'naive', ...Object.keys(BASELINES), 'skill', 'reported', 'cov80 [95% CI]', 'width', 'P80 hit [95% CI]', 'oracle hit', 'pinball', 'oracle', 'overstaff', 'oracle'];
   const lines = rows.map((r) => {
     const x = r.report;
     return [
@@ -67,6 +94,7 @@ function format(rows: Row[]): string {
       String(r.history),
       f2(x.mase),
       f2(x.naiveMase),
+      ...Object.keys(BASELINES).map((b) => f2(r.baselines[b])),
       pct(x.skill),
       f2(x.reportedMase),
       `${pct(x.coverage.rate)} [${pct(x.coverage.ci95[0])}–${pct(x.coverage.ci95[1])}]`,
@@ -96,17 +124,20 @@ test('forecast evaluation', () => {
         history: n,
         report: calibrationReport(runs.map((r) => r.run)),
         oracle: oracleScores(dgp, n, runs),
+        baselines: baselineMase(runs, DEFAULT_HOLDOUT.horizon),
       });
     }
   }
   for (const column of ['casual', 'cnt'] as const) {
     const y = (bike[column] as number[]).map((v) => Math.ceil(v / 150));
     const run = holdoutRun(y, { origins: 52, step: 7, horizon: 14 }, DEFAULT_EVAL_OPTIONS);
+    const bikeBaselines = baselineMase([{ run, y }], 14);
     rows.push({
       name: `bike-${column}`,
       description: `UCI Bike Sharing ${column === 'casual' ? 'casual riders (weekend peak)' : 'all rentals'}, staff = ceil(rentals / 150), 52 weekly origins over 2012`,
       history: '2 years',
       report: calibrationReport([run]),
+      baselines: bikeBaselines,
     });
   }
   console.log(`Forecast evaluation, ${SEEDS} seeds per simulated row, holdout ${JSON.stringify(DEFAULT_HOLDOUT)}\n${format(rows)}`);
@@ -116,4 +147,12 @@ test('forecast evaluation', () => {
   // Gate: every series is forecast better than repeating last week, out of sample. The
   // calibration band itself is gated in services/forecasting/__tests__/evaluation.test.ts.
   expect(rows.filter((r) => !(r.report.skill > 0)).map((r) => `${r.name} ${r.history}: skill ${(100 * r.report.skill).toFixed(1)}%`)).toEqual([]);
+  // Gate (CHG-117): the pipeline stays within 10 % of the best strong comparison model
+  // (Theta, M4 Comb, equal-weight combination) on every series. Measured worst: 4 % behind
+  // the combination on real bike demand.
+  const behind = rows
+    .map((r) => ({ r, best: Math.min(...Object.values(r.baselines)) }))
+    .filter(({ r, best }) => r.report.mase > 1.1 * best)
+    .map(({ r, best }) => `${r.name} ${r.history}: MASE ${r.report.mase.toFixed(3)} vs best baseline ${best.toFixed(3)}`);
+  expect(behind).toEqual([]);
 }, 1_200_000);

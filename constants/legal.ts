@@ -112,6 +112,8 @@ export const TABLE_PRIVACY: Record<string, { category: DataCategory } | { person
   account_entitlements: { category: 'account' },
   onboarding_progress: { category: 'usage' },
   usage_limits: { category: 'usage' },
+  // App events (CHG-123): which screens and actions are used, solver and forecast results; the user as a pseudonym.
+  app_events: { category: 'usage' },
   referrals: { category: 'usage' },
   referral_redemptions: { category: 'usage' },
   shift_templates: { personal: false, why: 'Shift names, roles, times and head counts; no person is named.' },

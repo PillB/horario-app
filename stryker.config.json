@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "npm",
+  "testRunner": "jest",
+  "jest": {
+    "projectType": "custom",
+    "configFile": "jest.mutation.config.js",
+    "enableFindRelatedTests": false
+  },
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "services/forecasting/changePoint.ts",
+    "services/forecasting/selection.ts",
+    "services/forecasting/evaluation.ts",
+    "utils/autoAssignProof.ts",
+    "utils/schedulerMetrics.ts"
+  ],
+  "ignoreStatic": true,
+  "thresholds": {
+    "high": 85,
+    "low": 70,
+    "break": 80
+  },
+  "reporters": [
+    "clear-text",
+    "progress",
+    "json",
+    "html"
+  ],
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  },
+  "concurrency": 4,
+  "timeoutMS": 20000,
+  "tempDirName": ".stryker-tmp"
+}

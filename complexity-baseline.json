@@ -15,7 +15,6 @@
       "SchedulerScreen": 24
     },
     "app/api/secure-proxy+api.ts": {
-      "POST": 17,
       "adminGrantEntitlement": 20,
       "dispatch": 31,
       "forecastHistory": 17,
@@ -103,9 +102,6 @@
     },
     "services/optimizer/shiftOptimizer.ts": {
       "optimizeAssignments": 23
-    },
-    "services/shiftAssigner.ts": {
-      "assignShifts": 25
     },
     "services/syncQueue.ts": {
       "_flush": 21

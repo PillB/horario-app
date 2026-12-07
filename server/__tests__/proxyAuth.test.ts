@@ -215,7 +215,10 @@ describe('secure proxy route', () => {
   it('returns 503 without leaking details when the database is not configured', async () => {
     const res = await loadRoute().POST(request(signToken('u')));
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: 'Database is not configured' });
+    // The 5xx body carries the request id (CHG-123) and nothing else beyond the message.
+    const requestId = res.headers.get('X-Request-Id');
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await res.json()).toEqual({ error: 'Database is not configured', requestId });
   });
 
   it.each(['deleteWorker', 'deleteRosterShift', 'cancelSubscription'])(

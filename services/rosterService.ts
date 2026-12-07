@@ -43,6 +43,8 @@ export type DbWorker = {
   /** Contact (CHG-111): E.164 phone, email; null when not given. Absent on rows from an older proxy. */
   phone?: string | null;
   email?: string | null;
+  /** Hourly pay (CHG-124); null when not entered or the reader is not a manager. */
+  hourlyRate?: number | null;
   /** Set: former staff since then (CHG-110), kept for their past shifts. Absent on rows from an older proxy. */
   archivedAt?: string | null;
   createdAt?: string;
@@ -237,9 +239,9 @@ export const listWorkers = async (_accountId?: string): Promise<DbWorker[]> => o
  * was deleted).
  */
 export const upsertWorker = async (worker: Partial<DbWorker> & Pick<DbWorker, 'name' | 'role'>, ifUpdatedAt?: string): Promise<UpsertWorkerResult> => {
-  const { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours, phone, email } = worker;
+  const { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours, phone, email, hourlyRate } = worker;
   const result = await mutate<{ worker: DbWorker }>(
-    { action: 'upsertWorker', worker: { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours, phone, email }, ...(ifUpdatedAt ? { ifUpdatedAt } : {}) },
+    { action: 'upsertWorker', worker: { id, name, role, skills, birthDate, nightWorker, weeklyLimitOptOut, noFixedHours, phone, email, hourlyRate }, ...(ifUpdatedAt ? { ifUpdatedAt } : {}) },
     'Unable to save worker',
   );
   return result.success ? { success: true, worker: result.worker } : result;
