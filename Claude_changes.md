@@ -6,6 +6,13 @@
 
 ---
 
+### CHG-122 — 2026-12-07 UTC
+**Type:** CI FIX
+
+**Changed:** `.github/workflows/ci.yml` job `mutation`: timeout 40 → 60 min. Since CHG-118 every `forecastRole` also runs the 8-week recent check, so the forecasting tests do more work. The run on 1172e17 took 27.5 min; the run on c93e8c0 hit the 40 min limit and was cancelled. In that run, mutants in `selection.ts` that make the backtest return null slowed tests past Jest's timeout. Their later error ("reading 'origins'" in `holdoutRun`) then crashed the Stryker child process, 118 times, and every restart cost time. The score gate (80 %) is unchanged.
+
+---
+
 ### CHG-121 — 2026-12-07 UTC
 **Type:** VALIDATION + FIX (round 3; scorecard gap "mutation testing covers forecasting only, not the labor rules or the assigner")
 
