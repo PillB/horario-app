@@ -10,7 +10,7 @@
  *      signal multiplier so past events do not distort the baseline;
  *   2. pick a model by rolling-origin backtest (selection.ts);
  *   3. forecast, multiply by the target day's signal multiplier, and take the
- *      planned headcount at the service-level quantile, rounded up. A weekday that
+ *      planned headcount at the service-level quantile, to the nearest person. A weekday that
  *      was 0 in each of its last 4 weeks (CLOSED_WEEKDAY_WEEKS) is forecast 0.
  *
  * Dates are calendar keys ("YYYY-MM-DD") handled with utils/dateKeys.ts only,
@@ -23,6 +23,7 @@ import type { ForecastModelName } from './models';
 import {
   DEFAULT_BACKTEST,
   forecastSeries,
+  plannedHeadcount,
   type BacktestConfig,
   type IntervalSource,
   type ModelScore,
@@ -225,8 +226,8 @@ function forecastRole(pl: Plan, role: string, result: StatisticalForecastResult)
     const forecast: DemandForecast = {
       date,
       role,
-      // Rounded first so 3.0000000001 plans for 3, not 4.
-      required: Math.max(0, Math.ceil(round(p.atServiceLevel * m, 6))),
+      // The nearest whole person to the service-level quantile (CHG-114, see plannedHeadcount).
+      required: plannedHeadcount(p.atServiceLevel * m),
       expected: round(p.expected * m, 2),
       serviceLevel,
       model: fc.model,

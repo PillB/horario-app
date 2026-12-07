@@ -17,7 +17,7 @@
  *    1 − MASE ÷ naive MASE (Hyndman & Koehler 2006).
  *  - Interval coverage of [lower, upper] against the nominal level, with a Wilson score
  *    interval; mean width; Winkler (interval) score (Gneiting & Raftery 2007).
- *  - The planned headcount (the service-level quantile rounded up, as the app plans it):
+ *  - The planned headcount (the service-level quantile to the nearest person, as the app plans it):
  *    the share of days on which demand did not exceed it (target: the service level), and
  *    the pinball (quantile) loss of the unrounded quantile.
  *  - The same coverage and hit rate per horizon band (days 1–7, 8–14).
@@ -28,7 +28,7 @@
  * as a test.
  */
 import { fitSeasonalNaive, type ForecastModelName } from './models';
-import { DEFAULT_BACKTEST, forecastSeries, seasonalNaiveScale, type SeriesForecastOptions } from './selection';
+import { DEFAULT_BACKTEST, forecastSeries, plannedHeadcount, seasonalNaiveScale, type SeriesForecastOptions } from './selection';
 
 export type HoldoutConfig = {
   /** Held-out origins, newest first. */
@@ -59,7 +59,7 @@ export type HoldoutPoint = {
   upper: number | null;
   /** Unrounded service-level quantile. */
   atServiceLevel: number;
-  /** Planned headcount: atServiceLevel rounded up, as `statisticalForecast` plans it. */
+  /** Planned headcount: `plannedHeadcount(atServiceLevel)`, as `statisticalForecast` plans it. */
   planned: number;
   /** MASE scale of the training data at this origin. */
   scale: number;
@@ -74,8 +74,8 @@ export type HoldoutOrigin = {
 
 export type HoldoutRun = { points: HoldoutPoint[]; origins: HoldoutOrigin[] };
 
-/** The planned headcount from an unrounded quantile, exactly as `statisticalForecast` rounds it. */
-export const plannedHeadcount = (q: number): number => Math.max(0, Math.ceil(Math.round(q * 1e6) / 1e6));
+/** The planned headcount, shared with `statisticalForecast` so the two cannot drift. */
+export { plannedHeadcount };
 
 /** Runs the pipeline at each held-out origin on the history before it, and keeps every forecast with its outcome. */
 export function holdoutRun(

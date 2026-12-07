@@ -16,7 +16,7 @@ import {
   winklerScore,
   DEFAULT_EVAL_OPTIONS,
 } from '../evaluation';
-import { conformalQuantileSorted, quantileSorted } from '../selection';
+import { conformalQuantileSorted, errorModelFromBacktest, quantileSorted, weightedQuantile } from '../selection';
 import { DGPS, generate, trueQuantile } from '../testUtils/dgp';
 
 describe('scores (hand-worked)', () => {
@@ -39,9 +39,12 @@ describe('scores (hand-worked)', () => {
     expect(winklerScore(1, 4, 8, 0.2)).toBeCloseTo(4 + 10 * 3, 10);
   });
 
-  it('planned headcount rounds the quantile up, ignoring float noise', () => {
+  it('planned headcount is the nearest whole person to the quantile, ignoring float noise (CHG-114)', () => {
     expect(plannedHeadcount(3.0000000001)).toBe(3);
-    expect(plannedHeadcount(3.2)).toBe(4);
+    expect(plannedHeadcount(3.2)).toBe(3);
+    expect(plannedHeadcount(3.5)).toBe(4);
+    expect(plannedHeadcount(3.4999999999)).toBe(4); // float noise around a half rounds up
+    expect(plannedHeadcount(0.3)).toBe(0);
     expect(plannedHeadcount(-0.5)).toBe(0);
   });
 });
@@ -65,6 +68,41 @@ describe('conformal quantile', () => {
     expect(conformalQuantileSorted(sorted, 0.99)).toBe(9);
     expect(conformalQuantileSorted(sorted, 0.01)).toBe(1);
     expect(conformalQuantileSorted([], 0.5)).toBeNaN();
+  });
+});
+
+describe('weighted quantile (CHG-114)', () => {
+  const w = (pairs: [number, number][]) => pairs.map(([e, weight]) => ({ e, w: weight }));
+
+  it('with equal weights is exactly the unweighted quantile', () => {
+    const list = w([[1, 2], [2, 2], [3, 2], [4, 2], [5, 2]]);
+    expect(weightedQuantile(list, 0.8)).toBe(quantileSorted([1, 2, 3, 4, 5], 0.8));
+    expect(weightedQuantile(list, 0.9, 'conformal')).toBe(conformalQuantileSorted([1, 2, 3, 4, 5], 0.9));
+  });
+
+  it('lets heavy (recent) errors move the quantile: hand-worked', () => {
+    // Weights 1, 1, 1, 4 on errors 0, 1, 2, 10: total 7. Inverse CDF at 0.5 needs 3.5: 0 (1), 1 (2), 2 (3), 10 (7) → 10.
+    const list = w([[0, 1], [1, 1], [2, 1], [10, 4]]);
+    expect(weightedQuantile(list, 0.5)).toBe(10);
+    // At 0.4 it needs 2.8: reached at error 2 (cumulative 3).
+    expect(weightedQuantile(list, 0.4)).toBe(2);
+    // Conformal upper 0.6 needs 0.6 × (7 + 1) = 4.8: reached only at 10 (unweighted it would be 2).
+    expect(weightedQuantile(list, 0.6, 'conformal')).toBe(10);
+    // Conformal lower 0.1 mirrors the upper 0.9 of the negated errors: needs 7.2 of 8 → beyond the sample → the extreme, 0.
+    expect(weightedQuantile(list, 0.1, 'conformal')).toBeCloseTo(0, 10);
+  });
+
+  it('weighs newer backtest origins more, so a jump in the last origin moves the upper bound', () => {
+    // 7 horizons × 8 origins (oldest first). Only the newest origin missed, by 10.
+    // Equal weights: 1 miss in 8 is below the 20 % tail, so the conformal P80 error stays 0.
+    // Half-life 4 origins: the newest origin carries 1 / Σ 0.5^(j/4), j = 0..7 ≈ 21 % of the weight,
+    // so the P80 error becomes 10.
+    const errorsByH = Array.from({ length: 7 }, () => [0, 0, 0, 0, 0, 0, 0, 10]);
+    expect(errorModelFromBacktest(errorsByH, undefined, Infinity).quantile(4, 0.8, 'conformal')).toBe(0);
+    expect(errorModelFromBacktest(errorsByH).quantile(4, 0.8, 'conformal')).toBe(10);
+    // The same miss in the oldest origin carries ≈ 6 % and does not move it.
+    const old = errorsByH.map((list) => [...list].reverse());
+    expect(errorModelFromBacktest(old).quantile(4, 0.8, 'conformal')).toBe(0);
   });
 });
 
@@ -120,6 +158,12 @@ describe('calibration on simulated businesses with a known truth', () => {
       skillPositive: true,
       planHit: true,
     });
+  });
+
+  it('small team: the plan stays at the service level without the extra person a day (CHG-114: was 1.49 over demand, the oracle 0.79)', () => {
+    const r = pooled('small-team', 365);
+    const summary = `small-team: plan covered ${(100 * r.plannedHit.rate).toFixed(1)}% of days, ${r.meanOverstaff.toFixed(2)} people/day above demand`;
+    expect({ summary, ok: r.plannedHit.rate >= 0.8 && r.meanOverstaff < 1.15 }).toEqual({ summary, ok: true });
   });
 
   it('the oracle quantile of a Poisson(6) day is 8 at 80 % (P(Y ≤ 7) = 0.744, P(Y ≤ 8) = 0.847)', () => {

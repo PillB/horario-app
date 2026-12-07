@@ -180,6 +180,41 @@ export const WEEKDAY_SHRINKAGE = 20;
 
 export type QuantileMethod = 'interpolated' | 'conformal';
 
+/**
+ * Half-life, in backtest origins (a week apart), of the weight of a backtest error
+ * (CHG-114). Measured with `npm run eval:forecast`: see Claude_changes.md CHG-114.
+ */
+export const ERROR_HALF_LIFE_ORIGINS = 4;
+
+export type WeightedError = { e: number; w: number };
+
+const sortWeighted = (list: WeightedError[]): WeightedError[] => [...list].sort((a, b) => a.e - b.e);
+
+/**
+ * Quantile p of weighted errors. 'conformal': the weighted conformal quantile
+ * (Barber et al. 2023): the smallest error whose cumulative weight reaches p × (total + the
+ * test point's weight 1) for an upper level, mirrored for a lower one; beyond the sample it
+ * is the extreme error. Otherwise, with equal weights, the type-7 quantile, and with unequal
+ * weights the weighted inverse CDF.
+ */
+export function weightedQuantile(sorted: readonly WeightedError[], p: number, method?: QuantileMethod): number {
+  if (!sorted.length) return NaN;
+  const equal = sorted.every((x) => x.w === sorted[0].w);
+  if (equal) return quantileBy(method)(sorted.map((x) => x.e), p);
+  if (method === 'conformal' && p < 0.5) {
+    const mirrored = sorted.map((x) => ({ e: -x.e, w: x.w })).reverse();
+    return -weightedQuantile(mirrored, 1 - p, method);
+  }
+  const total = sorted.reduce((sum, x) => sum + x.w, 0);
+  const target = method === 'conformal' ? p * (total + 1) : p * total;
+  let cumulative = 0;
+  for (const x of sorted) {
+    cumulative += x.w;
+    if (cumulative >= target - 1e-12) return x.e;
+  }
+  return sorted[sorted.length - 1].e;
+}
+
 const quantileBy = (method: QuantileMethod | undefined) =>
   method === 'conformal' ? conformalQuantileSorted : quantileSorted;
 
@@ -213,40 +248,46 @@ export type ErrorModel = {
 export function errorModelFromBacktest(
   errorsByH: number[][],
   weekdays?: { origins: readonly number[]; length: number },
+  halfLifeOrigins: number = ERROR_HALF_LIFE_ORIGINS,
 ): ErrorModel {
   const H = errorsByH.length;
-  const all = errorsByH.flat().sort((a, b) => a - b);
+  const origins = Math.max(0, ...errorsByH.map((list) => list.length));
+  // Newer origins weigh more (nonexchangeable conformal, Barber et al. 2023): after a jump in
+  // demand the newest errors show it, and the quantiles follow within a couple of weeks.
+  const weightOf = (k: number) => Math.pow(0.5, (origins - 1 - k) / halfLifeOrigins);
+  const tagged = errorsByH.map((list) => list.map((e, k): WeightedError => ({ e, w: weightOf(k) })));
+  const all = sortWeighted(tagged.flat());
   if (all.length < MIN_INTERVAL_ERRORS) return NO_ERRORS;
-  const windows: number[][] = [];
+  const windows: WeightedError[][] = [];
   for (let h = 1; h <= H; h += 1) {
-    const pooled: number[] = [];
-    for (let k = Math.max(1, h - HORIZON_WINDOW); k <= Math.min(H, h + HORIZON_WINDOW); k += 1) pooled.push(...errorsByH[k - 1]);
-    windows.push(pooled.length >= MIN_WINDOW_ERRORS ? pooled.sort((a, b) => a - b) : all);
+    const pooled: WeightedError[] = [];
+    for (let k = Math.max(1, h - HORIZON_WINDOW); k <= Math.min(H, h + HORIZON_WINDOW); k += 1) pooled.push(...tagged[k - 1]);
+    windows.push(pooled.length >= MIN_WINDOW_ERRORS ? sortWeighted(pooled) : all);
   }
-  // Errors by weekday phase (series index mod 7): errorsByH[h − 1][k] is for index origins[k] + h − 1.
-  const byPhase: number[][] = Array.from({ length: SEASON }, () => []);
-  if (weekdays) {
-    errorsByH.forEach((errors, hi) =>
-      errors.forEach((e, k) => {
-        const o = weekdays.origins[k];
-        if (o !== undefined) byPhase[(o + hi) % SEASON].push(e);
-      }),
-    );
-    for (const list of byPhase) list.sort((a, b) => a - b);
-  }
+  const byPhase = weekdays ? errorsByPhase(tagged, weekdays.origins) : [];
   return {
     source: 'backtest',
     quantile: (h, p, method) => {
-      const q = quantileBy(method);
       const step = Math.max(1, Math.round(h));
-      const pooled = q(windows[Math.min(H, step) - 1], p);
-      if (process.env.PROBE_NOWD && method === 'conformal') return pooled;
+      const pooled = weightedQuantile(windows[Math.min(H, step) - 1], p, method);
       const own = weekdays ? byPhase[(weekdays.length - 1 + step) % SEASON] : [];
       if (own.length < MIN_WEEKDAY_ERRORS) return pooled;
       const w = own.length / (own.length + WEEKDAY_SHRINKAGE);
-      return w * q(own, p) + (1 - w) * pooled;
+      return w * weightedQuantile(own, p, method) + (1 - w) * pooled;
     },
   };
+}
+
+/** Errors by weekday phase (series index mod 7): tagged[h − 1][k] is for index origins[k] + h − 1. */
+function errorsByPhase(tagged: WeightedError[][], origins: readonly number[]): WeightedError[][] {
+  const byPhase: WeightedError[][] = Array.from({ length: SEASON }, () => []);
+  tagged.forEach((errors, hi) =>
+    errors.forEach((x, k) => {
+      const o = origins[k];
+      if (o !== undefined) byPhase[(o + hi) % SEASON].push(x);
+    }),
+  );
+  return byPhase.map(sortWeighted);
 }
 
 /**
@@ -275,6 +316,16 @@ export function errorModelInSample(y: ArrayLike<number>): ErrorModel {
 }
 
 const NO_ERRORS: ErrorModel = { source: 'none', quantile: () => 0 };
+
+/**
+ * Planned headcount from the service-level quantile of demand (CHG-114). Demand is a whole
+ * number of people, so the plan is the service-level quantile of the pseudo-outcomes
+ * (forecast + each backtest error) rounded to the nearest person: the smallest whole number
+ * that covers the service level of them. Rounding up instead (before CHG-114) planned about
+ * half a person a day more than needed: on a team of two or three it covered 94 % of days
+ * at an 80 % service level (`npm run eval:forecast`). Float noise is removed first.
+ */
+export const plannedHeadcount = (q: number): number => Math.max(0, Math.round(Math.round(q * 1e6) / 1e6));
 
 // ─── One series end to end ───────────────────────────────────────────────────
 

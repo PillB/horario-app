@@ -6,6 +6,30 @@
 
 ---
 
+### CHG-114 — 2026-12-07 UTC
+**Type:** FIX + EVALUATION (Pablo, 2026-12-06: "are there any pending fixes and improvements to reach max in each dimension … retrace the analyses and fixes … DeepMind, Andrew Ng, Elon Musk and Alex Hormozi". Round 2 of the frontier-standards audit.)
+
+**Found (retraced, measured):**
+- A probe line from the CHG-113 investigation (`if (process.env.PROBE_NOWD && method === 'conformal') return pooled;`) was merged into `services/forecasting/selection.ts`. Harmless unless the variable is set, but a hidden switch in production code. Removed.
+- Small teams were over-staffed by about 1.5 people a day where an oracle at the same 80 % level needs 0.8 (CHG-113, §11 item 21). Cause: the plan rounded the P80 quantile **up**, which on 2–5 people adds about half a person a day on top of the quantile's own margin; the realised hit rate was 86 % against an 80 % target.
+- After a sudden level shift the 80 % intervals held 72 %: every backtest error counted the same, so the errors from before the jump kept the bounds narrow for weeks.
+
+**Changed:**
+- `services/forecasting/selection.ts`: `weightedQuantile` (weighted inverse CDF; the conformal variant uses ⌈p(W + 1)⌉ on the weights, and mirrors for p < 0.5 like the unweighted one) and recency weights in `errorModelFromBacktest`: origin k of n weighs 0.5^((n − 1 − k) / 4) (half-life `ERROR_HALF_LIFE_ORIGINS` = 4 origins; nonexchangeable split conformal, Barber, Candès, Ramdas & Tibshirani 2023). Equal weights give exactly the previous quantiles (tested). The weekday blend is unchanged.
+- `plannedHeadcount(q)` = nearest whole person to the service-level quantile (float noise rounded off first), shared by `statisticalForecast` (`required`) and the evaluation, so they cannot drift.
+- Probe line removed.
+
+**Measured** (`npm run eval:forecast`, 12 seeds, 8 held-out weekly origins, 14 days; `scripts/eval/results/forecast.json`):
+- Small team: over-staffing 1.03 / 0.98 people a day (was 1.49; oracle 0.80 / 0.79), days covered 86.2 % / 86.8 % (target 80 %).
+- Level shift: 80 % intervals hold 76.5 % / 77.1 % (was 72 %); planned headcount covers 73.4 % / 69.9 % of days (still below 80 %: the point forecast lags the jump; a change-point check is the next fix).
+- Stationary series: intervals 83.6–87.7 %, plans 81.6–86.8 %, skill vs seasonal naive 20–30 %. Bike Sharing (real): intervals 83–84 %, plan hit 79.3 % / 84.1 %.
+
+**Tests** (`services/forecasting/__tests__/evaluation.test.ts`): hand-worked weighted quantiles; equal weights = unweighted (both methods); a miss in the newest backtest origin moves the conformal P80 error from 0 to 10, the same miss in the oldest does not; nearest-person rounding (3.2 → 3, 3.5 → 4, 3.4999999999 → 4); small team hit ≥ 80 % and over-staffing < 1.15. Mutation checks: rounding back to ceil fails 2 tests; half-life → ∞ fails the recency test.
+
+**Gates:** tsc 0 errors; lint; complexity (53 baselined, none grew); jest 2143 passed; `test:drift` 5 variants passed; `eval:forecast` passed.
+
+---
+
 ### CHG-113 — 2026-12-01 UTC
 **Type:** EVALUATION + FIX (Pablo: "what level of SOTA techniques, validations, visualizations and reporting would DeepMind, Andrew Ng and Elon Musk ask for, and have we achieved it?" Scorecard published as an artifact; this change closes the top measurable gaps.)
 
