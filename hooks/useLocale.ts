@@ -165,6 +165,29 @@ export function formatNumber(n: number, langCode: LangCode): string {
   }
 }
 
+/**
+ * Currencies written with a symbol before the amount where Intl falls back to
+ * the ISO code: soles are "S/ 75.00" in Peru (BCRP style), while Intl's
+ * en / es data print "PEN 75.00" / "75,00 PEN".
+ */
+const MONEY_PREFIX: Readonly<Record<string, string>> = { PEN: 'S/ ' };
+
+/**
+ * An amount of money in `currency` (ISO 4217), with the language's separators:
+ * formatMoney(1040, 'USD', 'en') → '$1,040.00', formatMoney(75, 'PEN', 'es')
+ * → 'S/ 75,00'. Falls back to "75.00 XYZ" when the runtime's Intl lacks the currency.
+ */
+export function formatMoney(amount: number, currency: string, langCode: LangCode): string {
+  const bcp47 = LANG_TO_BCP47[langCode] ?? 'en-US';
+  try {
+    const prefix = MONEY_PREFIX[currency];
+    if (prefix) return prefix + new Intl.NumberFormat(bcp47, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+    return new Intl.NumberFormat(bcp47, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
 // ─── Hook types ───────────────────────────────────────────────────────────────
 
 export type TFunction = (path: string, params?: Record<string, string>) => string;

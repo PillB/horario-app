@@ -1524,6 +1524,37 @@ export const en = {
       EMAIL_INVALID: 'Enter an email such as name@example.com.',
     },
   },
+  workerPay: {
+    rateLabel: 'Hourly pay (optional)',
+    ratePlaceholder: '7.50',
+    rateHint: 'Pay per hour in the currency of the location this person works at. Only managers see it. Used for the week\'s labor cost',
+    errors: {
+      RATE_INVALID: 'Enter the hourly pay as a number, such as 7.50.',
+      RATE_RANGE: 'Hourly pay must be between 0 and {max}.',
+      RATE_DECIMALS: 'Hourly pay takes at most 2 decimals.',
+    },
+  },
+  laborCost: {
+    title: 'Labor cost, week of {date}',
+    noRates: 'Add each person\'s hourly pay in the Team step to see what this week costs.',
+    base: 'Base pay: {amount} for {h} h',
+    premium: '{rule}: {amount} ({h} h)',
+    unrated: 'Not in the total, no hourly pay yet: {names}.',
+    unpriced: 'Not priced: {h} h of {rule}. The surcharge depends on the law or the contract; check it with your payroll.',
+    notCosted: '{n} shift(s) without a location or template are not counted.',
+    scope: 'Pay for the hours on this roster, Monday to Sunday. Employer contributions, bonuses and benefits are not included.',
+    rule: {
+      overtimeAt: 'Overtime at {m}×',
+      night: 'Night premium',
+      clopening: 'Short-rest premium',
+      overtimeCap: 'Overtime above the weekly limit',
+      weeklyRest: 'Work on the weekly rest',
+      dailyOvertime: 'daily overtime',
+      weeklyOvertime: 'weekly overtime',
+      spreadOfHours: 'spread of hours',
+      byClock: 'hours paid by the clock (time change)',
+    },
+  },
   outbox: {
     title: 'Messages to send ({n})',
     regionA11y: 'Messages to send to your team this week',
@@ -2203,7 +2234,7 @@ export const en = {
         },
         staff: {
           title: 'Your staff (entered by the business)',
-          body: 'Name, role and skills; optionally birth date, night-worker status, opting out of the weekly hours limit and having no fixed hours; contact details if the business adds them; the weekdays and hours each person can work; days off with their reason; and whether the person is former staff. When a staff member links their own account to their name: which account it is, and the claim with who confirmed or rejected it and when. Requests staff make in the app: time off (dates, reason, the answer and who gave it) and shift swaps or give-aways (the shift, who offered it, who took it, and the manager’s answer). Who sees what: managers see all of it, and the hours report and its downloads are for managers only. A staff member signed in to the team sees the roster and the team list, their own requests, shifts offered to them or to their role, their own attendance only, and the dates of coworkers’ days off without the reason. When a person leaves, the link to their account is removed and their open requests are closed.',
+          body: 'Name, role and skills; optionally birth date, night-worker status, opting out of the weekly hours limit and having no fixed hours; contact details if the business adds them; hourly pay if the business adds it, which only managers see, to show the week\'s labor cost; the weekdays and hours each person can work; days off with their reason; and whether the person is former staff. When a staff member links their own account to their name: which account it is, and the claim with who confirmed or rejected it and when. Requests staff make in the app: time off (dates, reason, the answer and who gave it) and shift swaps or give-aways (the shift, who offered it, who took it, and the manager’s answer). Who sees what: managers see all of it, and the hours report and its downloads are for managers only. A staff member signed in to the team sees the roster and the team list, their own requests, shifts offered to them or to their role, their own attendance only, and the dates of coworkers’ days off without the reason. When a person leaves, the link to their account is removed and their open requests are closed.',
         },
         schedule: {
           title: 'Schedule',

@@ -30,6 +30,8 @@ export type Worker = {
   /** Contact (CHG-111): E.164 phone for WhatsApp, email; null when not given. */
   phone?: string | null;
   email?: string | null;
+  /** Hourly pay in the work location's currency (CHG-124); null when not entered. Managers only. */
+  hourlyRate?: number | null;
 };
 
 export type OnboardingStep = {

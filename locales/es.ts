@@ -508,6 +508,37 @@ export const es = {
       EMAIL_INVALID: 'Escribe un correo como nombre@ejemplo.com.',
     },
   },
+  workerPay: {
+    rateLabel: 'Pago por hora (opcional)',
+    ratePlaceholder: '7,50',
+    rateHint: 'Pago por hora en la moneda del local donde trabaja esta persona. Solo lo ven los administradores. Se usa para el costo laboral de la semana',
+    errors: {
+      RATE_INVALID: 'Escribe el pago por hora como número, por ejemplo 7,50.',
+      RATE_RANGE: 'El pago por hora debe estar entre 0 y {max}.',
+      RATE_DECIMALS: 'El pago por hora admite hasta 2 decimales.',
+    },
+  },
+  laborCost: {
+    title: 'Costo laboral, semana del {date}',
+    noRates: 'Agrega el pago por hora de cada persona en el paso Equipo para ver cuánto cuesta esta semana.',
+    base: 'Pago base: {amount} por {h} h',
+    premium: '{rule}: {amount} ({h} h)',
+    unrated: 'Fuera del total, sin pago por hora todavía: {names}.',
+    unpriced: 'Sin precio: {h} h de {rule}. El recargo depende de la ley o del contrato; revísalo con tu planilla.',
+    notCosted: '{n} turno(s) sin local o sin plantilla no se cuentan.',
+    scope: 'Pago por las horas de este horario, de lunes a domingo. No incluye aportes del empleador (EsSalud), gratificaciones, CTS ni otros beneficios.',
+    rule: {
+      overtimeAt: 'Horas extra a {m}×',
+      night: 'Recargo nocturno',
+      clopening: 'Recargo por descanso corto',
+      overtimeCap: 'Horas extra sobre el límite semanal',
+      weeklyRest: 'Trabajo en el descanso semanal',
+      dailyOvertime: 'horas extra diarias',
+      weeklyOvertime: 'horas extra semanales',
+      spreadOfHours: 'amplitud de jornada',
+      byClock: 'horas pagadas según el reloj (cambio de hora)',
+    },
+  },
   outbox: {
     title: 'Mensajes por enviar ({n})',
     regionA11y: 'Mensajes por enviar a tu equipo esta semana',
@@ -943,7 +974,7 @@ export const es = {
         },
         staff: {
           title: 'Tu personal (lo ingresa el negocio)',
-          body: 'Nombre, rol y habilidades; de forma opcional, fecha de nacimiento, si trabaja de noche, si renunció al límite de horas semanales y si no tiene horario fijo; datos de contacto si el negocio los agrega; los días y horas en que cada persona puede trabajar; los días libres con su motivo; y si la persona ya no trabaja en el negocio. Cuando alguien del equipo vincula su propia cuenta con su nombre: qué cuenta es, y la solicitud con quién la confirmó o rechazó y cuándo. Las solicitudes que el equipo hace en la app: días libres (fechas, motivo, la respuesta y quién la dio) y cambios o cesiones de turno (el turno, quién lo ofreció, quién lo tomó y la respuesta del encargado). Quién ve qué: los encargados ven todo, y el informe de horas y sus descargas son solo para encargados. Una persona del equipo que inició sesión ve el horario y la lista del equipo, sus propias solicitudes, los turnos ofrecidos a ella o a su rol, solo su propia asistencia, y las fechas de los días libres de sus compañeros sin el motivo. Cuando una persona deja el negocio, se quita el vínculo con su cuenta y se cierran sus solicitudes abiertas.',
+          body: 'Nombre, rol y habilidades; de forma opcional, fecha de nacimiento, si trabaja de noche, si renunció al límite de horas semanales y si no tiene horario fijo; datos de contacto si el negocio los agrega; el pago por hora si el negocio lo agrega, que solo ven los administradores, para mostrar el costo laboral de la semana; los días y horas en que cada persona puede trabajar; los días libres con su motivo; y si la persona ya no trabaja en el negocio. Cuando alguien del equipo vincula su propia cuenta con su nombre: qué cuenta es, y la solicitud con quién la confirmó o rechazó y cuándo. Las solicitudes que el equipo hace en la app: días libres (fechas, motivo, la respuesta y quién la dio) y cambios o cesiones de turno (el turno, quién lo ofreció, quién lo tomó y la respuesta del encargado). Quién ve qué: los encargados ven todo, y el informe de horas y sus descargas son solo para encargados. Una persona del equipo que inició sesión ve el horario y la lista del equipo, sus propias solicitudes, los turnos ofrecidos a ella o a su rol, solo su propia asistencia, y las fechas de los días libres de sus compañeros sin el motivo. Cuando una persona deja el negocio, se quita el vínculo con su cuenta y se cierran sus solicitudes abiertas.',
         },
         schedule: {
           title: 'Horario',

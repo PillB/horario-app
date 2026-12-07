@@ -6,6 +6,30 @@
 
 ---
 
+### CHG-124 — 2026-12-07 UTC
+**Type:** FEATURE (round 3; scorecard gap "business value": the roster showed hours and labor-rule findings but never what a week costs; coordinator note: labor cost in soles, without the artifact app)
+
+**Changed:**
+- **Hourly pay per person.** Migration `20261207000122_worker_hourly_rate.sql`: `workers.hourly_rate numeric(10,2)`, null or 0..1,000,000 (check `workers_hourly_rate_range`). The ceiling must hold pesos an hour (Colombia, Chile, Argentina), so it cannot catch a monthly salary in soles typed as hourly; the card shows hours next to the money, where that slip shows.
+  - `utils/workerPay.ts`: `parseHourlyRate` (form: '' → null, "7,50" read as 7.5, thousands separators refused, at most 2 decimals compared in cents), `validateWorkerPay` (payload: absent keeps, null clears), `rateFromRow` (PostgREST sends numeric as a string).
+  - `validateWorkerInput` reads `hourlyRate`; the proxy stores it on `upsertWorker` and `importWorkers` (`payColumns`), returns it in `rowToWorker`, and **`listWorkers` sends `hourlyRate: null` to a member**: a coworker's pay is managers only.
+  - Worker form: "Hourly pay (optional)" under the contact fields; Edit loads it.
+- **The week's labor cost.** `services/labor/laborCost.ts` (`weekLaborCost`), Monday to Sunday of the visible roster week, one total per currency (the location's labor pack currency: PEN in Peru):
+  - base = hours worked × rate;
+  - premium = the pack's overtime bands (US, Canada) and every premium finding with a multiplier (night premium, clopening hours, Mexico above the weekly overtime cap, paid weekly rest) at rate × (multiplier − 1), plus fixed premiums in the pack's currency;
+  - shown, not hidden: people without a rate (hours counted, money not), premium hours the engine flags without a price (Peru and Mexico daily overtime, spread of hours, pay by the clock), Poland's night premium (on the minimum wage, not the person's rate), shifts without a location or template.
+  - Not included and said on the card: employer contributions (EsSalud), gratificaciones, CTS, benefits; a premium caused by a shift before Monday.
+- `components/scheduler/LaborCostCard.tsx` on the roster step under the labor-rule findings, managers only (`useCanManage`, from `whoAmI`; hidden while unknown). `formatMoney` in `hooks/useLocale.ts` writes soles as "S/ 1,234.50".
+- Privacy Policy (en, es) lists hourly pay and that only managers see it.
+
+**Tests:**
+- `services/labor/__tests__/laborCost.test.ts` (10), amounts worked out by hand from the law: US 40 h at $20 = $800; 48 h = 40 × 20 + 8 × 30 = $1,040; California 13 h day = 8 h + 4 h at 1.5× + 1 h at 2×; Colombia 8 night hours × COP 8,000 × 0.35 = 22,400; Peru 10 h day in soles with 2 h unpriced; Poland night premium unpriced; unrated people; week bounds; two currencies.
+- `utils/__tests__/workerPay.test.ts` (23), `hooks/__tests__/formatMoney.test.ts` (3), `components/__tests__/LaborCostCard.test.tsx` (6, includes hidden for a member), `workersProxy.test.ts` (+5 refusals before the database), `readWorkerExtras` (+1).
+- `schedulingPermissions.integration.test.ts` (+1, local Supabase in CI): stored and read back as a number, `null` for a member, the table refuses -1 (23514), an edit without the rate keeps it, null clears it.
+- Full suite: 2324 passed, 82 skipped. tsc, lint and lint:complexity passed (no baselined function grew).
+
+---
+
 ### CHG-123 — 2026-12-07 UTC
 **Type:** FEATURE (round 3; scorecard gap "production observability": logs were free text, and analytics events never left the device)
 

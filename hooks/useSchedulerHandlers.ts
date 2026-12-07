@@ -26,6 +26,7 @@ import {
 } from '@/utils/schedulerUtils';
 import { addDaysToKey, autoAssignWeekDates, isDateKey, todayKey } from '@/utils/dateKeys';
 import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
+import { HOURLY_RATE_MAX, parseHourlyRate } from '@/utils/workerPay';
 import { MIN_WORKER_AGE, validateBirthDate } from '@/utils/workerLaborValidation';
 import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
@@ -117,6 +118,8 @@ export type WorkerFormState = {
   /** As typed; normalized to E.164 when saved (CHG-111). */
   phone: string;
   email: string;
+  /** As typed ("7.50" or "7,50"); '' = not entered (CHG-124). */
+  hourlyRate: string;
 };
 
 const EMPTY_WORKER_FORM: WorkerFormState = {
@@ -129,11 +132,12 @@ const EMPTY_WORKER_FORM: WorkerFormState = {
   noFixedHours: false,
   phone: '',
   email: '',
+  hourlyRate: '',
 };
 
 type WorkerExtras = {
   birthDate: string | null; nightWorker: boolean; weeklyLimitOptOut: boolean; noFixedHours: boolean;
-  phone: string | null; email: string | null;
+  phone: string | null; email: string | null; hourlyRate: number | null;
 };
 
 /**
@@ -151,6 +155,8 @@ export const readWorkerExtras = (
   if (!phone.ok) return { ok: false, errorKey: `workerContact.errors.${phone.code}` };
   const email = normalizeEmail(form.email);
   if (!email.ok) return { ok: false, errorKey: `workerContact.errors.${email.code}` };
+  const rate = parseHourlyRate(form.hourlyRate);
+  if (!rate.ok) return { ok: false, errorKey: `workerPay.errors.${rate.code}`, params: { max: String(HOURLY_RATE_MAX) } };
   return {
     ok: true,
     values: {
@@ -160,6 +166,7 @@ export const readWorkerExtras = (
       noFixedHours: form.noFixedHours,
       phone: phone.value,
       email: email.value,
+      hourlyRate: rate.value,
     },
   };
 };
@@ -1468,6 +1475,7 @@ export function useSchedulerHandlers() {
         noFixedHours: worker.noFixedHours ?? false,
         phone: worker.phone ?? '',
         email: worker.email ?? '',
+        hourlyRate: worker.hourlyRate == null ? '' : String(worker.hourlyRate),
       });
     },
     [workers]

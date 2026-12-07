@@ -80,6 +80,17 @@ describe('secure proxy worker labor attributes (no database)', () => {
     expect(await upsert({ ...valid, ...contact })).toEqual({ status: 400, body: { error: message } });
   });
 
+  // CHG-124: hourly pay, checked before the database.
+  it.each([
+    ['a rate sent as text', { hourlyRate: '7.50' }, 'hourly pay must be a number, such as 7.50'],
+    ['a negative rate', { hourlyRate: -1 }, 'hourly pay must be between 0 and 1000000'],
+    ['a rate above the maximum', { hourlyRate: 1_000_000.01 }, 'hourly pay must be between 0 and 1000000'],
+    ['a rate with three decimals', { hourlyRate: 7.125 }, 'hourly pay takes at most 2 decimals'],
+    ['a rate sent as an object', { hourlyRate: { amount: 7 } }, 'hourly pay must be a number, such as 7.50'],
+  ])('rejects %s with 400', async (_label, pay, message) => {
+    expect(await upsert({ ...valid, ...pay })).toEqual({ status: 400, body: { error: message } });
+  });
+
   it('checks every imported row\'s phone before the database', async () => {
     const res = await post({ action: 'importWorkers', workers: [{ id: '11111111-1111-4111-8111-111111111111', name: 'Ana', role: 'Cook', skills: [], phone: '12' }] });
     expect(res.status).toBe(400);

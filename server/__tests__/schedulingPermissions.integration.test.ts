@@ -141,6 +141,25 @@ describeIfDb('scheduling permissions and roster notified (local Supabase)', () =
       expect((await asMember({ action: 'listPosSales' })).body.rows).toEqual([]);
     });
 
+    // CHG-124: hourly pay is stored for the manager and never sent to a member.
+    it('keeps hourly pay for managers: stored as numeric, read back as a number, null for a member', async () => {
+      const saved = await asAdmin({ action: 'upsertWorker', worker: { id: worker2, name: 'Bea', role: 'Cook', hourlyRate: 7.5 } });
+      expect(saved.status).toBe(200);
+      expect(saved.body.worker).toMatchObject({ id: worker2, hourlyRate: 7.5 });
+      const forAdmin = (await asAdmin({ action: 'listWorkers' })).body.workers as { id: string; hourlyRate: number | null }[];
+      expect(forAdmin.find((w) => w.id === worker2)?.hourlyRate).toBe(7.5);
+      const forMember = (await asMember({ action: 'listWorkers' })).body.workers as { id: string; hourlyRate: number | null }[];
+      expect(forMember.map((w) => w.hourlyRate)).toEqual([null, null]);
+      // The table refuses a rate the proxy would refuse too, for any writer.
+      const { error } = await db.from('workers').update({ hourly_rate: -1 }).eq('id', worker2);
+      expect(error?.code).toBe('23514');
+      // An edit that leaves the rate out keeps it; null clears it.
+      await asAdmin({ action: 'upsertWorker', worker: { id: worker2, name: 'Bea', role: 'Cook' } });
+      expect(((await asAdmin({ action: 'listWorkers' })).body.workers as { id: string; hourlyRate: number | null }[]).find((w) => w.id === worker2)?.hourlyRate).toBe(7.5);
+      await asAdmin({ action: 'upsertWorker', worker: { id: worker2, name: 'Bea', role: 'Cook', hourlyRate: null } });
+      expect(((await asAdmin({ action: 'listWorkers' })).body.workers as { id: string; hourlyRate: number | null }[]).find((w) => w.id === worker2)?.hourlyRate).toBeNull();
+    });
+
     it("lets a member read and keep their own onboarding", async () => {
       for (const action of ['listWorkers', 'listWorkerAvailability', 'listShiftTemplates', 'listRoster', 'loadTargets', 'listLocations', 'listLocationHistory', 'getUsageLimit', 'getSubscription']) {
         expect({ action, status: (await asMember({ action })).status }).toEqual({ action, status: 200 });

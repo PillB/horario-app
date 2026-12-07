@@ -53,6 +53,8 @@ export type WorkerWithAvailability = {
   /** Contact (CHG-111): E.164 phone and email, null when not given. */
   phone?: string | null;
   email?: string | null;
+  /** Hourly pay (CHG-124), null when not entered or when the reader is not a manager. */
+  hourlyRate?: number | null;
   /** The stored row's `updatedAt`, exactly as the server sent it. */
   updatedAt?: string;
 };
@@ -60,7 +62,9 @@ export type WorkerWithAvailability = {
 /** A person removed after they had worked (CHG-110): kept so their past shifts keep a name. */
 export type FormerWorker = { id: string; name: string; role: string; archivedAt: string };
 
-export type WorkerChanges = { name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes> & Partial<WorkerContact>;
+export type WorkerPay = { hourlyRate: number | null };
+
+export type WorkerChanges = { name: string; role: string; skills: string[] } & Partial<WorkerLaborAttributes> & Partial<WorkerContact> & Partial<WorkerPay>;
 
 /**
  * An edit's outcome. `alreadySaved`: refused, but the reloaded row already
@@ -87,6 +91,7 @@ const toStoredWorker = (db: DbWorker, availability: WorkerAvailabilitySlot[]): S
   noFixedHours: db.noFixedHours ?? false,
   phone: db.phone ?? null,
   email: db.email ?? null,
+  hourlyRate: db.hourlyRate ?? null,
   availability,
   ...(db.updatedAt ? { updatedAt: db.updatedAt } : {}),
   ...(db.archivedAt ? { archivedAt: db.archivedAt } : {}),
@@ -129,7 +134,7 @@ export const useWorkers = (accountId: string) => {
   );
 
   const addWorker = useCallback(
-    async (name: string, role: string, skills: string[], labor?: Partial<WorkerLaborAttributes> & Partial<WorkerContact>): Promise<UpsertWorkerResult> => {
+    async (name: string, role: string, skills: string[], labor?: Partial<WorkerLaborAttributes> & Partial<WorkerContact> & Partial<WorkerPay>): Promise<UpsertWorkerResult> => {
       const checked = validateWorkerInput({ id: newUuid(), name, role, skills, ...labor });
       if (!checked.ok) return { success: false, error: checked.error };
       const input = { ...checked.value, id: checked.value.id as string, accountId };

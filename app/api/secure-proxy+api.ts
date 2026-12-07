@@ -60,6 +60,7 @@ import {
   type LocationHistoryValues,
   validateLocationInput,
 } from '@/utils/locationValidation';
+import { rateFromRow } from '@/utils/workerPay';
 import { isInstant, validateClockIn, validateCorrection, type AttendanceEntry } from '@/utils/attendanceValidation';
 import {
   isShiftStatus,
@@ -897,11 +898,11 @@ async function upsertOnboarding(client: SupabaseClient, ctx: AuthContext, flags:
 
 // ─── Workers ──────────────────────────────────────────────────────────────────
 
-const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, phone, email, archived_at, created_at, updated_at';
+const WORKER_COLUMNS = 'id, account_id, name, role, skills, birth_date, night_worker, weekly_limit_opt_out, no_fixed_hours, phone, email, hourly_rate, archived_at, created_at, updated_at';
 type WorkerRow = {
   id: string; account_id: string; name: string; role: string; skills: string[] | null;
   birth_date: string | null; night_worker: boolean | null; weekly_limit_opt_out: boolean | null; no_fixed_hours: boolean | null;
-  phone?: string | null; email?: string | null;
+  phone?: string | null; email?: string | null; hourly_rate?: number | string | null;
   archived_at?: string | null; created_at?: string; updated_at?: string;
 };
 
@@ -918,6 +919,8 @@ const rowToWorker = (row: WorkerRow) => ({
   // Contact (CHG-111): E.164 phone and email, or null.
   phone: row.phone ?? null,
   email: row.email ?? null,
+  // Hourly pay (CHG-124): numeric arrives as a string from PostgREST.
+  hourlyRate: rateFromRow(row.hourly_rate),
   // Set: former staff since then (CHG-110), kept for their past shifts.
   archivedAt: row.archived_at ?? null,
   createdAt: row.created_at,
@@ -940,7 +943,9 @@ async function listWorkers(client: SupabaseClient, ctx: AuthContext, pageInput: 
     .range(...pageRange(page));
   if (error) return dbFailure('list workers', error);
   const { rows, ...meta } = pageOf(data as WorkerRow[] | null, page);
-  return ok({ ...meta, workers: rows.map(rowToWorker) });
+  // Hourly pay is for managers only (CHG-124): a member never receives a coworker's rate.
+  const toWorker = ctx.canManage ? rowToWorker : (row: WorkerRow) => ({ ...rowToWorker(row), hourlyRate: null });
+  return ok({ ...meta, workers: rows.map(toWorker) });
 }
 
 async function upsertWorker(client: SupabaseClient, ctx: AuthContext, worker: unknown, ifUpdatedAt?: unknown): Promise<Result> {
@@ -961,6 +966,7 @@ async function upsertWorker(client: SupabaseClient, ctx: AuthContext, worker: un
       ...(weeklyLimitOptOut !== undefined ? { weekly_limit_opt_out: weeklyLimitOptOut } : {}),
       ...(noFixedHours !== undefined ? { no_fixed_hours: noFixedHours } : {}),
       ...contactColumns(checked.value),
+      ...payColumns(checked.value),
     },
     WORKER_COLUMNS,
     ifUpdatedAt,
@@ -973,6 +979,9 @@ const contactColumns = (w: { phone?: string | null; email?: string | null }) => 
   ...(w.phone !== undefined ? { phone: w.phone } : {}),
   ...(w.email !== undefined ? { email: w.email } : {}),
 });
+
+/** The pay column a checked worker sets: only when it carries the rate (CHG-124). */
+const payColumns = (w: { hourlyRate?: number | null }) => (w.hourlyRate !== undefined ? { hourly_rate: w.hourlyRate } : {});
 
 /** Rows one import may hold. */
 const IMPORT_WORKERS_MAX = 200;
@@ -988,13 +997,13 @@ async function importWorkers(client: SupabaseClient, ctx: AuthContext, workers: 
   if (!Array.isArray(workers) || workers.length === 0 || workers.length > IMPORT_WORKERS_MAX) {
     return badRequest(`workers must be a list of 1 to ${IMPORT_WORKERS_MAX} people`);
   }
-  const rows: { id: string; name: string; role: string; skills: string[]; phone?: string | null; email?: string | null }[] = [];
+  const rows: { id: string; name: string; role: string; skills: string[]; phone?: string | null; email?: string | null; hourly_rate?: number | null }[] = [];
   for (let i = 0; i < workers.length; i += 1) {
     const checked = validateWorkerInput(workers[i]);
     if (!checked.ok) return badRequest(`Row ${i + 1}: ${checked.error}`);
     const { id, name, role, skills } = checked.value;
     if (id === undefined || !isUuid(id)) return badRequest(`Row ${i + 1}: id must be a UUID`);
-    rows.push({ id, name, role, skills, ...contactColumns(checked.value) });
+    rows.push({ id, name, role, skills, ...contactColumns(checked.value), ...payColumns(checked.value) });
   }
   if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each person needs a different id');
 
