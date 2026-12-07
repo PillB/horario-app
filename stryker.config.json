@@ -9,6 +9,7 @@
   },
   "coverageAnalysis": "perTest",
   "mutate": [
+    "services/forecasting/changePoint.ts",
     "services/forecasting/selection.ts",
     "services/forecasting/evaluation.ts",
     "utils/autoAssignProof.ts",

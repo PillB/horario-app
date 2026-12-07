@@ -9,6 +9,7 @@
  * "as good as repeating last week" and below 1.0 is better. A model's score
  * is the mean MASE over the origins. All candidates use the same origins.
  */
+import { adjustForShift, detectLevelShift, type LevelShift } from './changePoint';
 import {
   MIN_HISTORY,
   MODEL_ORDER,
@@ -72,12 +73,19 @@ export function seasonalNaiveScale(y: ArrayLike<number>, to = y.length): number 
   return scale > 1e-9 ? scale : 1;
 }
 
+/** The series scaled to its new level after a detected recent shift, else itself (CHG-116). */
+function shiftAdjusted(y: Float64Array): Float64Array {
+  const shift = detectLevelShift(y);
+  return shift ? Float64Array.from(adjustForShift(y, shift)) : y;
+}
+
 const clampForecast = (values: number[]) => values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
 
 export function backtest(
   y: ArrayLike<number>,
   models: readonly ForecastModelName[] = MODEL_ORDER,
   cfg: BacktestConfig = DEFAULT_BACKTEST,
+  changePoint = false,
 ): BacktestResult | null {
   const series = Float64Array.from(y as ArrayLike<number>);
   const n = series.length;
@@ -100,7 +108,8 @@ export function backtest(
   }
   const last: Partial<Record<ForecastModelName, FittedModel>> = {};
   for (const o of origins) {
-    const train = series.subarray(0, o);
+    // The level-shift check sees only the training data of each origin, as the final fit does.
+    const train = changePoint ? shiftAdjusted(series.subarray(0, o)) : series.subarray(0, o);
     const scale = seasonalNaiveScale(train);
     for (const m of candidates) {
       // Origins run oldest first, so each fit can warm-start from the previous one.
@@ -335,6 +344,8 @@ export type SeriesForecastOptions = {
   /** Quantile the planned headcount is taken at, e.g. 0.8. */
   serviceLevel: number;
   backtest: BacktestConfig;
+  /** Check for a recent level shift and forecast from the new level (default on, CHG-116). */
+  changePoint?: boolean;
 };
 
 export type SeriesPoint = {
@@ -361,15 +372,20 @@ export type SeriesForecast = {
   scores: ModelScore[];
   backtestOrigins: number;
   intervalSource: IntervalSource;
+  /** The level shift the forecast was adjusted for, null when none was found. */
+  levelShift: LevelShift | null;
   points: SeriesPoint[];
 };
 
 export function forecastSeries(
-  y: ArrayLike<number>,
+  raw: ArrayLike<number>,
   horizons: readonly number[],
   options: SeriesForecastOptions,
 ): SeriesForecast {
-  const result = backtest(y, MODEL_ORDER, options.backtest);
+  // A recent lasting jump in demand: forecast from the new level (CHG-116, changePoint.ts).
+  const shift = options.changePoint === false ? null : detectLevelShift(raw);
+  const y = shift ? adjustForShift(raw, shift) : raw;
+  const result = backtest(raw, MODEL_ORDER, options.backtest, options.changePoint !== false);
   let chosen: ModelScore | null = null;
   let errorModel: ErrorModel;
   if (result) {
@@ -408,6 +424,7 @@ export function forecastSeries(
     scores: result?.scores ?? [],
     backtestOrigins: result?.origins.length ?? 0,
     intervalSource: errorModel.source,
+    levelShift: shift,
     points,
   };
 }

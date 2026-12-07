@@ -6,6 +6,27 @@
 
 ---
 
+### CHG-116 — 2026-12-07 UTC
+**Type:** FIX (round 3 of the frontier-standards audit, Pablo 2026-12-07: "continue until you reach top marks in all dimensions"; scorecard gap "after a sudden jump the plan covers 70–73 % of days")
+
+**Found (measured):** split by how many weeks after the jump each held-out cut-off was made, the plan's shortfall was mostly at cut-offs made 0–1 weeks after the jump (41–52 % of days covered), where no forecaster can know about it yet. But even 2 weeks after it the plan covered only 57–71 %, because models are chosen and scored on mostly pre-jump weeks. A first version that adjusted the whole history once and then backtested was leaky (pre-jump backtest windows were rescaled with a ratio estimated from later weeks): bike-rental plan coverage fell from 79 % to 76 %. Replaced by the causal version below.
+
+**Changed:**
+- `services/forecasting/changePoint.ts`: `detectLevelShift` on weekly totals counted back from the last day. For each split leaving 2–8 recent weeks (with ≥ 4 weeks before), t = difference of means over its standard error. The noise comes from the pre-change weeks (median week-to-week difference ÷ 0.6745√2), floored at √mean (Poisson). Every post-change week must sit on the new side of the midpoint. The largest |t| ≥ 3.5 wins. `adjustForShift` scales the days before the change by the ratio of the means (intervention analysis, Box & Tiao 1975).
+- `forecastSeries` (option `changePoint`, default on) checks the series, forecasts from the adjusted history and returns `levelShift`. `backtest(…, changePoint)` runs the same check on each origin's training data only, so the backtest errors (and the conformal intervals built from them) stay honest.
+
+**Measured** (`npm run eval:forecast`, 12 seeds; `services/forecasting/__tests__/changePoint.test.ts`):
+- Cut-offs made 2–3 weeks after a jump: plan covers 85 % of days (was 78 %) at 120 days of history; by week after the jump at 365 days: 80 / 86 / 94 / 88 % (was 57 / 74 / 91 / 87 %).
+- Whole level-shift series: plan covers 75.4 % / 74.7 % of days (was 73.4 % / 69.9 %); the rest is cut-offs before the jump was visible.
+- False alarms: 1 and 2 of 360 weekly cut-offs on the steady Poisson and negative-binomial series, 0 on closed-Sunday and small-team. A growing business triggers it at 31 % of cut-offs (a trend is a moving level); its plan still covers 83.6 %.
+- Steady series unchanged. Bike Sharing: plan coverage 83.0 % casual (was 84.1 %), 78.3 % all (was 79.3 %), pinball 2.24 (was 2.20): a small cost on real data, inside the 95 % intervals.
+
+**Tests:** hand-built weeks (clean jump, drop, one odd week, a spike week followed by a normal one, < 4 weeks before, Poisson floor, all-zero history), adjustment, the 2–3-weeks-after test (on ≥ 80 %, off < 80 %), and false-alarm rates ≤ 2 % on four steady series. `changePoint.ts` added to the mutation run.
+
+**Gates:** tsc; lint; complexity (none grew); jest 2163 passed.
+
+---
+
 ### CHG-115 — 2026-12-07 UTC
 **Type:** TEST RIGOR + SECURITY CI (round 2 of the frontier-standards audit, Pablo 2026-12-06; scorecard gap "no measured mutation score; no SAST or secret scan in CI")
 
