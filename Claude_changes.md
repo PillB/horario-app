@@ -6,6 +6,21 @@
 
 ---
 
+### CHG-115 — 2026-12-07 UTC
+**Type:** TEST RIGOR + SECURITY CI (round 2 of the frontier-standards audit, Pablo 2026-12-06; scorecard gap "no measured mutation score; no SAST or secret scan in CI")
+
+**Changed:**
+- Mutation testing with Stryker 10.1.1 (`npm run test:mutation`, `stryker.config.json`, `jest.mutation.config.js`: the app's Jest config with Stryker's Node environment and only the direct tests). Mutates `services/forecasting/selection.ts`, `services/forecasting/evaluation.ts`, `utils/autoAssignProof.ts`, `utils/schedulerMetrics.ts`. CI job `mutation` fails below 80 % and keeps the HTML / JSON report 90 days.
+- Measured: 76.8 % at first (evaluation.ts 67 %: `calibrationReport` had no hand-worked test, so boundary and band mutants survived). Added hand-worked tests: `calibrationReport` on 4 points with bound / plan boundaries, a point without an interval, two horizon bands, a 7-day horizon, pooled runs; the mirrored weighted lower conformal quantile (0.3 → 1, not 2); the conformal median of an even sample. Now **84.1 %** (evaluation.ts 84.8 %, selection.ts 82.3 %, autoAssignProof 95 %, schedulerMetrics 89.7 %). Many of the remaining survivors are equivalent mutants (1e-9 tolerances, `>=` vs `>` on continuous values).
+- `.github/workflows/security.yml`: CodeQL (javascript-typescript, security-extended) on PRs, main and weekly; gitleaks 8.21.2 (container) on the commits a PR or push adds.
+- `.gitignore`: `.stryker-tmp/`, `reports/mutation/`.
+
+**Not done / limits:** gitleaks was not run locally (downloading its binary was refused in this environment), so its first run is in CI. Mutation testing does not yet cover `services/labor` or the assigner (slow suites; next step, nightly).
+
+**Gates:** tsc 0 errors; lint; complexity (53 baselined, none grew); jest 2149 passed.
+
+---
+
 ### CHG-114 — 2026-12-07 UTC
 **Type:** FIX + EVALUATION (Pablo, 2026-12-06: "are there any pending fixes and improvements to reach max in each dimension … retrace the analyses and fixes … DeepMind, Andrew Ng, Elon Musk and Alex Hormozi". Round 2 of the frontier-standards audit.)
 

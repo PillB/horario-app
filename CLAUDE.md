@@ -126,7 +126,7 @@ Location setup (components/locations/LocationSetupCard.tsx)
 | Multi-tenant support | Working | Tenant = Clerk org id, else user id; enforced in the proxy and by RLS (`20261018000001_tenant_isolation.sql`) — re-verified 2026-10-18 |
 | Date/time picker components | Missing | Raw text inputs only |
 | Error boundaries | Partial | ErrorBoundary used in `app/_layout.tsx` and some screens |
-| CI/CD pipeline | Working | `ci.yml` (typecheck, lint, tests, web export, local-Supabase RLS + isolation tests, Playwright browser tests); `migrate.yml` (dev on merge, prod manual) |
+| CI/CD pipeline | Working | `ci.yml` (typecheck, lint, tests, web export, local-Supabase RLS + isolation tests, Playwright browser tests, forecast evaluation and solver benchmark, mutation score); `security.yml` (CodeQL, gitleaks, CHG-115); `migrate.yml` (dev on merge, prod manual) |
 | EAS build config | Partial | `eas.json` exists; not re-verified |
 
 ---
@@ -217,6 +217,7 @@ Location setup (components/locations/LocationSetupCard.tsx)
 - **Integration tests**: Key hook interactions mocking the secure proxy fetch.
 - **Browser tests**: Playwright specs in `e2e/` (CHG-098); `e2e/sweep.spec.ts` (CHG-110, opt-in `HORARIO_SWEEP=1`, fresh tenant) presses every visible control on 14 pages and fails on page errors, console errors, 5xx, the error boundary or a switch without state; `e2e/flows.spec.ts` (CHG-109) simulates first setup and daily / weekly / monthly use across every tab, opt-in with `HORARIO_FLOW_SIM=1` and a fresh `HORARIO_DEV_ACCOUNT_ID` (it ends the trial), run by the `e2e` CI job against a dev server with the local auth bypass and a local Supabase. Locally: `npx playwright test --trace off` with the dev server and Supabase running. Each run names its rows uniquely; no retries.
 - **Evaluation** (CHG-113): `npm run eval:forecast` (forecast accuracy and calibration out of sample, `scripts/eval/results/forecast.json`), `npm run bench:assign` (`BENCH_SIZES=10,50`); CI job `evaluation` keeps both reports as artifacts.
+- **Mutation testing** (CHG-115): `npm run test:mutation` (Stryker on the forecasting, evaluation and metric modules, floor 80 % in `stryker.config.json`, 84 % measured; CI job `mutation`). Security CI: `.github/workflows/security.yml` (CodeQL security-extended, gitleaks on new commits).
 - **Run tests**: `npm test`
 - **Lint**: `npm run lint`, then `npm run lint:complexity` (ceiling 15, ratchet over `complexity-baseline.json`; AGENTS.md §4)
 - **Drift** (CHG-103): `npm run test:drift` runs the suite in other time zones and with the clock moved ahead (`HORARIO_TEST_NOW`, `scripts/testing/fakeNow.js`; CI job `drift`). `npm run labor:drift` (weekly workflow `labor-drift.yml`, `HORARIO_DRIFT_LINKS=1` checks links) lists packs due for review, reform phases starting within 60 days and dead source links (`services/labor/sourceDrift.ts`, review dates in `services/labor/sourceReview.ts`).

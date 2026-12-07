@@ -58,3 +58,7 @@ scripts/complexity/tmp-fixture-*/
 
 # Screenshots written by e2e/flows.spec.ts on each run
 sim-shots/
+
+# Mutation testing (CHG-115)
+.stryker-tmp/
+reports/mutation/
