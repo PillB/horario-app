@@ -6,6 +6,22 @@
 
 ---
 
+### CHG-120 — 2026-12-07 UTC
+**Type:** FIX (round 3; open item "32 high-confidence cites have no link, so the drift monitor cannot check them")
+
+**Changed:**
+- `services/labor/packs/americas.ts`, `europe.ts`: every high-confidence cite now links to its primary source, so `npm run labor:drift` can check all of them. Each link was fetched on 2026-12-07:
+  - Canada Labour Code full text (Justice Laws), Ontario ESA 2000 (e-Laws), Mexico LFT (Cámara de Diputados PDF), Chile Código del Trabajo (BCN LeyChile), Brazil CLT compiled text (Planalto), France L3121-27 (Code du travail numérique): HTTP 200.
+  - Peru Constitution (gob.pe, page title checked): HTTP 200.
+  - Poland Kodeks pracy (ISAP): HTTP 403 to scripts, which the drift monitor reports as "blocked", not dead.
+  - Seattle, Philadelphia, LA, Berkeley and Emeryville fair-workweek cites reuse the city pages the same packs already cite for their other rules (Seattle: the Office of Labor Standards ordinance page, HTTP 200).
+- Poland notice and minors: the source was "gov.pl: …"; now the statute itself, Kodeks pracy art. 129 §3 (schedule handed over at least 1 week before the period) and art. 203 §1 (no night work for minors).
+- `services/labor/__tests__/packIntegrity.test.ts`: `UNLINKED_HIGH_CONFIDENCE` is empty, so any new high-confidence cite without a link fails the test.
+
+**Tests:** `npx jest services/labor` 490 passed.
+
+---
+
 ### CHG-119 — 2026-12-07 UTC
 **Type:** VALIDATION (round 3; scorecard gap "the exact solver has never been run in a real browser")
 

@@ -25,16 +25,7 @@ const CODES = Object.keys(PACKS);
  * drift monitor notices a moved or replaced law, so the list may only shrink:
  * a new high-confidence cite needs a url.
  */
-const UNLINKED_HIGH_CONFIDENCE = new Set([
-  'US-WA-SEATTLE › fairWorkweek.notice.cite', 'US-PA-PHILADELPHIA › fairWorkweek.notice.cite', 'US-CA-LA › fairWorkweek.notice.cite',
-  'US-CA-BERKELEY › fairWorkweek.notice.cite', 'US-CA-EMERYVILLE › fairWorkweek.notice.cite',
-  'CA › breaks.cite', 'CA › weeklyMax.cite', 'CA › overtimePay.cite', 'CA › notice.cite', 'CA › weeklyRest.cite',
-  'CA-ON › breaks.cite', 'CA-ON › weeklyMax.cite', 'CA-ON › overtimePay.cite', 'CA-ON › weeklyRest.cite',
-  'PE › dailyOrdinaryMax.cite', 'PE › weeklyOrdinaryMax.cite', 'MX › dailyTotalMax.cite', 'MX › breaks.cite', 'MX › weeklyRest.cite',
-  'CL › breaks.cite', 'BR › dailyOrdinaryMax.cite', 'BR › dailyOvertimeMax.cite', 'BR › breaks.cite', 'BR › night.cite', 'BR › weeklyRest.cite',
-  'FR › weeklyOrdinaryMax.cite', 'PL › dailyOrdinaryMax.cite', 'PL › weeklyOrdinaryMax.cite', 'PL › weeklyRest.cite', 'PL › breaks.cite',
-  'PL › notice.cite', 'PL › minors[0].cite',
-]);
+const UNLINKED_HIGH_CONFIDENCE = new Set<string>([]);
 
 describe('rule packs: data integrity', () => {
   it('every pack is filed under its own code and names a known jurisdiction', () => {

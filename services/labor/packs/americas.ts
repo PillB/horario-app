@@ -129,7 +129,7 @@ export const AMERICAS: Record<string, RulePack> = {
         minHours: 10, consentRequired: true, premium: { kind: 'hoursInsideGap', multiplier: 1.5 },
         cite: { source: 'Seattle Secure Scheduling Ordinance', url: 'https://www.seattle.gov/Documents/Departments/Council/Issues/SecureScheduling/Secure-Scheduling-Infographic.pdf', confidence: 'high' },
       },
-      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Seattle Secure Scheduling Ordinance', confidence: 'high' } },
+      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Seattle Secure Scheduling Ordinance', url: 'https://www.seattle.gov/laborstandards/ordinances/secure-scheduling', confidence: 'high' } },
     },
   },
   // Illinois. ODRISA does not cover employees whose hours, days of work and
@@ -201,7 +201,7 @@ export const AMERICAS: Record<string, RulePack> = {
         minHours: 9, consentRequired: true, consentWritten: false, premium: { kind: 'flat', amount: 40 },
         cite: { source: 'Philadelphia Fair Workweek FAQ (Dec 2023): not within 9 h "unless the employee provides consent and payment of $40"', url: 'https://www.phila.gov/media/20231218102835/FWW-FAQ-December-2023.pdf', confidence: 'high' },
       },
-      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Philadelphia Fair Workweek', confidence: 'high' } },
+      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Philadelphia Fair Workweek', url: 'https://www.phila.gov/media/20231218102835/FWW-FAQ-December-2023.pdf', confidence: 'high' } },
     },
   },
   'US-CA-LA': {
@@ -213,7 +213,7 @@ export const AMERICAS: Record<string, RulePack> = {
         minHours: 10, consentRequired: true, premium: { kind: 'wholeShift', multiplier: 1.5 }, industries: ['retail'],
         cite: { source: 'LA Fair Work Week Ordinance', url: 'https://wagesla.lacity.gov/fair-work-week-information', confidence: 'medium' },
       },
-      notice: { hours: 14 * 24, verdict: 'violation', industries: ['retail'], cite: { source: 'LA Fair Work Week Ordinance', confidence: 'high' } },
+      notice: { hours: 14 * 24, verdict: 'violation', industries: ['retail'], cite: { source: 'LA Fair Work Week Ordinance', url: 'https://wagesla.lacity.gov/fair-work-week-information', confidence: 'high' } },
     },
   },
   'US-CA-SF': {
@@ -236,7 +236,7 @@ export const AMERICAS: Record<string, RulePack> = {
         minHours: 11, consentRequired: true, premium: { kind: 'hoursInsideGap', multiplier: 1.5 },
         cite: { source: 'Berkeley Fair Workweek Ordinance', url: 'https://berkeleyca.gov/sites/default/files/documents/Fair%20Workweek%20Public%20Notice_City%20of%20Berkeley_January%202024%20%28English%29.pdf', confidence: 'high' },
       },
-      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Berkeley Fair Workweek Ordinance', confidence: 'high' } },
+      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Berkeley Fair Workweek Ordinance', url: 'https://berkeleyca.gov/sites/default/files/documents/Fair%20Workweek%20Public%20Notice_City%20of%20Berkeley_January%202024%20%28English%29.pdf', confidence: 'high' } },
     },
   },
   'US-CA-EMERYVILLE': {
@@ -248,7 +248,7 @@ export const AMERICAS: Record<string, RulePack> = {
         minHours: 11, consentRequired: true, premium: { kind: 'hoursInsideGap', multiplier: 1.5 },
         cite: { source: 'Emeryville Fair Workweek Ordinance', url: 'https://www.emeryville.org/files/assets/city/v/1/development/documents/fair-workweek-ordinance/fair-work-week-poster.pdf', confidence: 'high' },
       },
-      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Emeryville Fair Workweek Ordinance', confidence: 'high' } },
+      notice: { hours: 14 * 24, verdict: 'violation', cite: { source: 'Emeryville Fair Workweek Ordinance', url: 'https://www.emeryville.org/files/assets/city/v/1/development/documents/fair-workweek-ordinance/fair-work-week-poster.pdf', confidence: 'high' } },
     },
   },
 
@@ -260,15 +260,15 @@ export const AMERICAS: Record<string, RulePack> = {
     code: 'CA',
     currency: 'CAD',
     restBetweenShifts: { minHours: 8, cite: { source: 'Canada Labour Code 169.2', url: 'https://laws-lois.justice.gc.ca/eng/acts/l-2/page-23.html', confidence: 'high' } },
-    breaks: { triggers: [{ afterHours: 5, minMinutes: 30 }], cite: { source: 'Canada Labour Code 169.1', confidence: 'high' } },
-    weeklyMax: { hours: 48, cite: { source: 'Canada Labour Code 171', confidence: 'high' } },
+    breaks: { triggers: [{ afterHours: 5, minMinutes: 30 }], cite: { source: 'Canada Labour Code 169.1', url: 'https://laws-lois.justice.gc.ca/eng/acts/L-2/FullText.html', confidence: 'high' } },
+    weeklyMax: { hours: 48, cite: { source: 'Canada Labour Code 171', url: 'https://laws-lois.justice.gc.ca/eng/acts/L-2/FullText.html', confidence: 'high' } },
     overtimePay: {
       weekly: { after: 40, multiplier: 1.5 },
       daily: [{ after: 8, multiplier: 1.5 }],
-      cite: { source: 'Canada Labour Code 169, 174', confidence: 'high' },
+      cite: { source: 'Canada Labour Code 169, 174', url: 'https://laws-lois.justice.gc.ca/eng/acts/L-2/FullText.html', confidence: 'high' },
     },
-    notice: { hours: 96, verdict: 'refusable', cite: { source: 'Canada Labour Code 173.01', confidence: 'high' } },
-    weeklyRest: { minHours: 24, cite: { source: 'Canada Labour Code 173', confidence: 'high' } },
+    notice: { hours: 96, verdict: 'refusable', cite: { source: 'Canada Labour Code 173.01', url: 'https://laws-lois.justice.gc.ca/eng/acts/L-2/FullText.html', confidence: 'high' } },
+    weeklyRest: { minHours: 24, cite: { source: 'Canada Labour Code 173', url: 'https://laws-lois.justice.gc.ca/eng/acts/L-2/FullText.html', confidence: 'high' } },
   },
   'CA-ON': {
     code: 'CA-ON',
@@ -277,10 +277,10 @@ export const AMERICAS: Record<string, RulePack> = {
       minHours: 8, exemptIfPairTotalHoursLte: 13, dailyRestReviewHours: 11,
       cite: { source: 'Ontario ESA 2000, hours of work', url: 'https://www.ontario.ca/files/2024-12/mlitsd-info-about-how-and-ot-en-2024-12-12.pdf', confidence: 'high' },
     },
-    breaks: { triggers: [{ afterHours: 5, minMinutes: 30 }], cite: { source: 'Ontario ESA 2000 s.20', confidence: 'high' } },
-    weeklyMax: { hours: 48, cite: { source: 'Ontario ESA 2000 s.17 (more needs a written agreement)', confidence: 'high' } },
-    overtimePay: { weekly: { after: 44, multiplier: 1.5 }, cite: { source: 'Ontario ESA 2000 s.22', confidence: 'high' } },
-    weeklyRest: { minHours: 24, cite: { source: 'Ontario ESA 2000 s.18 (or 48 h per 2 weeks)', confidence: 'high' } },
+    breaks: { triggers: [{ afterHours: 5, minMinutes: 30 }], cite: { source: 'Ontario ESA 2000 s.20', url: 'https://www.ontario.ca/laws/statute/00e41', confidence: 'high' } },
+    weeklyMax: { hours: 48, cite: { source: 'Ontario ESA 2000 s.17 (more needs a written agreement)', url: 'https://www.ontario.ca/laws/statute/00e41', confidence: 'high' } },
+    overtimePay: { weekly: { after: 44, multiplier: 1.5 }, cite: { source: 'Ontario ESA 2000 s.22', url: 'https://www.ontario.ca/laws/statute/00e41', confidence: 'high' } },
+    weeklyRest: { minHours: 24, cite: { source: 'Ontario ESA 2000 s.18 (or 48 h per 2 weeks)', url: 'https://www.ontario.ca/laws/statute/00e41', confidence: 'high' } },
   },
   'CA-BC': {
     code: 'CA-BC',
@@ -373,8 +373,8 @@ export const AMERICAS: Record<string, RulePack> = {
     // one working day: the warning must show.
     dutyMergeGapHours: 0,
     restBetweenShifts: { minHours: 8, verdict: 'warning', cite: { source: 'No statutory minimum verified (QA golden PE-01)', confidence: 'low' } },
-    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'Constitución art. 25; D.S. 007-2002-TR', confidence: 'high' } },
-    weeklyOrdinaryMax: { hours: 48, cite: { source: 'Constitución art. 25', confidence: 'high' } },
+    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'Constitución art. 25; D.S. 007-2002-TR', url: 'https://www.gob.pe/institucion/presidencia/informes-publicaciones/196158-constitucion-politica-del-peru', confidence: 'high' } },
+    weeklyOrdinaryMax: { hours: 48, cite: { source: 'Constitución art. 25', url: 'https://www.gob.pe/institucion/presidencia/informes-publicaciones/196158-constitucion-politica-del-peru', confidence: 'high' } },
     breaks: {
       triggers: [{ afterHours: 6, minMinutes: 45 }], verdict: 'warning',
       cite: { source: 'D.S. 007-2002-TR art. 7 (refrigerio ≥ 45 min in continuous schedules). The 6 h trigger is Horario\'s default, not law.', confidence: 'medium' },
@@ -430,9 +430,9 @@ export const AMERICAS: Record<string, RulePack> = {
       beyond: { hours: 4, multiplier: 3 },
       cite: { source: 'LFT art. 66 + transitorio 4º (DOF 2026-05-01): 9 h a week in 2026-2027, 10 h in 2028, 11 h in 2029, 12 h from 2030; art. 68: up to 4 more hours a week at +200%', url: LFT_REFORM_2026, confidence: 'high' },
     },
-    dailyTotalMax: { hours: 12, cite: { source: 'LFT art. 68 (ordinary + overtime ≤ 12 h/day)', confidence: 'high' } },
-    breaks: { triggers: [{ afterHours: 0, minMinutes: 30 }], verdict: 'warning', cite: { source: 'LFT art. 63 (≥ 30 min in a continuous shift)', confidence: 'high' } },
-    weeklyRest: { minHours: 24, cite: { source: 'LFT art. 69', confidence: 'high' } },
+    dailyTotalMax: { hours: 12, cite: { source: 'LFT art. 68 (ordinary + overtime ≤ 12 h/day)', url: 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf', confidence: 'high' } },
+    breaks: { triggers: [{ afterHours: 0, minMinutes: 30 }], verdict: 'warning', cite: { source: 'LFT art. 63 (≥ 30 min in a continuous shift)', url: 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf', confidence: 'high' } },
+    weeklyRest: { minHours: 24, cite: { source: 'LFT art. 69', url: 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf', confidence: 'high' } },
   },
   CO: {
     code: 'CO',
@@ -478,13 +478,13 @@ export const AMERICAS: Record<string, RulePack> = {
       cite: { source: 'Ley 21.561', url: 'https://www.mintrab.gob.cl/ley-40-horas/', confidence: 'high' },
     },
     dailyOvertimeMax: { hours: 2, cite: { source: 'Código del Trabajo arts. 31-32', confidence: 'medium' } },
-    breaks: { triggers: [{ afterHours: 0, minMinutes: 30 }], verdict: 'warning', cite: { source: 'Código del Trabajo art. 34 (colación ≥ 30 min)', confidence: 'high' } },
+    breaks: { triggers: [{ afterHours: 0, minMinutes: 30 }], verdict: 'warning', cite: { source: 'Código del Trabajo art. 34 (colación ≥ 30 min)', url: 'https://www.bcn.cl/leychile/navegar?idNorma=207436', confidence: 'high' } },
   },
   BR: {
     code: 'BR',
     currency: 'BRL',
     restBetweenShifts: { minHours: 11, cite: { source: 'CLT art. 66', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
-    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'CLT art. 58', confidence: 'high' } },
+    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'CLT art. 58', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
     // EC 141/2026 (DOU 2026-10-16) art. 6: 42 h two months after publication,
     // 40 h one year later. Dates counted from publication day to day.
     weeklyOrdinaryMax: {
@@ -495,13 +495,13 @@ export const AMERICAS: Record<string, RulePack> = {
       ],
       cite: { source: 'Constituição art. 7 XIII; EC 141/2026 art. 6', url: 'https://planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc141.htm', confidence: 'high' },
     },
-    dailyOvertimeMax: { hours: 2, cite: { source: 'CLT art. 59', confidence: 'high' } },
+    dailyOvertimeMax: { hours: 2, cite: { source: 'CLT art. 59', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
     breaks: {
       triggers: [{ afterHours: 4, minMinutes: 15 }, { afterHours: 6, minMinutes: 60 }],
-      cite: { source: 'CLT art. 71', confidence: 'high' },
+      cite: { source: 'CLT art. 71', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' },
     },
-    night: { window: ['22:00', '05:00'], premiumPct: 20, hourMinutes: 52.5, cite: { source: 'CLT art. 73', confidence: 'high' } },
-    weeklyRest: { minHours: 24, cite: { source: 'CLT art. 67 (24 consecutive hours)', confidence: 'high' } },
+    night: { window: ['22:00', '05:00'], premiumPct: 20, hourMinutes: 52.5, cite: { source: 'CLT art. 73', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
+    weeklyRest: { minHours: 24, cite: { source: 'CLT art. 67 (24 consecutive hours)', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
     // EC 141/2026 art. 7 XV (in force two months after publication, art. 10 I):
     // 2 paid rest days a week, one preferably Sunday. A collective agreement may
     // average 2 days a week over the month with at least 1 each week (art. 7 §2).
