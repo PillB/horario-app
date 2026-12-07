@@ -6,6 +6,23 @@
 
 ---
 
+### CHG-119 — 2026-12-07 UTC
+**Type:** VALIDATION (round 3; scorecard gap "the exact solver has never been run in a real browser")
+
+**Changed:**
+- `services/optimizer/autoAssignClient.ts`: `runAutoAssign` measures the wall time of each run, from the call to the answer (worker start and WebAssembly load included). Outside production builds, `recordSolverRun` keeps the last run on `globalThis.__horarioLastSolve`: engine, fallback reason, optimal, solver ms, wall ms, positions, coverage bound. Production builds keep nothing (tested). All three callers go through this seam.
+- `e2e/scheduler.spec.ts` SC-5, which runs auto-assign in Chromium in the CI `e2e` job, now also asserts:
+  - the exact engine ran (`engine: 'ilp'`, no fallback reason), so the Web Worker started and HiGHS WebAssembly loaded and solved in a real browser;
+  - solver time ≤ 2.5 s (budget 2 s);
+  - the whole run < 10 s (the client's budget plus grace).
+  - It logs the record for the report.
+
+**Tests:** `services/__tests__/solverRunRecord.test.ts` (kept outside production, nothing in production).
+
+**Not run locally:** this environment has no Supabase CLI, so the browser assertion runs first in CI.
+
+---
+
 ### CHG-118 — 2026-12-07 UTC
 **Type:** FEATURE (round 3; scorecard gaps "the accuracy the app shows is in-selection, optimistic" and "no in-app forecast-vs-actual chart")
 

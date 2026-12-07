@@ -95,6 +95,15 @@ test('SC-5 a day off is saved on the server and keeps the worker out of auto-ass
   await expect(page.getByText(`${ANA} → ${TEMPLATE} on ${DATE}`)).toBeVisible();
   await expect(page.getByText(`${LUIS} → ${TEMPLATE} on ${DATE}`)).toHaveCount(0);
   await expect(page.getByText(new RegExp(`^${LUIS} → ${TEMPLATE} on `)).first()).toBeVisible();
+  // CHG-119: the exact solver ran in this real browser (Web Worker + HiGHS WebAssembly), not the
+  // greedy fallback, within its 2 s budget; the whole run (worker start and WASM load included)
+  // within the client's budget + grace of 10 s.
+  const solve = await page.evaluate(() => (globalThis as { __horarioLastSolve?: Record<string, unknown> }).__horarioLastSolve);
+  console.log(`[solver in browser] ${JSON.stringify(solve)}`);
+  expect(solve).toMatchObject({ engine: 'ilp' });
+  expect(solve?.fallbackReason).toBeUndefined();
+  expect(Number(solve?.solveMs)).toBeLessThanOrEqual(2500);
+  expect(Number(solve?.wallMs)).toBeLessThan(10_000);
   const stored = proxyResponse(page, 'addRosterShifts');
   await page.getByTestId('apply-auto-assign').click();
   expect((await stored).status()).toBe(200);

@@ -20,6 +20,7 @@ import {
   type OptimizedAssignmentResult,
 } from './shiftOptimizer';
 import type { SolverRequest, SolverResponse } from './solverProtocol';
+import { isProductionApp } from '@/utils/appEnv';
 
 export type RunAutoAssignOptions = {
   /** Solver budget in ms (default 2000). */
@@ -87,7 +88,48 @@ const getWorker = (): SharedWorker | null => {
   return handle;
 };
 
+/** The last run's engine and times, for the diagnostics screen and browser tests (CHG-119). */
+export type SolverRunRecord = {
+  engine: OptimizedAssignmentResult['solver']['engine'];
+  fallbackReason?: FallbackReason;
+  optimal: boolean;
+  /** Time inside the solver. */
+  solveMs: number;
+  /** Time from the call to the answer, including starting the worker and loading WebAssembly. */
+  wallMs: number;
+  positions: number;
+  coverageBound?: number;
+};
+
+/**
+ * Keeps the last run on `globalThis.__horarioLastSolve` outside production builds, so a
+ * Playwright test can read which engine ran in a real browser and how long it took.
+ * Production builds keep nothing.
+ */
+export function recordSolverRun(result: OptimizedAssignmentResult, wallMs: number): SolverRunRecord | null {
+  if (isProductionApp()) return null;
+  const record: SolverRunRecord = {
+    engine: result.solver.engine,
+    fallbackReason: result.solver.fallbackReason,
+    optimal: result.solver.optimal,
+    solveMs: Math.round(result.solver.solveMs),
+    wallMs: Math.round(wallMs),
+    positions: result.assignments.length,
+    coverageBound: result.solver.coverageBound,
+  };
+  (globalThis as { __horarioLastSolve?: SolverRunRecord }).__horarioLastSolve = record;
+  return record;
+}
+
 export function runAutoAssign(input: OptimizeInput, options: RunAutoAssignOptions = {}): Promise<OptimizedAssignmentResult> {
+  const started = Date.now();
+  return runOnce(input, options).then((result) => {
+    recordSolverRun(result, Date.now() - started);
+    return result;
+  });
+}
+
+function runOnce(input: OptimizeInput, options: RunAutoAssignOptions): Promise<OptimizedAssignmentResult> {
   const { signal } = options;
   const timeLimitMs = options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS;
   if (signal?.aborted) return Promise.reject(abortError());
