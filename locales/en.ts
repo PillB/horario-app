@@ -1434,6 +1434,7 @@ export const en = {
       guestLabel: 'Guest',
       devModeTitle: 'DEVELOPMENT MODE',
       devModeDesc: 'Sign-in is not configured, so the app runs with a fixed development account. Data is not tied to a real user.',
+      artifactDesc: 'You are signed in through the Horario connector in Claude. To switch account or business, reconnect Horario in Claude under Settings, then Connectors.',
       accountIdLabel: 'Account ID',
     },
     subscription: {
@@ -2064,6 +2065,12 @@ export const en = {
     ATTENDANCE_SHIFT_NOT_NOW: 'You can clock in only against a shift of today or yesterday. Choose that shift, or clock in without a shift',
     ATTENDANCE_ID_CLOSED: 'This clock in was already saved and clocked out. Reload the list, then clock in again if the person is back',
     MESSAGE_REPLACED: 'This message was replaced because the shift changed. Send the new one from Messages to send',
+    CONNECTOR_MISSING: 'Horario is not connected to your Claude account. In Claude, open Settings, then Connectors, add the Horario connector with the exact name "Horario", and open this app again',
+    CONNECTOR_AMBIGUOUS: 'You have more than one connector named "Horario". Choose one when Claude asks, or remove the extra one in Settings, then Connectors',
+    CONNECTOR_REAUTH: 'Your sign-in to the Horario connector has ended. In Claude, open Settings, then Connectors, and reconnect Horario',
+    CONNECTOR_DENIED: 'This app is not allowed to use your Horario connector. Allow it in the app\'s Permissions menu, then try again',
+    CONNECTOR_BLOCKED: 'Your organization does not allow this app to use the Horario connector. Ask your Claude admin, or use Horario on the web',
+    CONNECTOR_UNAVAILABLE: 'Could not reach Horario through Claude. If you were saving something, reload to check whether it was saved before you try again',
   },
   // ─── Terms of Service and Privacy Policy (/terms, /privacy) ───────────────
   // Facts that are not known yet come from constants/legal.ts as {placeholders}

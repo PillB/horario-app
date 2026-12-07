@@ -13,14 +13,13 @@
  * "could not load". The older `list*` functions keep returning [] on failure.
  */
 
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch } from '@/services/proxyTransport';
 import { reportPlanRefusal } from '@/services/planSignal';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import type { AttendanceEntry } from '@/utils/attendanceValidation';
 
 import type { OutboxKind, OutboxPayload } from '@/utils/messageText';
 
-const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 /** Must match LIST_MAX_PAGES in the proxy. */
 export const LIST_MAX_PAGES = 20;
@@ -132,15 +131,7 @@ class ProxyError extends Error {
 }
 
 export const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> => {
-  const token = await getSessionToken();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  const response = await fetch(SECURE_PROXY_URL, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
+  const response = await proxyFetch(body);
 
   if (!response.ok) {
     // The plan refused it (a trial that ended, a limit reached): the plan readers reload (F-3, F-10).

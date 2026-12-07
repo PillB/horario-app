@@ -6,9 +6,32 @@
  */
 import { Platform, Share } from 'react-native';
 
+import { artifactCapability, isArtifactRuntime } from '@/services/runtime';
+
 export type DownloadOutcome = 'downloaded' | 'shared' | 'cancelled' | 'failed';
 
+type Downloads = { save: (request: { filename: string; data: string | Blob }) => Promise<unknown> };
+
+/**
+ * In a Claude artifact (CHG-112) the frame blocks `<a download>`; the
+ * `downloads` capability asks the viewer and saves the file. The viewer saying
+ * no is 'cancelled'; anything else (no capability here, a host that cannot
+ * save, such as some Android apps) is 'failed', and the caller says so.
+ */
+async function saveFromArtifact(fileName: string, text: string, mimeType: string): Promise<DownloadOutcome> {
+  const downloads = await artifactCapability<Downloads>('downloads');
+  if (!downloads || typeof downloads.save !== 'function') return 'failed';
+  try {
+    await downloads.save({ filename: fileName, data: new Blob([text], { type: mimeType }) });
+    return 'downloaded';
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+    return code === 'declined' ? 'cancelled' : 'failed';
+  }
+}
+
 export async function downloadTextFile(fileName: string, text: string, mimeType: string): Promise<DownloadOutcome> {
+  if (isArtifactRuntime()) return saveFromArtifact(fileName, text, mimeType);
   if (Platform.OS === 'web') {
     if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') return 'failed';
     try {

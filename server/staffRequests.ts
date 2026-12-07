@@ -184,6 +184,9 @@ export async function whoAmI(client: SupabaseClient, ctx: AuthContext, dbFailure
   const w = linked.worker;
   return ok({
     userId: ctx.userId,
+    // The tenant this session acts on (CHG-112): the artifact app has no Clerk
+    // session of its own and learns its account from here.
+    accountId: ctx.accountId,
     canManage: ctx.canManage,
     worker: w ? { id: w.id, name: w.name, role: w.role, archived: w.archived_at !== null } : null,
     claim: claim.data ? rowToClaim(claim.data as Row) : null,

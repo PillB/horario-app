@@ -2,7 +2,8 @@
  * Business locations through the secure proxy, which scopes every call to the
  * signed-in tenant and re-validates the jurisdiction server-side.
  */
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch, secureProxyUrl } from '@/services/proxyTransport';
+import { isArtifactRuntime } from '@/services/runtime';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import { reportPlanRefusal } from '@/services/planSignal';
 import type { BusinessLocation, LocationHistoryEntry, LocationInput } from '@/utils/locationValidation';
@@ -19,17 +20,12 @@ export type GeoHint = {
 
 export type LocationResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
-const proxyUrl = () => process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
-
 /** Same host as the secure proxy; relative on web when no proxy URL is set. */
-export const geoHintUrl = (): string => proxyUrl().replace(/secure-proxy\/?$/, 'geo-hint');
+export const geoHintUrl = (): string => secureProxyUrl().replace(/secure-proxy\/?$/, 'geo-hint');
 
 const postToProxy = async <T>(body: Record<string, unknown>): Promise<LocationResult<T>> => {
   try {
-    const token = await getSessionToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await fetch(proxyUrl(), { method: 'POST', headers, body: JSON.stringify(body) });
+    const response = await proxyFetch(body);
     const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
     if (!response.ok) {
       if (response.status === 402) reportPlanRefusal();
@@ -79,8 +75,13 @@ export const listLocationHistory = async (
 
 const EMPTY_HINT: GeoHint = { ipCountry: null, ipRegion: null, ipCity: null, ipTimeZone: null };
 
-/** IP-based hint; all nulls when unavailable (local dev, native without a proxy URL, offline). */
+/**
+ * IP-based hint; all nulls when unavailable (local dev, native without a proxy
+ * URL, offline, and in a Claude artifact, whose frame cannot reach the host and
+ * whose connector calls come from Anthropic's servers, not the person's IP).
+ */
 export const fetchGeoHint = async (): Promise<GeoHint> => {
+  if (isArtifactRuntime()) return EMPTY_HINT;
   try {
     const response = await fetch(geoHintUrl(), { method: 'GET' });
     if (!response.ok) return EMPTY_HINT;

@@ -18,6 +18,8 @@
     "test:integration": "jest --runInBand server/__tests__/.*\\.integration\\.test\\.ts",
     "test:db": "supabase test db",
     "bench:assign": "jest --runInBand --testPathIgnorePatterns \"<rootDir>/node_modules/\" -- scripts/benchmark",
+    "build:artifact": "node scripts/artifact/build.js",
+    "artifact:check": "node scripts/artifact/check.js",
     "eval:forecast": "jest --runInBand --testPathIgnorePatterns \"<rootDir>/node_modules/\" -- scripts/eval"
   },
   "dependencies": {

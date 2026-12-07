@@ -1,7 +1,5 @@
-import { getSessionToken } from '@/services/authToken';
+import { proxyFetch } from '@/services/proxyTransport';
 
-const SECURE_PROXY_URL =
-  process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
 type UsageLimitResult =
   | { success: true; count: number; canAutoAssign: boolean }
@@ -9,16 +7,7 @@ type UsageLimitResult =
 
 const proxyPost = async <T>(body: unknown): Promise<T | null> => {
   try {
-    const token = await getSessionToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    const res = await fetch(SECURE_PROXY_URL, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
+    const res = await proxyFetch(body as Record<string, unknown>);
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {

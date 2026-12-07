@@ -4,7 +4,9 @@
  * single prompt to set one up instead of guessing a jurisdiction.
  */
 import React from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { openExternalUrl } from '@/utils/openExternalUrl';
 import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/ThemedText';
@@ -107,7 +109,7 @@ export const CompliancePanel = ({ result, weekStart }: Props) => {
                   {finding.cite ? (
                     url ? (
                       <Pressable
-                        onPress={() => void Linking.openURL(url)}
+                        onPress={() => void openExternalUrl(url)}
                         accessibilityRole="link"
                         accessibilityLabel={t('compliance.citeA11y', { source: finding.cite.source })}
                         accessibilityHint={t('compliance.citeHint')}

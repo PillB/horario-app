@@ -27,6 +27,24 @@
 
 ---
 
+### CHG-112 — 2026-12-01 UTC
+**Type:** FEATURE (Pablo: research Claude's "install an artifact as an app" feature and make Horario work there without migration pain. Pablo's pick on the data question: "Horario connector (MCP)".)
+
+**What changed:**
+- Research and plan: `docs/architecture/features/claude-artifact-app.md` (platform facts with sources and status, architecture, incompatibility → fix table, verified / inferred / not checked, switch-on steps, limits).
+- One transport for the secure proxy: `services/proxyTransport.ts` (`proxyFetch`) replaces the nine direct `fetch(EXPO_PUBLIC_SECURE_PROXY_URL)` calls (roster, forecast, locations, subscription, usage, onboarding, POS). Web: unchanged request. Artifact (`EXPO_PUBLIC_RUNTIME=artifact`, `services/runtime.ts`): `claude.use("mcp").callTool("Horario", "horario_request", {request})`, turned back into a `Response`; connector refusals become coded errors (`CONNECTOR_*`, en + es).
+- Server door for the connector: `app/api/mcp+api.ts` (MCP Streamable HTTP, stateless JSON, one tool, destructive hint), `app/api/mcp-metadata+api.ts` (RFC 9728), `server/mcpAuth.ts` (Clerk OAuth JWT: `aud` must include `HORARIO_MCP_RESOURCE_URL`, no `sid`; tenant = `org_id` or user; org role from Clerk's API with `CLERK_SECRET_KEY`, 60 s cache; a former member gets 403; without the key org members are read-only). The proxy's POST body is now `runProxyAction`, shared by both doors. `verifyClerkToken` refuses tokens with `aud` (OAuth tokens cannot reach the proxy).
+- Frame fixes: `utils/openExternalUrl.ts` (new-tab anchor, https only), `utils/fileDownload.ts` (downloads capability), no Paddle buy buttons or `location.assign` in an artifact, no geo hint, identity from `whoAmI` (`accountId` added).
+- Build target: `app.config.js` (`web.output: "single"` only when `HORARIO_BUILD_TARGET=artifact`), `npm run build:artifact` (`scripts/artifact/build.js`, `bundle.js`: `_expo` → `expo`, URL rewrite, U+FFFD escape, limits, boot script, desktop dock icon, `publish.json`), `npm run artifact:check` (`scripts/artifact/check.js`: Chromium under an emulated artifact CSP).
+
+**Red team:** OAuth token at the proxy (refused, test); session token at the MCP route (refused, test); token for another resource, foreign key, expired (refused, tests); evil Origin (403); demoted / removed org member (403 or read-only, tests; up to 60 s cache stated); a member trying a write (403 through the same `runProxyAction`); bundle with Clerk key (build refuses); mutations: removing the `aud` / `sid` guards fails tests, removing `'wasm-unsafe-eval'` or the boot script fails `artifact:check`.
+
+**Verified:** unit and route tests; `artifact:check` (boots to Home from an unknown path, connector sentence, HiGHS ILP in the worker, no foreign request); web `expo config` still `output: "server"`; a test artifact publish accepted the layout (31 files, 7.1 MB). **Not verified:** rendering in the real Claude desktop / web / phone frame, WASM under the real CSP, `dock.setIcon`, the connector end to end (needs Clerk OAuth settings and a deploy).
+
+**Trade-offs:** an MCP connector means only Claude users with the connector can use the artifact app, and Claude chats can call the same tool (data reaches Anthropic as a processor; privacy policy line needed before launch). Install as an app is Mac and Windows only; phones get the page inside the Claude app or the EAS build. No checkout inside the artifact (plans are bought on the web). A timed-out call may or may not have saved (client ids keep a retried create the same row).
+
+---
+
 ### CHG-111 — 2026-11-30 UTC
 **Type:** FEATURES + FIX (Pablo: build the open features and fix the open issues, map each change's inputs, outputs and dependencies, update the diagrams, red-team four times, check live, merge.)
 

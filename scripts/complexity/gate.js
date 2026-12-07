@@ -30,7 +30,7 @@ const BASELINE_FILE = path.join(ROOT, 'complexity-baseline.json');
 const CEILING = 15;
 const PATTERNS = ['**/*.{ts,tsx,js,jsx}'];
 const IGNORES = [
-  'node_modules/**', 'dist/**', '.claude/**', 'playwright-report/**', 'test-results/**',
+  'node_modules/**', 'dist/**', 'dist-artifact/**', '.claude/**', 'playwright-report/**', 'test-results/**',
   'coverage/**', '.expo/**', 'android/**', 'ios/**',
   // The gate's own test fixtures (scripts/complexity/tmp-fixture-*).
   '**/tmp-fixture-*/**',
