@@ -1,0 +1,35 @@
+name: Mutation score (labor rules and assigner)
+
+# Weekly mutation run on the labor-rule engine, location overrides, the assigner's
+# legal constraints and the greedy assigner (CHG-121). It takes about 25 minutes, too
+# long for every pull request; the forecasting modules keep their per-PR gate in ci.yml.
+# stryker.core.config.json fails the run below its "break" score; the surviving
+# mutants are in the kept report: each one is a change to the rules no test noticed.
+
+on:
+  schedule:
+    - cron: '0 8 * * 1' # Mondays 08:00 UTC (03:00 in Lima)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:mutation:core
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-core-report
+          path: reports/mutation-core/
+          retention-days: 90

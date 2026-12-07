@@ -6,7 +6,7 @@
 import { zonedShiftSpan } from '@/utils/zonedTime';
 import { legalConstraintsFor } from '../assignerConstraints';
 import { evaluateShifts, resolvePack } from '../engine';
-import { applyOverrides, isStricter, parseOverride, parseStoredOverrides, validateOverrides } from '../overrides';
+import { applyOverrides, isStricter, MAX_OVERRIDES, packLimitFor, parseOverride, parseStoredOverrides, validateOverrides, type PackLimit } from '../overrides';
 import type { LaborShift, LocationOverride } from '../types';
 
 const DAY = '2026-10-21';
@@ -178,5 +178,63 @@ describe('overrides in the auto-assigner constraints', () => {
     // Peru's rest rule is only a warning (no constraint); an override makes it one.
     expect(legalConstraintsFor('PE', '2026-11-02').minRestHoursBetweenShifts).toBeUndefined();
     expect(legalConstraintsFor('PE', '2026-11-02', [{ rule: 'rest.minHours', value: 10 }]).minRestHoursBetweenShifts).toBe(10);
+  });
+});
+
+describe('packLimitFor and isStricter: the law’s value and whether it is a hard limit (CHG-121)', () => {
+  const limit = (code: string, o: LocationOverride) => packLimitFor(resolvePack(code), o, DAY);
+  const stricter = (code: string, o: LocationOverride) => isStricter(resolvePack(code), o, DAY);
+
+  it.each([
+    // code, override, the pack's limit (hand-read from the packs)
+    ['MX', { rule: 'daily.maxHours', value: 10 }, { value: 12, hard: true }], // LFT 68 total; ordinary excess is overtime, not counted
+    ['ES', { rule: 'daily.maxHours', value: 8 }, { value: 9, hard: true }], // ET 34.3 ordinary, excess a violation
+    ['CL', { rule: 'daily.maxHours', value: 8 }, { value: 10, hard: true }], // CT art. 28
+    ['FR', { rule: 'daily.maxHours', value: 8 }, { value: 10, hard: true }], // L3121-18
+    ['GENERIC', { rule: 'daily.maxHours', value: 7 }, { value: 8, hard: false }], // a warning only
+    ['US', { rule: 'daily.maxHours', value: 8 }, undefined], // no federal daily limit
+    ['FR', { rule: 'weekly.maxHours', value: 40 }, { value: 48, hard: true }],
+    ['GENERIC', { rule: 'weekly.maxHours', value: 40 }, { value: 48, hard: false }],
+    ['US', { rule: 'weekly.maxHours', value: 40 }, undefined],
+    ['ES', { rule: 'rest.minHours', value: 13 }, { value: 12, hard: true }],
+    ['GENERIC', { rule: 'rest.minHours', value: 12 }, { value: 11, hard: false }],
+    ['CA-AB', { rule: 'rest.minHours', value: 9 }, { value: 8, hard: false }], // owed only on a shift change: review, not hard
+    ['ES', { rule: 'breaks.minMinutes', value: 30, afterHours: 6 }, { value: 15, hard: true }], // more than 6 h → 15 min
+    ['ES', { rule: 'breaks.minMinutes', value: 30, afterHours: 5 }, undefined], // nothing owed after 5 h
+    ['GENERIC', { rule: 'breaks.minMinutes', value: 45, afterHours: 6 }, { value: 30, hard: false }],
+  ] as Array<[string, LocationOverride, PackLimit | undefined]>)('%s %j → %j', (code, o, expected) => {
+    expect(limit(code, o)).toEqual(expected);
+  });
+
+  it('an equal value is stricter only when the law is a warning; a minimum must go up, a maximum down', () => {
+    expect([
+      stricter('ES', { rule: 'rest.minHours', value: 12 }), // equal to a hard limit
+      stricter('ES', { rule: 'rest.minHours', value: 12.5 }),
+      stricter('ES', { rule: 'rest.minHours', value: 11.5 }),
+      stricter('GENERIC', { rule: 'rest.minHours', value: 11 }), // equal to a warning: it becomes hard
+      stricter('MX', { rule: 'daily.maxHours', value: 12 }),
+      stricter('MX', { rule: 'daily.maxHours', value: 11.5 }),
+      stricter('MX', { rule: 'daily.maxHours', value: 12.5 }),
+      stricter('ES', { rule: 'breaks.minMinutes', value: 15, afterHours: 6 }),
+      stricter('ES', { rule: 'breaks.minMinutes', value: 16, afterHours: 6 }),
+      stricter('ES', { rule: 'breaks.minMinutes', value: 14, afterHours: 6 }),
+      stricter('US', { rule: 'weekly.maxHours', value: 60 }), // no law: any limit tightens
+    ]).toEqual([false, true, false, true, false, true, false, false, true, false, true]);
+  });
+
+  it('refuses more than MAX_OVERRIDES overrides, and accepts exactly that many', () => {
+    const many = (k: number) => Array.from({ length: k }, (_, i) => ({ rule: 'breaks.minMinutes' as const, value: 60, afterHours: 6 + i * 0.5 }));
+    expect(validateOverrides(many(MAX_OVERRIDES), resolvePack('US'), DAY).ok).toBe(true);
+    const over = validateOverrides(many(MAX_OVERRIDES + 1), resolvePack('US'), DAY);
+    expect(over).toEqual({ ok: false, code: 'OVERRIDES_INVALID', message: `overrides must be an array of up to ${MAX_OVERRIDES} objects` });
+  });
+
+  it('a bad item names its position; break overrides repeat only with the same afterHours', () => {
+    const bad = validateOverrides([{ rule: 'rest.minHours', value: 13 }, { rule: 'nope', value: 1 }], resolvePack('ES'), DAY);
+    expect(bad.ok ? '' : bad.message).toMatch(/overrides\[1\]/);
+    const twoBreaks = [{ rule: 'breaks.minMinutes', value: 30, afterHours: 6 }, { rule: 'breaks.minMinutes', value: 45, afterHours: 8 }];
+    expect(validateOverrides(twoBreaks, resolvePack('ES'), DAY).ok).toBe(true);
+    const same = validateOverrides([twoBreaks[0], { ...twoBreaks[1], afterHours: 6 }], resolvePack('ES'), DAY);
+    expect(same.ok ? '' : same.message).toMatch(/overrides\[1\] repeats/);
   });
 });

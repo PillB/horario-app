@@ -104,9 +104,6 @@
     "services/optimizer/shiftOptimizer.ts": {
       "optimizeAssignments": 23
     },
-    "services/shiftAssigner.ts": {
-      "assignShifts": 25
-    },
     "services/syncQueue.ts": {
       "_flush": 21
     },

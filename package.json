@@ -19,7 +19,8 @@
     "test:db": "supabase test db",
     "bench:assign": "jest --runInBand --testPathIgnorePatterns \"<rootDir>/node_modules/\" -- scripts/benchmark",
     "eval:forecast": "jest --runInBand --testPathIgnorePatterns \"<rootDir>/node_modules/\" -- scripts/eval",
-    "test:mutation": "stryker run"
+    "test:mutation": "stryker run",
+    "test:mutation:core": "stryker run stryker.core.config.json"
   },
   "dependencies": {
     "@clerk/expo": "^3.1.5",

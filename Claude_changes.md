@@ -6,6 +6,23 @@
 
 ---
 
+### CHG-121 — 2026-12-07 UTC
+**Type:** VALIDATION + FIX (round 3; scorecard gap "mutation testing covers forecasting only, not the labor rules or the assigner")
+
+**Changed:**
+- `stryker.core.config.json`, `jest.mutation-core.config.js`, `npm run test:mutation:core`: Stryker on `services/labor/engine.ts`, `overrides.ts`, `assignerConstraints.ts` and `services/shiftAssigner.ts`, with every test that runs them (about 25 min). Weekly workflow `.github/workflows/mutation-core.yml` (Mondays, and by hand), report kept 90 days, fails below 75 %.
+- Score: **63.0 % → 77.4 %** (engine 56 → 75, overrides 76 → 86, assigner 73 → 76, assigner constraints 90).
+- New tests, all hand-worked:
+  - `services/labor/__tests__/weeklyRules.test.ts`: Mexico's weekly overtime cap and its 4 h margin at 3× (at, inside, at the edge of and past the margin), the stricter cap in the week across 2028-01-01, overtime days per week, ordinary hours above the 2027 weekly limit; France 44 h over 12 weeks (above, exactly at, a lighter 13th week, "on track" warning with the hours left, too many hours already), Great Britain 48 h over 17 weeks with and without the opt-out, weekly maximum.
+  - `services/labor/__tests__/ruleBoundaries.test.ts`: for every pack with a plain rest minimum (16) or one break trigger (12), exactly at the limit and one step past it, read from the pack, so a new pack is covered when it is added.
+  - `services/labor/__tests__/overrides.test.ts`: the law's value and whether it is hard for each override rule on 9 packs, `isStricter` on both sides of the limit, the 20-override cap, repeated break overrides.
+- **Bug found and fixed in the greedy assigner** (`services/shiftAssigner.ts`, the only engine on native and the web fallback): no test noticed when the 2-opt step was removed, and the reason was that its objective was wrong. It applied swaps that raised Σ 1/(1 + hours), which is convex and so rewards moving hours onto whoever already has more. Example (now a test): a has 2 h, b 0 h, shifts of 8 h and 4 h. The greedy gives b 8 h and a 4 h (8 and 6); the swap then made it 10 and 4. Now a change is applied only when it lowers Σ hours² of the two workers: swaps as before, plus moves of one shift to another eligible worker (b with both shifts while a has fewer hours is now evened out, also a test). Every change is still re-checked against every hard constraint; each lowers Σ hours², so the loop ends. `assignShifts` dropped below the complexity ceiling (baseline tightened, 52 left).
+- Benchmark (`BENCH_SIZES=10,50`): greedy coverage and spread unchanged on all four cases (each run is one day, so the swap rarely mattered there); no regression.
+
+**Tests:** services, hooks, utils 1448 passed; labor 307 passed; tsc, lint, lint:complexity passed.
+
+---
+
 ### CHG-120 — 2026-12-07 UTC
 **Type:** FIX (round 3; open item "32 high-confidence cites have no link, so the drift monitor cannot check them")
 
@@ -18,7 +35,7 @@
 - Poland notice and minors: the source was "gov.pl: …"; now the statute itself, Kodeks pracy art. 129 §3 (schedule handed over at least 1 week before the period) and art. 203 §1 (no night work for minors).
 - `services/labor/__tests__/packIntegrity.test.ts`: `UNLINKED_HIGH_CONFIDENCE` is empty, so any new high-confidence cite without a link fails the test.
 
-**Tests:** `npx jest services/labor` 490 passed.
+**Tests:** `npx jest services/labor` passed (the 490 counted a mutation sandbox copy; 307 without it).
 
 ---
 

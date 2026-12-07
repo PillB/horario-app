@@ -333,3 +333,44 @@ describe('max hours — overnight shifts count toward their start date', () => {
     expect(result.unassigned[0].reasonCode).toBe('max_hours');
   });
 });
+
+// ─── 2-opt objective (CHG-121) ───────────────────────────────────────────────
+
+describe('2-opt swaps make hours more even, never less', () => {
+  // Found by mutation testing: no test noticed when the swap step was removed. The swap
+  // maximised Σ 1/(1 + hours), which is convex: it rewards moving hours onto whoever
+  // already has more, so it undid the greedy's fair choice.
+  const avail = [{ day: 'Sun', from: '00:00', to: '23:59' }, { day: 'Mon', from: '00:00', to: '23:59' }];
+  const prior = tpl('prior', '10:00', '12:00');
+  const long = tpl('long', '08:00', '16:00');
+  const short = tpl('short', '17:00', '21:00');
+  const hoursOf = (assignments: Array<{ workerId: string; templateId: string }>, existing: Record<string, number>) => {
+    const h: Record<string, number> = { ...existing };
+    for (const a of assignments) h[a.workerId] = (h[a.workerId] ?? 0) + (a.templateId === 'long' ? 8 : 4);
+    return h;
+  };
+
+  it('a (2 h already) and b (0 h): b takes the 8 h shift and a the 4 h one, ending 6 h and 8 h, not 10 h and 4 h', () => {
+    const result = assignShifts(base({
+      templates: [long, short],
+      templateCatalog: [prior, long, short],
+      workers: [worker('a', avail), worker('b', avail)],
+      existingRoster: [shift('s0', SUN, 'a', 'prior')],
+    }));
+    expect(result.assignments.map((x) => `${x.templateId}:${x.workerId}`).sort()).toEqual(['long:b', 'short:a']);
+    expect(hoursOf(result.assignments, { a: 2, b: 0 })).toEqual({ a: 6, b: 8 });
+  });
+
+  it('a shift moves to a coworker when that evens the hours: the greedy alone gives b both shifts', () => {
+    // a worked 6 h on Sunday. The greedy fills `short` first: b (0 h) takes it, then `long`:
+    // b (4 h) still has fewer hours than a (6 h), so b ends with 12 h and a with 6 h.
+    // Moving `short` to a gives a 10 h and b 8 h. A swap cannot do it: both shifts are b's.
+    const result = assignShifts(base({
+      templates: [short, long],
+      templateCatalog: [prior, tpl('sunday', '06:00', '12:00'), long, short],
+      workers: [worker('a', avail), worker('b', avail)],
+      existingRoster: [shift('s0', SUN, 'a', 'sunday')],
+    }));
+    expect(hoursOf(result.assignments, { a: 6, b: 0 })).toEqual({ a: 10, b: 8 });
+  });
+});

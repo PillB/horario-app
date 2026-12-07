@@ -62,3 +62,5 @@ sim-shots/
 # Mutation testing (CHG-115)
 .stryker-tmp/
 reports/mutation/
+.stryker-tmp-core/
+reports/mutation-core/

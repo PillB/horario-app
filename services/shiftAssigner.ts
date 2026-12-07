@@ -494,50 +494,64 @@ export function assignShifts(input: AssignmentInput): AssignmentResult {
   // ── 1. Greedy fill ────────────────────────────────────────────────────────
   for (const template of templates) fillTemplate(template);
 
-  // ── 2. 2-opt local swap improvement ───────────────────────────────────────
-  // Swap the workers of two assignments when it improves fairness AND both resulting
-  // assignments satisfy every hard constraint against the true resulting roster.
-  // Each applied swap strictly increases the total fairness score, so this terminates.
+  // ── 2. Local improvement: moves and 2-opt swaps ──────────────────────────
+  // Hours are made more even: a change is applied only when it lowers the sum of squared
+  // hours of the workers it touches (CHG-121). That sum is convex, so it rewards evening out;
+  // the earlier objective, Σ 1/(1 + hours), was convex the other way and moved hours onto
+  // whoever already had more. A move gives one shift to another eligible worker; a swap
+  // exchanges the workers of two shifts. Every change is re-checked against every hard
+  // constraint on the true resulting roster, and each one strictly lowers Σ hours², so the
+  // loop terminates.
+  const hoursOf = (workerId: string) => accumulatedHours.get(workerId) ?? 0;
+  const EVEN_EPS = 1e-6;
+  const tryMove = (i: number): boolean => {
+    const a = assigned[i];
+    const template = catalog.get(a.templateId);
+    if (!template) return false;
+    const x = entryMinutes(a) / 60;
+    const rest = existing.concat(assigned.filter((_, k) => k !== i));
+    for (const to of workers) {
+      if (to.id === a.workerId) continue;
+      // (hFrom − x)² + (hTo + x)² < hFrom² + hTo²  ⇔  hTo + x < hFrom
+      if (hoursOf(to.id) + x >= hoursOf(a.workerId) - EVEN_EPS) continue;
+      if (checkEligibility(to, template, rest, ctx) !== null) continue;
+      assigned[i] = { ...a, workerId: to.id };
+      accumulatedHours.set(a.workerId, hoursOf(a.workerId) - x);
+      accumulatedHours.set(to.id, hoursOf(to.id) + x);
+      return true;
+    }
+    return false;
+  };
+  const trySwap = (i: number, j: number): boolean => {
+    const a = assigned[i];
+    const b = assigned[j];
+    if (a.workerId === b.workerId || a.templateId === b.templateId) return false;
+    const templateA = catalog.get(a.templateId);
+    const templateB = catalog.get(b.templateId);
+    const workerA = workerById.get(a.workerId);
+    const workerB = workerById.get(b.workerId);
+    if (!templateA || !templateB || !workerA || !workerB) return false;
+    // A gains d hours and B loses d: the change in Σ hours² is 2d(hA − hB + d).
+    const d = entryMinutes(b) / 60 - entryMinutes(a) / 60;
+    if (2 * d * (hoursOf(a.workerId) - hoursOf(b.workerId) + d) >= -EVEN_EPS) return false;
+    // The resulting roster minus the two swapped slots. Worker A's and worker B's
+    // constraints only depend on their own shifts, so each new slot is validated
+    // against this roster independently.
+    const rest = existing.concat(assigned.filter((_, k) => k !== i && k !== j));
+    if (checkEligibility(workerA, templateB, rest, ctx) !== null) return false;
+    if (checkEligibility(workerB, templateA, rest, ctx) !== null) return false;
+    assigned[i] = { ...a, workerId: b.workerId };
+    assigned[j] = { ...b, workerId: a.workerId };
+    accumulatedHours.set(a.workerId, hoursOf(a.workerId) + d);
+    accumulatedHours.set(b.workerId, hoursOf(b.workerId) - d);
+    return true;
+  };
   let improved = true;
   while (improved) {
     improved = false;
     for (let i = 0; i < assigned.length; i++) {
-      for (let j = i + 1; j < assigned.length; j++) {
-        const a = assigned[i];
-        const b = assigned[j];
-        if (a.workerId === b.workerId || a.templateId === b.templateId) continue;
-
-        const templateA = catalog.get(a.templateId);
-        const templateB = catalog.get(b.templateId);
-        const workerA = workerById.get(a.workerId);
-        const workerB = workerById.get(b.workerId);
-        if (!templateA || !templateB || !workerA || !workerB) continue;
-
-        const hoursA = entryMinutes(a) / 60;
-        const hoursB = entryMinutes(b) / 60;
-        const swappedHours = new Map(accumulatedHours);
-        swappedHours.set(a.workerId, (swappedHours.get(a.workerId) ?? 0) - hoursA + hoursB);
-        swappedHours.set(b.workerId, (swappedHours.get(b.workerId) ?? 0) - hoursB + hoursA);
-
-        const currentScore =
-          fairnessScore(a.workerId, accumulatedHours) + fairnessScore(b.workerId, accumulatedHours);
-        const swappedScore =
-          fairnessScore(a.workerId, swappedHours) + fairnessScore(b.workerId, swappedHours);
-        if (swappedScore <= currentScore + 0.001) continue;
-
-        // The resulting roster minus the two swapped slots. Worker A's and worker B's
-        // constraints only depend on their own shifts, so each new slot is validated
-        // against this roster independently.
-        const rest = existing.concat(assigned.filter((_, k) => k !== i && k !== j));
-        if (checkEligibility(workerA, templateB, rest, ctx) !== null) continue;
-        if (checkEligibility(workerB, templateA, rest, ctx) !== null) continue;
-
-        assigned[i] = { ...a, workerId: b.workerId };
-        assigned[j] = { ...b, workerId: a.workerId };
-        accumulatedHours.set(a.workerId, swappedHours.get(a.workerId) ?? 0);
-        accumulatedHours.set(b.workerId, swappedHours.get(b.workerId) ?? 0);
-        improved = true;
-      }
+      if (tryMove(i)) improved = true;
+      for (let j = i + 1; j < assigned.length; j++) if (trySwap(i, j)) improved = true;
     }
   }
 
