@@ -15,6 +15,8 @@ import { assignShifts, type AssignmentInput, type LaborConstraints } from '@/ser
 import { buildAssignmentModel, scoreSchedule, type OptimizeInput } from '@/services/optimizer/assignmentModel';
 import { createHighsSolver, type HighsModule } from '@/services/optimizer/highsSolver';
 import { optimizeAssignments } from '@/services/optimizer/shiftOptimizer';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Shift, ShiftTemplate } from '@/utils/schedulerMetrics';
 import type { Worker } from '@/types/scheduler';
 
@@ -105,12 +107,23 @@ const ilpByDay = async (input: OptimizeInput, timeLimitMs: number) => {
   return { all, statuses: [...statuses].join('/'), worst };
 };
 
-const SIZES = [10, 50, 150];
+const SIZES = (process.env.BENCH_SIZES ?? '10,50,150').split(',').map(Number);
 const SEEDS = [1, 2];
+
+type BenchRow = {
+  workers: number;
+  seed: number;
+  positions: number;
+  greedy: { filled: number; spreadHours: number; ms: number };
+  ilpDay: { filled: number; spreadHours: number; ms: number; statuses: string };
+  ilpWeek: { filled: number; spreadHours: number; ms: number; status: string; variables: number; constraints: number; coverageBound: number | null; dropped: number };
+};
 
 test('benchmark', async () => {
   await solver('Maximize\n obj: x\nSubject To\n c: x <= 1\nBinary\n x\nEnd', { timeLimitSeconds: 1 }); // warm up the WASM
   const rows: string[] = [];
+  const results: BenchRow[] = [];
+  const failures: string[] = [];
   for (const n of SIZES) {
     for (const seed of SEEDS) {
       const input = makeCase(n, seed * 1000 + n);
@@ -134,16 +147,36 @@ test('benchmark', async () => {
       const weekStatus = week.solver.engine === 'ilp' ? (week.solver.optimal ? 'optimal' : 'feasible') : `greedy:${week.solver.fallbackReason}`;
 
       const h = (m: number) => (m / 60).toFixed(1);
+      const bound = week.solver.coverageBound ?? null;
+      results.push({
+        workers: n,
+        seed,
+        positions,
+        greedy: { filled: g.filled, spreadHours: g.spreadMinutes / 60, ms: greedyMs },
+        ilpDay: { filled: d.filled, spreadHours: d.spreadMinutes / 60, ms: dayMs, statuses: byDay.statuses },
+        ilpWeek: { filled: w.filled, spreadHours: w.spreadMinutes / 60, ms: weekMs, status: weekStatus, variables: week.solver.variables, constraints: week.solver.constraints, coverageBound: bound, dropped: week.solver.dropped },
+      });
+      // Gates (CHG-113): the week model is never worse than the greedy, never fills more than its
+      // proven bound, the hard-constraint re-check drops nothing, and it answers within its budget.
+      const tag = `${n} workers seed ${seed}`;
+      if (w.filled < g.filled) failures.push(`${tag}: ilp/week filled ${w.filled} < greedy ${g.filled}`);
+      if (bound !== null && w.filled > bound) failures.push(`${tag}: filled ${w.filled} above the proven bound ${bound}`);
+      if (week.solver.dropped > 0) failures.push(`${tag}: re-check dropped ${week.solver.dropped} solver assignments`);
+      if (weekMs > 10_000 + 5_000) failures.push(`${tag}: week run took ${weekMs.toFixed(0)} ms (budget 10 s + 5 s grace)`);
       rows.push(
         [
           `${n} workers seed ${seed}`.padEnd(20),
           `${positions} pos`.padEnd(8),
           `greedy ${g.filled} filled, spread ${h(g.spreadMinutes)} h, ${greedyMs.toFixed(0)} ms`.padEnd(44),
           `ilp/day ${d.filled}, ${h(d.spreadMinutes)} h, ${dayMs.toFixed(0)} ms (max day ${byDay.worst.toFixed(0)} ms, ${byDay.statuses})`.padEnd(70),
-          `ilp/week ${w.filled}, ${h(w.spreadMinutes)} h, ${weekMs.toFixed(0)} ms (${weekStatus}, ${week.solver.variables} vars, ${week.solver.constraints} rows)`,
+          `ilp/week ${w.filled}${bound !== null ? ` of at most ${bound}` : ''}, ${h(w.spreadMinutes)} h, ${weekMs.toFixed(0)} ms (${weekStatus}, ${week.solver.variables} vars, ${week.solver.constraints} rows)`,
         ].join(' | '),
       );
     }
   }
   console.log(['Auto-assign benchmark (Node, HiGHS WASM single-threaded)', ...rows].join('\n'));
+  const out = path.join(__dirname, 'results', 'autoAssign.json');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, `${JSON.stringify({ node: process.version, sizes: SIZES, seeds: SEEDS, results }, null, 1)}\n`);
+  expect(failures).toEqual([]);
 }, 600_000);

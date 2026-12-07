@@ -419,6 +419,24 @@ const bruteForceCoverage = (input: AssignmentInput): number => {
   return best;
 };
 
+type Optimized = Awaited<ReturnType<typeof optimizeAssignments>>;
+
+/** The proven coverage bound (CHG-113) is a real bound, and tight when the solver proved optimality. */
+const boundVsOptimum = (result: Optimized, optimum: number): string[] => {
+  const bound = result.solver.coverageBound;
+  if (bound === undefined) return [];
+  if (bound < optimum) return [`coverage bound ${bound} below the brute-force optimum ${optimum}`];
+  return result.solver.optimal && bound !== optimum ? [`optimal run, bound ${bound} != optimum ${optimum}`] : [];
+};
+
+/** The bound lies between what was filled and what was requested. */
+const boundErrors = (result: Optimized, positions: number): string[] => {
+  const bound = result.solver.coverageBound;
+  if (bound === undefined) return [];
+  if (bound < result.assignments.length) return [`coverage bound ${bound} below the ${result.assignments.length} positions filled`];
+  return bound > positions ? [`coverage bound ${bound} above the ${positions} positions requested`] : [];
+};
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const highs = createHighsSolver(require('highs') as () => Promise<HighsModule>);
 const ILP_CASES = 300;
@@ -428,6 +446,7 @@ describe('optimizeAssignments (ILP) — property-based fuzz', () => {
     const failures: string[] = [];
     let better = 0;
     let bruteChecked = 0;
+    let boundsReported = 0;
     for (let k = 1; k <= 2 * ILP_CASES; k++) {
       const seed = k <= ILP_CASES ? k : 100_000 + k;
       const input = generateCase(seed, k > ILP_CASES);
@@ -441,7 +460,10 @@ describe('optimizeAssignments (ILP) — property-based fuzz', () => {
         bruteChecked++;
         const optimum = bruteForceCoverage(input);
         if (result.assignments.length !== optimum) errors.push(`ILP covers ${result.assignments.length}, optimum ${optimum}`);
+        errors.push(...boundVsOptimum(result, optimum));
       }
+      errors.push(...boundErrors(result, positions));
+      if (result.solver.coverageBound !== undefined) boundsReported++;
       if (result.solver.dropped > 0) errors.push(`the re-check dropped ${result.solver.dropped} solver assignments`);
       if (result.solver.engine !== 'ilp' && result.solver.fallbackReason !== 'greedy_better') {
         errors.push(`solver fell back: ${result.solver.fallbackReason} ${result.solver.error ?? ''}`);
@@ -451,6 +473,7 @@ describe('optimizeAssignments (ILP) — property-based fuzz', () => {
     // Sanity: the cases include ones the greedy gets wrong, and brute force ran.
     expect(better).toBeGreaterThan(0);
     expect(bruteChecked).toBeGreaterThan(ILP_CASES / 2);
+    expect(boundsReported).toBeGreaterThan(ILP_CASES);
     expect(failures.slice(0, 10)).toEqual([]);
   }, 120_000);
 });

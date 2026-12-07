@@ -166,6 +166,8 @@ const settle = async () => {
 
 const W1 = { id: 'w1', displayId: 'W-1', name: 'Ana', role: 'Barista', skills: [], availability: [], updatedAt: '2026-11-20T10:00:00.000001+00:00' };
 const T1 = { id: 't1', name: 'Morning', role: 'Barista', start: '08:00', end: '14:00', coverage: 3, updatedAt: '2026-11-20T10:00:00+00:00' };
+/** The report a greedy run returns (runAutoAssign always returns one; no proven bound). */
+const GREEDY_REPORT = { engine: 'greedy', stages: [], optimal: false, solveMs: 0, variables: 0, constraints: 0, dropped: 0 };
 const SUGGESTION: AssignedShift = { date: '2026-12-01', workerId: 'w1', templateId: 't1' } as AssignedShift;
 
 beforeEach(() => {
@@ -182,7 +184,7 @@ beforeEach(() => {
   mockAddShifts.mockResolvedValue({ success: true });
   mockUpdateWorker.mockResolvedValue({ success: true, worker: W1 });
   mockUpdateTemplate.mockResolvedValue({ success: true, template: T1 });
-  mockRunAutoAssign.mockResolvedValue({ assignments: [SUGGESTION], unassigned: [] });
+  mockRunAutoAssign.mockResolvedValue({ assignments: [SUGGESTION], unassigned: [], solver: GREEDY_REPORT });
   mockAddShift.mockResolvedValue({ success: true });
   mockSetShiftStatus.mockResolvedValue({ success: true });
   mockSetShiftsStatus.mockResolvedValue({ success: true });
@@ -641,7 +643,7 @@ describe('auto-assign suggestions (D7)', () => {
     await settle();
     expect(signal.aborted).toBe(true);
     await act(async () => {
-      finish({ assignments: [SUGGESTION], unassigned: [{ templateId: 't1', date: '2099-12-02', missing: 1, reason: 'no one' }] });
+      finish({ assignments: [SUGGESTION], unassigned: [{ templateId: 't1', date: '2099-12-02', missing: 1, reason: 'no one' }], solver: GREEDY_REPORT });
       await running;
     });
     // Back on the run's location: still nothing from it.
@@ -668,11 +670,26 @@ describe('auto-assign suggestions (D7)', () => {
     const banner = screen.h.actionBanner;
     act(() => screen.h.dismissAutoAssign());
     await act(async () => {
-      finish({ assignments: [SUGGESTION], unassigned: [] });
+      finish({ assignments: [SUGGESTION], unassigned: [], solver: GREEDY_REPORT });
       await running;
     });
     expect(screen.h.autoAssignSuggestions).toBeNull();
     expect(screen.h.actionBanner).toEqual(banner);
+    screen.unmount();
+  });
+
+  it('carry what the solver proved about the gaps (CHG-113)', async () => {
+    mockData.workers = [W1];
+    mockData.templates = [T1];
+    const gap = { templateId: 't1', date: '2099-12-02', assigned: 1, required: 2, missing: 1, reasonCode: 'no_availability' };
+    mockRunAutoAssign.mockResolvedValueOnce({ assignments: [SUGGESTION], unassigned: [gap], solver: { ...GREEDY_REPORT, engine: 'ilp', coverageBound: 1 } });
+    const screen = await render();
+    await runFor(screen);
+    expect(screen.h.autoAssignShortfalls).toEqual([gap]);
+    expect(screen.h.autoAssignProof).toEqual({ kind: 'proven' });
+    // A run without a bound (the greedy on native) claims nothing.
+    await runFor(screen);
+    expect(screen.h.autoAssignProof).toBeNull();
     screen.unmount();
   });
 
@@ -746,7 +763,7 @@ describe('auto-assign suggestions (D7)', () => {
       mockData.roster = [taken];
       return { success: false, status: 409, error: 'One of these shifts is already on the roster. Nothing was added. Reload and try again' };
     });
-    mockRunAutoAssign.mockResolvedValueOnce({ assignments: [SECOND], unassigned: [] });
+    mockRunAutoAssign.mockResolvedValueOnce({ assignments: [SECOND], unassigned: [], solver: GREEDY_REPORT });
     await act(async () => {
       await screen.h.applyAutoAssign();
     });
@@ -784,7 +801,7 @@ describe('auto-assign suggestions (D7)', () => {
     });
     expect(mockAddShifts).not.toHaveBeenCalled();
     await act(async () => {
-      finish({ assignments: [SUGGESTION], unassigned: [] });
+      finish({ assignments: [SUGGESTION], unassigned: [], solver: GREEDY_REPORT });
       await running;
     });
     expect(screen.h.autoAssignSuggestions).toEqual([SUGGESTION]);

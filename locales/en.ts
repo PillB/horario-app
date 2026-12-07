@@ -473,6 +473,8 @@ export const en = {
       partialCoverageBanner: 'Auto-assign found {n} suggestion(s), but {missing} slot(s) could not be filled. Review the gaps below, then click "Apply suggestions".',
       shortfallTitle: '{n} shift(s) not fully covered',
       shortfallItem: '{template} on {date}: {assigned}/{required} assigned, {missing} missing — {reason}',
+      shortfallProven: 'Checked: no schedule that keeps to the rules and the availability entered fills more positions this week. Closing these gaps needs more people, more availability or different limits.',
+      shortfallOpen: 'Auto-assign stopped at its time limit: a schedule that fills up to {n} more position(s) may exist. Fill the gaps by hand, or run it again.',
       shortfallReasons: {
         no_role_match: 'no worker has this role',
         no_availability: 'no worker with this role is available for the whole shift',

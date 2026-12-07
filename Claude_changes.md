@@ -6,6 +6,27 @@
 
 ---
 
+### CHG-113 — 2026-12-01 UTC
+**Type:** EVALUATION + FIX (Pablo: "what level of SOTA techniques, validations, visualizations and reporting would DeepMind, Andrew Ng and Elon Musk ask for, and have we achieved it?" Scorecard published as an artifact; this change closes the top measurable gaps.)
+
+**Found (measured this session, before the change):** the forecaster had never been evaluated out of sample as a whole pipeline. A nested rolling-origin evaluation (8 held-out weekly origins, 14-day horizon, the full backtest + selection + interval pipeline refitted at each origin on the past only) on 6 simulated businesses with known count distributions (12 seeds each) and on UCI Bike Sharing (real daily demand, CC BY 4.0) showed: point forecasts beat seasonal naive everywhere (skill 8–30 %), the planned headcount covered demand on 71–94 % of days, but the **80 % intervals held only 64–78 % of outcomes** (all 95 % CIs below 80 % on the 365-day series). Cause: type-7 interpolated quantiles of ~20–70 backtest errors pull the tails in.
+
+**What changed:**
+- `services/forecasting/evaluation.ts` (new, pure): `holdoutRun` (nested holdout; a leakage test proves changing the future changes no forecast) and `calibrationReport` (out-of-sample MASE and naive MASE, skill, in-selection MASE for comparison, interval coverage with a Wilson CI, width, Winkler score, planned-headcount hit rate, pinball loss, mean overstaff, per-horizon bands, models chosen).
+- `services/forecasting/selection.ts`: interval bounds use the split-conformal order statistic (`conformalQuantileSorted`, rank ⌈(n+1)p⌉ / ⌊(n+1)p⌋; Vovk et al. 2005, Lei et al. 2018). The planned headcount (service-level quantile) is unchanged on purpose: it already covers ≥ 80 % of days on every stationary series. After: 80 % intervals hold 78–86 % (stationary and real data); a sudden level shift still holds 72 % (needs adaptive conformal, open).
+- `services/forecasting/testUtils/dgp.ts`: Poisson / negative-binomial processes (weekly, trend, level shift, closed Sunday, small team) with their exact quantiles (`trueQuantile`), so the plan is compared with an oracle that knows the true distribution.
+- `scripts/eval/forecast.eval.test.ts` + `npm run eval:forecast`: the report above (table + `scripts/eval/results/forecast.json`), gate: positive skill on every series. `scripts/eval/data/bikeSharingDaily.json`: UCI Bike Sharing daily counts (Fanaee-T & Gama 2013, CC BY 4.0, attribution in the file).
+- Solver: `highsSolver` returns HiGHS's incumbent objective and MIP dual bound; `SolverReport.stages[]` carries them and `coverageBound` is the proven maximum of positions any legal schedule can fill in the run. Fuzz test (600 cases): the bound is never below what was filled nor above what was requested, never below the brute-force optimum, and equals it on every optimal run (mutation `+1` caught on seeds 4, 12, 22).
+- Managers see it: under the auto-assign gaps, `ShortfallProofNote` says "Checked: no schedule that keeps to the rules and the availability entered fills more positions this week" when filled = bound, or that up to N more may fit when the solver stopped at its time limit (`utils/autoAssignProof.ts`; en + es; other locales fall back to English).
+- Benchmark (`npm run bench:assign`): gates (ILP week ≥ greedy, ≤ proven bound, nothing dropped, within budget), `BENCH_SIZES`, JSON results. Run here: week ILP reached its proven bound (optimal) at 10, 50 and 150 workers (e.g. 215 vs greedy 209 at 50 workers, 653 vs 633 at 150, 1.7 s).
+- CI job `evaluation`: `npm run eval:forecast` and the benchmark at 10 and 50 workers; reports kept 90 days as artifacts.
+
+**Trade-offs (stated):** intervals are about 20 % wider. The Wilson CI assumes independent points; points from one series overlap, so the gate pools 12 independent series. Simulated processes are ours, not a public benchmark (Bike Sharing is the only real series, and it is bike rentals scaled to staff, not restaurant shifts). The planned headcount over-staffs small teams (1.5 people/day above demand vs 0.8 for the oracle at the same 80 % level) and under-covers after a level shift (71–74 % of days): both measured, not fixed here. HiGHS's default relative MIP gap (1e-4) means a status "Optimal" can carry a bound up to 0.1 position above the incumbent at 1000 positions; the bound is rounded down, so the proof stays sound.
+
+**Checks run:** `npx tsc --noEmit` clean; `npm run test:drift` passed in all 5 settings (2139 passed each); `npm run lint` clean; `npm run lint:complexity` passed (53 baselined, none grew); `npx jest --ci` 2139 passed, 81 skipped; `npm run eval:forecast` and `npm run bench:assign` as above. Mutation checks: removing the conformal bounds fails 4 calibration tests (coverage 72.5–76.8 %); bound `+1` fails the fuzz test. Not checked in a browser: the one-line proof note (component and hook tests only).
+
+---
+
 ### CHG-112 — 2026-12-01 UTC
 **Type:** FEATURE (Pablo: research Claude's "install an artifact as an app" feature and make Horario work there without migration pain. Pablo's pick on the data question: "Horario connector (MCP)".)
 
@@ -21,6 +42,8 @@
 **Verified:** unit and route tests; `artifact:check` (boots to Home from an unknown path, connector sentence, HiGHS ILP in the worker, no foreign request); web `expo config` still `output: "server"`; a test artifact publish accepted the layout (31 files, 7.1 MB). **Not verified:** rendering in the real Claude desktop / web / phone frame, WASM under the real CSP, `dock.setIcon`, the connector end to end (needs Clerk OAuth settings and a deploy).
 
 **Trade-offs:** an MCP connector means only Claude users with the connector can use the artifact app, and Claude chats can call the same tool (data reaches Anthropic as a processor; privacy policy line needed before launch). Install as an app is Mac and Windows only; phones get the page inside the Claude app or the EAS build. No checkout inside the artifact (plans are bought on the web). A timed-out call may or may not have saved (client ids keep a retried create the same row).
+
+---
 
 ### CHG-111 — 2026-11-30 UTC
 **Type:** FEATURES + FIX (Pablo: build the open features and fix the open issues, map each change's inputs, outputs and dependencies, update the diagrams, red-team four times, check live, merge.)

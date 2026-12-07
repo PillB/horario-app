@@ -1,0 +1,119 @@
+/**
+ * Forecast evaluation report (CHG-113): out-of-sample accuracy and calibration of the
+ * whole pipeline (services/forecasting/evaluation.ts) on
+ *   1. simulated businesses with a known truth (scripts/eval/dgp.ts), against the oracle
+ *      that knows the true distribution, and
+ *   2. a public real daily-demand series (UCI Bike Sharing, CC BY 4.0), turned into staff
+ *      counts at one person per 150 rentals.
+ *
+ *   npm run eval:forecast          prints the tables, writes scripts/eval/results/forecast.json
+ *
+ * The gate at the end fails the run when calibration leaves the band stated there.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  calibrationReport,
+  holdoutRun,
+  pinballLoss,
+  DEFAULT_HOLDOUT,
+  DEFAULT_EVAL_OPTIONS,
+  type CalibrationReport,
+  type HoldoutRun,
+} from '@/services/forecasting/evaluation';
+import { DGPS, generate, trueQuantile, type Dgp } from '@/services/forecasting/testUtils/dgp';
+import bike from './data/bikeSharingDaily.json';
+
+const SEEDS = Number(process.env.EVAL_SEEDS ?? 12);
+const LENGTHS = [120, 365];
+const LEVEL = DEFAULT_EVAL_OPTIONS.serviceLevel;
+
+type Row = {
+  name: string;
+  description: string;
+  history: number | string;
+  report: CalibrationReport;
+  oracle?: { plannedHit: number; pinball: number; meanOverstaff: number };
+};
+
+/** What a forecaster that knew the true distribution would have planned on the same days. */
+function oracleScores(dgp: Dgp, n: number, runs: { run: HoldoutRun; y: number[] }[]) {
+  let hits = 0;
+  let loss = 0;
+  let over = 0;
+  let count = 0;
+  for (const { run, y } of runs) {
+    for (const p of run.points) {
+      const t = p.origin + p.h - 1;
+      const q = trueQuantile(dgp, t, n, LEVEL);
+      hits += y[t] <= q ? 1 : 0;
+      loss += pinballLoss(y[t], q, LEVEL);
+      over += q - y[t];
+      count += 1;
+    }
+  }
+  return { plannedHit: hits / count, pinball: loss / count, meanOverstaff: over / count };
+}
+
+const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
+const f2 = (x: number | null) => (x === null || Number.isNaN(x) ? '—' : x.toFixed(2));
+
+function format(rows: Row[]): string {
+  const head = ['series', 'days', 'MASE', 'naive', 'skill', 'reported', 'cov80 [95% CI]', 'width', 'P80 hit [95% CI]', 'oracle hit', 'pinball', 'oracle', 'overstaff', 'oracle'];
+  const lines = rows.map((r) => {
+    const x = r.report;
+    return [
+      r.name,
+      String(r.history),
+      f2(x.mase),
+      f2(x.naiveMase),
+      pct(x.skill),
+      f2(x.reportedMase),
+      `${pct(x.coverage.rate)} [${pct(x.coverage.ci95[0])}–${pct(x.coverage.ci95[1])}]`,
+      f2(x.meanWidth),
+      `${pct(x.plannedHit.rate)} [${pct(x.plannedHit.ci95[0])}–${pct(x.plannedHit.ci95[1])}]`,
+      r.oracle ? pct(r.oracle.plannedHit) : '—',
+      f2(x.pinball),
+      r.oracle ? f2(r.oracle.pinball) : '—',
+      f2(x.meanOverstaff),
+      r.oracle ? f2(r.oracle.meanOverstaff) : '—',
+    ].join(' | ');
+  });
+  return [head.join(' | '), ...lines].join('\n');
+}
+
+test('forecast evaluation', () => {
+  const rows: Row[] = [];
+  for (const dgp of DGPS) {
+    for (const n of LENGTHS) {
+      const runs = Array.from({ length: SEEDS }, (_, s) => {
+        const y = generate(dgp, n, 1000 * s + n);
+        return { y, run: holdoutRun(y, DEFAULT_HOLDOUT, DEFAULT_EVAL_OPTIONS) };
+      });
+      rows.push({
+        name: dgp.name,
+        description: dgp.description,
+        history: n,
+        report: calibrationReport(runs.map((r) => r.run)),
+        oracle: oracleScores(dgp, n, runs),
+      });
+    }
+  }
+  for (const column of ['casual', 'cnt'] as const) {
+    const y = (bike[column] as number[]).map((v) => Math.ceil(v / 150));
+    const run = holdoutRun(y, { origins: 52, step: 7, horizon: 14 }, DEFAULT_EVAL_OPTIONS);
+    rows.push({
+      name: `bike-${column}`,
+      description: `UCI Bike Sharing ${column === 'casual' ? 'casual riders (weekend peak)' : 'all rentals'}, staff = ceil(rentals / 150), 52 weekly origins over 2012`,
+      history: '2 years',
+      report: calibrationReport([run]),
+    });
+  }
+  console.log(`Forecast evaluation, ${SEEDS} seeds per simulated row, holdout ${JSON.stringify(DEFAULT_HOLDOUT)}\n${format(rows)}`);
+  const out = path.join(__dirname, 'results', 'forecast.json');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, `${JSON.stringify({ seeds: SEEDS, holdout: DEFAULT_HOLDOUT, options: { intervalLevel: DEFAULT_EVAL_OPTIONS.intervalLevel, serviceLevel: LEVEL }, rows }, null, 1)}\n`);
+  // Gate: every series is forecast better than repeating last week, out of sample. The
+  // calibration band itself is gated in services/forecasting/__tests__/evaluation.test.ts.
+  expect(rows.filter((r) => !(r.report.skill > 0)).map((r) => `${r.name} ${r.history}: skill ${(100 * r.report.skill).toFixed(1)}%`)).toEqual([]);
+}, 1_200_000);
