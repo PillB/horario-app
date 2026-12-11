@@ -316,6 +316,7 @@ export const tl = {
         overlap: 'lahat ng karapat-dapat na manggagawa ay nasa shift na ito o sa kasabay nitong shift',
         max_hours: 'lahat ng karapat-dapat na manggagawa ay lalampas sa limitasyon ng oras kada araw o kada linggo',
         min_rest: 'lahat ng karapat-dapat na manggagawa ay lalabag sa pinakamababang pahinga sa pagitan ng mga shift',
+        weekly_rest: 'mawawalan ng lingguhang pahinga ang lahat ng karapat-dapat na manggagawa',
       },
       tooltip: '📋 Kapag mayroon ka nang mga manggagawa at template, lumikha ng mga indibidwal na shift dito. Ilagay ang petsa, piliin ang manggagawa at template, pagkatapos ay i-save. O gamitin ang Auto-assign para punan ang lahat ng template sa isang tap — iginagalang nito ang availability, pagtutugma ng tungkulin, at pagkakapantay-pantay.',
     },

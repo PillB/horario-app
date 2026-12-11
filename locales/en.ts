@@ -481,6 +481,7 @@ export const en = {
         overlap: 'every eligible worker is already on this shift or on one that overlaps it',
         max_hours: 'all eligible workers would exceed the daily or weekly hour limit',
         min_rest: 'all eligible workers would break the minimum rest between shifts',
+        weekly_rest: 'all eligible workers would lose their weekly rest',
       },
       tooltip: '📋 Once you have workers and templates, create individual shifts here. Enter the date, pick the worker and template, then save. Or use Auto-assign to fill every template for the week (Monday to Sunday) of that date, from today on, in one tap — it respects availability, role match, and fairness.',
     },

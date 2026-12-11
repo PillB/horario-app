@@ -327,6 +327,7 @@ export const fr = {
         overlap: 'tous les employés éligibles sont déjà sur ce quart ou sur un quart qui le chevauche',
         max_hours: "tous les employés éligibles dépasseraient la limite d'heures quotidienne ou hebdomadaire",
         min_rest: 'tous les employés éligibles ne respecteraient pas le repos minimum entre deux quarts',
+        weekly_rest: 'tous les employés éligibles perdraient leur repos hebdomadaire',
       },
       tooltip: "📋 Une fois que vous avez des employés et des modèles, créez des équipes individuelles ici. Saisissez la date, choisissez l'employé et le modèle, puis enregistrez. Ou utilisez l'affectation automatique pour remplir tous les modèles en un seul appui — elle respecte les disponibilités, la correspondance de rôle et l'équité.",
     },

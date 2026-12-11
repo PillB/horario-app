@@ -82,6 +82,39 @@ export type LaborConstraints = {
   maxWeeklyHours?: number;
   /** Minimum rest hours required between the end of one shift and the start of the next (e.g. 12). */
   minRestHoursBetweenShifts?: number;
+  /**
+   * Consecutive hours off each worker needs in every ISO week Mon–Sun (e.g. 35 under the
+   * EU directive). Checked as the labor engine checks `rest.weekly`: the longest gap without
+   * work that overlaps the week counts whole, and time before the worker's first known
+   * shift or after their last counts as free. A shift is refused only when it takes away
+   * the last such gap of a week that had one, so a week that already lacked one (an
+   * existing roster) never blocks the worker elsewhere.
+   */
+  weeklyRestHours?: number;
+  /**
+   * Whole local calendar days without work each worker needs in every ISO week (Brazil: 2).
+   * A day touched by any work, the tail of an overnight shift included, is worked, as in the
+   * labor engine's `rest.weeklyDays`. A shift is refused only when it takes a week below the
+   * number it still met.
+   *
+   * A number, or the law's dated values (`{ from, value }`, oldest first) so that each week
+   * uses its own requirement: Brazil goes from 1 to 2 days on 2026-12-16, and an overnight
+   * shift on the Sunday before touches the Monday of the stricter week (Codex review, PR 73).
+   * A list survives the copy to the optimizer's Web Worker, which a function would not.
+   */
+  weeklyRestDays?: WeeklyRestDays;
+};
+
+export type WeeklyRestDays = number | readonly { from: string; value: number }[];
+
+/**
+ * Days off required in the ISO week starting `weekStart`. A week across a change uses the
+ * stricter (later) value, as the labor engine's `rest.weeklyDays` does.
+ */
+export const restDaysRequired = (rule: WeeklyRestDays, weekStart: string): number => {
+  if (typeof rule === 'number') return rule;
+  const at = (day: string) => rule.reduce((value, step) => (step.from <= day ? step.value : value), rule[0]?.value ?? 0);
+  return Math.max(at(weekStart), at(offsetDate(weekStart, 6)));
 };
 
 export type AssignmentInput = {
@@ -124,7 +157,8 @@ export type AssignedShift = {
 
 /**
  * Why a slot could not be filled. Determined by filtering the workforce through the
- * hard constraints in order (role → availability → overlap → max hours → min rest);
+ * hard constraints in order (role → availability → overlap → max hours → min rest →
+ * weekly rest);
  * the code names the stage at which the last remaining candidate was eliminated.
  */
 export type ShortfallReasonCode =
@@ -132,7 +166,8 @@ export type ShortfallReasonCode =
   | 'no_availability'
   | 'overlap'
   | 'max_hours'
-  | 'min_rest';
+  | 'min_rest'
+  | 'weekly_rest';
 
 /** A template whose coverage requirement was not fully met on `date`. */
 export type CoverageShortfall = {
@@ -177,6 +212,7 @@ const REASON_ORDER: ShortfallReasonCode[] = [
   'overlap',
   'max_hours',
   'min_rest',
+  'weekly_rest',
 ];
 
 // ─── Time helpers ─────────────────────────────────────────────────────────────
@@ -340,9 +376,19 @@ export const checkEligibility = (
     return 'overlap';
   }
 
-  const constraints = ctx.constraints;
-  if (!constraints) return null;
+  return ctx.constraints ? limitBroken(mine, interval, ctx.constraints, ctx) : null;
+};
 
+/**
+ * The first labor limit (in REASON_ORDER) that putting `interval`, a shift starting on
+ * ctx.date, next to the worker's other shifts `mine` would break, or null.
+ */
+export const limitBroken = (
+  mine: Entry[],
+  interval: Interval,
+  constraints: LaborConstraints,
+  ctx: CheckContext,
+): ShortfallReasonCode | null => {
   const newMinutes = interval.end - interval.start;
   if (constraints.maxDailyHours !== undefined) {
     const daily = mine.reduce((sum, e) => (e.date === ctx.date ? sum + entryMinutes(e) : sum), 0);
@@ -363,7 +409,77 @@ export const checkEligibility = (
       return 'min_rest';
     }
   }
+  if (constraints.weeklyRestHours !== undefined && losesWeeklyRest(mine, interval, constraints.weeklyRestHours * 60, ctx.at, ctx.date)) {
+    return 'weekly_rest';
+  }
+  if (constraints.weeklyRestDays !== undefined && losesWeeklyRestDays(mine, interval, constraints.weeklyRestDays, ctx.at, ctx.date)) {
+    return 'weekly_rest';
+  }
   return null;
+};
+
+/**
+ * True when a gap of at least `need` minutes without work overlaps [start, end). Time before
+ * the first interval and after the last is free: the labor engine treats days outside the
+ * schedule that way before it calls a missing weekly rest a violation.
+ */
+export const hasRestInWindow = (sorted: Interval[], start: number, end: number, need: number): boolean => {
+  let freeFrom = -Infinity;
+  for (const work of sorted) {
+    if (work.start - freeFrom >= need && work.start > start && freeFrom < end) return true;
+    freeFrom = Math.max(freeFrom, work.end);
+  }
+  return freeFrom < end;
+};
+
+/** Absolute bounds of the ISO week (local Monday 00:00 to the next Monday 00:00) that holds `date`. */
+const weekWindow = (date: string, at: Timeline): Interval => {
+  const { weekStart } = getWeekBounds(date);
+  return { start: at(weekStart, 0), end: at(offsetDate(weekStart, 7), 0) };
+};
+
+/**
+ * True when adding `interval` (a shift starting on `date`) leaves some ISO week of the worker
+ * without a free gap of `need` minutes that it had before. Only weeks that hold one of the
+ * worker's shifts, the new one included, are checked, as the engine does.
+ */
+const losesWeeklyRest = (mine: Entry[], interval: Interval, need: number, at: Timeline, date: string): boolean => {
+  const before = [...mine].sort((a, b) => a.start - b.start);
+  const after = [...before, interval].sort((a, b) => a.start - b.start);
+  const weeks = new Map<string, Interval>([[getWeekBounds(date).weekStart, weekWindow(date, at)]]);
+  for (const e of mine) weeks.set(getWeekBounds(e.date).weekStart, weekWindow(e.date, at));
+  for (const week of weeks.values()) {
+    if (!hasRestInWindow(after, week.start, week.end, need) && hasRestInWindow(before, week.start, week.end, need)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/** Local dates an interval starting on `date` touches (an overnight shift also touches the next day). */
+export const datesTouched = (date: string, interval: Interval, at: Timeline): string[] => {
+  const dates = [date];
+  for (let next = offsetDate(date, 1); interval.end - 1 >= at(next, 0); next = offsetDate(next, 1)) dates.push(next);
+  return dates;
+};
+
+/**
+ * True when adding `interval` (a shift starting on `date`) leaves some ISO week of the worker
+ * with fewer than `required` whole days off, where it had enough before.
+ */
+const losesWeeklyRestDays = (mine: Entry[], interval: Interval, rule: WeeklyRestDays, at: Timeline, date: string): boolean => {
+  const before = new Set(mine.flatMap((e) => datesTouched(e.date, e, at)));
+  const after = new Set([...before, ...datesTouched(date, interval, at)]);
+  const freeIn = (weekStart: string, worked: Set<string>): number =>
+    [0, 1, 2, 3, 4, 5, 6].filter((i) => !worked.has(offsetDate(weekStart, i))).length;
+  // Every week the new shift touches, including the next one when an overnight tail crosses Monday.
+  const days = [date, ...datesTouched(date, interval, at), ...mine.map((e) => e.date)];
+  const weeks = new Set(days.map((d) => getWeekBounds(d).weekStart));
+  for (const week of weeks) {
+    const required = restDaysRequired(rule, week);
+    if (freeIn(week, after) < required && freeIn(week, before) >= required) return true;
+  }
+  return false;
 };
 
 /** Check context for shifts starting on `date`: the previous, same and next local day. */
@@ -614,5 +730,7 @@ export function describeReason(code: ShortfallReasonCode, template: ShiftTemplat
       return `All eligible "${template.role}" workers would exceed labor-law hour limits (daily or weekly).`;
     case 'min_rest':
       return `All eligible "${template.role}" workers would break the labor-law minimum rest between shifts.`;
+    case 'weekly_rest':
+      return `All eligible "${template.role}" workers would lose their labor-law weekly rest.`;
   }
 }
