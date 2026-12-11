@@ -7,7 +7,7 @@
 ---
 
 ### CHG-132 — 2026-12-11 UTC
-**Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix")
+**Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix"; then, for the weekly core mutation run: "Yes, add it")
 
 **Problem:** the weekly labor-law check (`labor-drift.yml`) failed on 2026-11-23, 11-30 and 12-07 and nobody saw it: a red scheduled run only e-mails whoever last edited the workflow's schedule. Its cause (three unconfirmed law phases) was fixed in CHG-130; the check now passes (`npm run labor:drift`: nothing due, no phase starting soon).
 
@@ -15,16 +15,18 @@
 - `scripts/ci/checkIssue.js`: one issue per scheduled check, found by a marker in its body (`<!-- scheduled-check:labor-drift -->`) and the label `scheduled-check`, so a renamed issue is still found and a second one is never opened. A failed run opens it or, when one is open, replaces its body with the new report and adds a "Still failing on <date>" comment (the comment is what notifies watchers); a passing run comments and closes it; a cancelled run leaves it alone. The report goes in a code block with colour codes removed and code fences broken, so nothing in it can mention a person; past 30,000 characters the start is cut. A refused API call fails the step with GitHub's answer.
 - `labor-drift.yml`: the check's output is saved with `tee` under `shell: bash` (pipefail, so the step still fails when the check does); a final `if: always()` step runs the script with the job status. The job gets `issues: write`, nothing more.
 
+**Weekly core mutation run too (owner: "Yes, add it"):** `mutation-core.yml` gets the same pieces: output saved with `tee` under `shell: bash`, an `if: always()` issue step (`--check mutation-core`), `issues: write`, and its own concurrency group. Stryker redraws its progress line with carriage returns and cursor codes, so the report cleaning keeps only the last state of such a line. Tests (+3): the workflow checks now run for both files (each fails on the workflow without the change), and the progress-line cleaning.
+
 **Review fix (Codex finding on PR 80, reproduced):** two overlapping runs (a manual run during the scheduled one) could both find no open issue and open two, and a later pass closed only one. The workflow now has `concurrency: { group: labor-drift, cancel-in-progress: false }`, so runs queue and none is cancelled; and the script folds any duplicates back: a failure keeps the oldest issue and closes the others as duplicates, a pass closes every open issue of the check. Tests (+2): two simultaneous runs open two issues, the next failure leaves one; after the same race a pass closes both; the workflow's concurrency group. Both fail on the first version.
 
 **Trade-offs:**
 - The repository is public, so anyone can read the issue. It holds only the check's own report (pack codes, dates, public law links that are already in this repository) and the run link; no environment values or secrets reach that step.
 - One issue per check, not per kind of finding: a pack due for review and a dead link land in the same issue, whose body always shows the latest full report.
 - A run that hits its 20-minute timeout is stopped by GitHub before the issue step can run, so a hung check still opens no issue.
-- Only the labor-law check is wired in. The weekly core mutation run (`mutation-core.yml`, not run yet) could use the same script with one step; it is left for the owner to decide, as it is another public post.
+- The issue for the weekly core mutation run holds the end of Stryker's output: scores and the mutated lines of this public code, nothing else.
 - The workflow test reads YAML with `js-yaml`, which comes with Jest rather than being a direct dependency.
 
-**Tests:** `scripts/__tests__/checkIssue.test.ts` (15, then 17 with the review fix), against an in-memory GitHub through the real fetch client: the first failure opens one labelled issue with the cleaned report and run link; a second failure updates that issue and comments, no second issue; a pass comments and closes, and with nothing open makes only the one read; a cancelled run changes nothing; the issue is found by its marker after a rename, while another check's issue and a PR with the same marker are left alone; a 401 fails with GitHub's answer and writes nothing; report cleaning; the decision table; and the workflow itself (pipefail with tee, `always()`, job status, report path, token, `issues: write` only), so removing any of them fails a test.
+**Tests:** `scripts/__tests__/checkIssue.test.ts` (15, then 20 with the review fix and the mutation run), against an in-memory GitHub through the real fetch client: the first failure opens one labelled issue with the cleaned report and run link; a second failure updates that issue and comments, no second issue; a pass comments and closes, and with nothing open makes only the one read; a cancelled run changes nothing; the issue is found by its marker after a rename, while another check's issue and a PR with the same marker are left alone; a 401 fails with GitHub's answer and writes nothing; report cleaning; the decision table; and the workflow itself (pipefail with tee, `always()`, job status, report path, token, `issues: write` only), so removing any of them fails a test.
 
 ### CHG-130 — 2026-12-11 UTC
 **Type:** FIX (owner: "Also check failed PR runs, MCI jobs, diagnose and research, and preempt them failing again in the future"; coordinator note: diagnose each root cause, fix it, add safeguards, include checks not starting)

@@ -140,6 +140,8 @@ describe('the report as issue text', () => {
     expect(long.endsWith('END')).toBe(true);
     expect(long.startsWith('(first 10003 characters cut)')).toBe(true);
     expect(ci.cleanReport('  ')).toContain('printed nothing');
+    // Stryker redraws its progress line with carriage returns and cursor codes.
+    expect(ci.cleanReport('Mutation testing 10%\rMutation testing 99%\u001b[K\rDone\nFinal mutation score 71.2')).toBe('Done\nFinal mutation score 71.2');
   });
 });
 
@@ -153,32 +155,35 @@ describe('plan', () => {
   });
 });
 
-describe('the weekly labor-law workflow', () => {
+describe.each([
+  ['labor-drift', 'npm run labor:drift', 'drift-report.txt'],
+  ['mutation-core', 'npm run test:mutation:core', 'mutation-core-report.txt'],
+])('the weekly %s workflow', (check, command, report) => {
   // A piped command without pipefail passes whatever the check says, and a step without always()
   // never runs after a failure: either would bring back the silent red run this file exists for.
   const fs = jest.requireActual<typeof import('node:fs')>('node:fs');
   const path = jest.requireActual<typeof import('node:path')>('node:path');
   const yaml = jest.requireActual<{ load: (text: string) => unknown }>('js-yaml');
   type Step = { name?: string; run?: string; shell?: string; if?: string; env?: Record<string, string> };
-  const workflow = yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'labor-drift.yml'), 'utf8')) as {
-    jobs: { 'labor-drift': { permissions: Record<string, string>; steps: Step[] } };
-  };
-  const job = workflow.jobs['labor-drift'];
+  type Workflow = { concurrency: unknown; jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }> };
+  const workflow = yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', `${check}.yml`), 'utf8')) as Workflow;
+  const job = workflow.jobs[check];
 
   it('runs one at a time, queued and never cancelled, so two runs cannot both open an issue', () => {
-    expect((workflow as unknown as { concurrency: unknown }).concurrency).toEqual({ group: 'labor-drift', 'cancel-in-progress': false });
+    expect(workflow.concurrency).toEqual({ group: check, 'cancel-in-progress': false });
   });
 
   it('keeps the check failing when it fails, with its output saved for the issue', () => {
-    const check = job.steps.find((s) => s.run?.includes('npm run labor:drift'));
-    expect(check).toMatchObject({ shell: 'bash', run: expect.stringContaining('| tee drift-report.txt') });
+    const step = job.steps.find((s) => s.run?.includes(command));
+    expect(step).toMatchObject({ shell: 'bash', run: `${command} 2>&1 | tee ${report}` });
   });
 
-  it('runs the issue step after a failure, with the job status, the report and write access to issues only', () => {
+  it('runs the issue step after a failure, with this check, the job status, the report and write access to issues only', () => {
     const issueStep = job.steps.find((s) => s.run?.includes('scripts/ci/checkIssue.js'));
     expect(issueStep?.if).toBe('always()');
+    expect(issueStep?.run).toContain(`--check ${check}`);
     expect(issueStep?.run).toContain('--status "${{ job.status }}"');
-    expect(issueStep?.run).toContain('--report drift-report.txt');
+    expect(issueStep?.run).toContain(`--report ${report}`);
     expect(issueStep?.env?.GITHUB_TOKEN).toBe('${{ github.token }}');
     expect(job.permissions).toEqual({ contents: 'read', issues: 'write' });
   });

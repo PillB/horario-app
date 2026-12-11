@@ -23,7 +23,10 @@ const marker = (check) => `<!-- scheduled-check:${check} -->`;
 
 /** The report as safe issue text: no colour codes, no fence breaks, the end kept when too long. */
 function cleanReport(text) {
-  let clean = text.replace(/\u001b\[[0-9;]*m/g, '').replace(/```/g, "'''").trim();
+  let clean = text
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '') // colour and cursor codes
+    .split('\n').map((line) => line.split('\r').filter(Boolean).pop() ?? '').join('\n') // a progress line redrawn with \r: keep its last state
+    .replace(/```/g, "'''").trim();
   if (clean.length > MAX_REPORT) clean = `(first ${clean.length - MAX_REPORT} characters cut)\n${clean.slice(-MAX_REPORT)}`;
   return clean || '(the check printed nothing; open the run for its log)';
 }
