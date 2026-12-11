@@ -49,6 +49,7 @@ import {
 } from '@/services/demandForecast';
 import { resolvePack } from '@/services/labor/engine';
 import { READ_LIMIT, WRITE_LIMIT, rateLimiter } from '@/server/rateLimit';
+import { hitSharedLimit } from '@/server/sharedRateLimit';
 import { validateOverrides } from '@/services/labor/overrides';
 import { OnboardingProgress } from '@/services/onboardingProgress';
 import { logEvents } from '@/server/appEvents';
@@ -2485,6 +2486,11 @@ function roleRefusal(action: string, ctx: AuthContext): Result | null {
 async function handlePost(request: Request): Promise<Response> {
   const origin = request.headers.get('origin');
   const respond = (r: Result) => jsonResponse(withRequestId(r), r.status, origin);
+  const tooMany = (retryAfterSeconds: number) => {
+    const response = respond(failCoded(429, 'RATE_LIMITED'));
+    response.headers.set('Retry-After', String(retryAfterSeconds));
+    return response;
+  };
 
   const read = await readPayload(request);
   if (!read.ok) return respond(read.refusal);
@@ -2502,15 +2508,20 @@ async function handlePost(request: Request): Promise<Response> {
   const isWrite = MANAGER_ACTIONS.has(payload.action) || MEMBER_WRITE_ACTIONS.has(payload.action);
   const verdict = rateLimiter.hit(`${auth.ctx.userId}:${isWrite ? 'w' : 'r'}`, isWrite ? WRITE_LIMIT : READ_LIMIT);
   if (!verdict.allowed) {
-    const response = respond(failCoded(429, 'RATE_LIMITED'));
-    response.headers.set('Retry-After', String(verdict.retryAfterSeconds));
-    return response;
+    return tooMany(verdict.retryAfterSeconds);
   }
 
   const client = getServiceClient();
   if (!client) {
     serverLog('error', 'config.missing', { detail: 'Supabase service credentials are not configured' });
     return respond(fail(503, 'Database is not configured'));
+  }
+
+  // The few actions that create shifts, message staff or reach the payment provider are also
+  // counted across every instance (CHG-126, server/sharedRateLimit.ts).
+  const shared = await hitSharedLimit(client, payload.action, auth.ctx.userId);
+  if (!shared.allowed) {
+    return tooMany(shared.retryAfterSeconds);
   }
 
   try {

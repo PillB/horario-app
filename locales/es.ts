@@ -994,7 +994,7 @@ export const es = {
         },
         usage: {
           title: 'Configuración y uso',
-          body: 'Qué pasos de configuración completaste, cuántos horarios automáticos se generaron este mes, los códigos de referido y quién los usó, y eventos de la app: qué pantallas y acciones se usan, cuánto tardó el horario automático y cómo se compararon los pronósticos con lo que pasó. Los eventos indican el negocio y un código en lugar de la persona (no tu nombre ni tu correo), y se borran a los 13 meses.',
+          body: 'Qué pasos de configuración completaste, cuántos horarios automáticos se generaron este mes, los códigos de referido y quién los usó, y eventos de la app: qué pantallas y acciones se usan, cuánto tardó el horario automático y cómo se compararon los pronósticos con lo que pasó. Los eventos indican el negocio y un código en lugar de la persona (no tu nombre ni tu correo), y se borran a los 13 meses. Para evitar abusos, Horario también cuenta cuántos cambios de turnos, mensajes y facturación hizo cada persona en el último minuto, con un código en lugar de la persona; un contador que no se usa en un día se borra.',
         },
       },
       device: {

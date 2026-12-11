@@ -29,3 +29,16 @@ describe('createRateLimiter', () => {
     expect(limiter.hit('u1', rule).allowed).toBe(true);
   });
 });
+
+describe('two limiter instances (two warm server instances)', () => {
+  // CHG-126: why the shift, message and billing writes also need server/sharedRateLimit.ts.
+  // Each instance counts on its own, so a client spread over two instances gets twice the limit.
+  it('do not share a bucket', () => {
+    const rule = { limit: 3, windowMs: 60_000 };
+    const a = createRateLimiter(() => 0);
+    const b = createRateLimiter(() => 0);
+    [1, 2, 3].forEach(() => a.hit('u1', rule));
+    expect(a.hit('u1', rule).allowed).toBe(false);
+    expect([1, 2, 3].map(() => b.hit('u1', rule).allowed)).toEqual([true, true, true]);
+  });
+});
