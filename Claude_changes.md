@@ -6,6 +6,15 @@
 
 ---
 
+### CHG-131 — 2026-12-11 UTC
+**Type:** FIX (Codex review finding on PR 78, verified: a PR that only deletes a mutation test skipped the mutation job)
+
+**Bug:** `scripts/ci/mutationScope.js` (CHG-130) asked Jest which tests load the changed files that still exist. A deleted file is not in the dependency graph, so a PR that only deletes, for example, `app/(tabs)/__tests__/schedulerMetrics.test.ts` matched nothing and skipped Stryker, although fewer tests can lower the score below the 80 % floor. A renamed file was listed only under its new name.
+
+**Changed:** the diff uses `--no-renames` (a rename is the old path deleted plus the new path), and any deleted source or test file makes the job run, with the reason "deleted or renamed files cannot be traced". Reading the base revision's dependency graph would skip more, but needs a second checkout and install; deletions are rare, so the job simply runs.
+
+**Tests:** `scripts/__tests__/mutationScope.test.ts` (+2): `decide` runs with a deleted file; end to end, a throwaway worktree with one commit that deletes a mutation test runs the script under test and gets "runs". Both fail on the CHG-130 code.
+
 ### CHG-130 — 2026-12-11 UTC
 **Type:** FIX (owner: "Also check failed PR runs, MCI jobs, diagnose and research, and preempt them failing again in the future"; coordinator note: diagnose each root cause, fix it, add safeguards, include checks not starting)
 
