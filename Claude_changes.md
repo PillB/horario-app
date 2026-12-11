@@ -6,6 +6,36 @@
 
 ---
 
+### CHG-130 — 2026-12-11 UTC
+**Type:** FIX (owner: "Also check failed PR runs, MCI jobs, diagnose and research, and preempt them failing again in the future"; coordinator note: diagnose each root cause, fix it, add safeguards, include checks not starting)
+
+**Every failed CI run since 2026-11-01 (8), by cause:**
+1. *Browser tests could not start* (2026-11-11): "Playwright does not support chromium on ubuntu26.04". Already fixed on main by pinning the e2e job to ubuntu-24.04.
+2. *Browser tests timed out waiting for a proxy answer* (SC-3 on 2026-11-26, SC-6 on 2026-11-30): `page.waitForResponse` gave up after the 120 s test timeout with no word on which request it waited for or what came back instead. The causes were on those PR branches (later runs passed), but the message could not name them.
+3. *SC-5 lost a saved day off after reload* (PR 73, 2026-12-11): the save answered 200, yet the date was not listed after the reload. Not reproduced (it passed on PR 74 and on PR 73's next run); the cause is still unknown.
+4. *SC-4 template form race* (PRs 74 and 77): fixed by PR 74.
+5. *Secret scan* (PR 77): made-up keys in tests, fixed in CHG-129.
+6. *Weekly labor-source check failed three weeks running* (2026-11-23, 11-30, 12-07) and nobody noticed: three dated phases start within 60 days without a confirmation (Brazil 42 h week and 2 weekly rest days from 2026-12-16, Mexico 46 h week from 2027-01-01).
+7. *Checks slow to start, not failed:* jobs waited up to about 80 minutes for a runner on 2026-12-11 (run 48709994895: created 04:00, checks started 05:21). Each push starts about 10 jobs across CI, Security and migrations, several PRs were pushed together, and the mutation job holds a runner for 30 to 45 minutes on every PR. No GitHub incident was reported for that day.
+
+**Changed:**
+- `e2e/helpers.ts` `proxyResponse(page, action, timeout = 30 s)`: on timeout it throws "No proxy answer for "<action>" within N ms. Proxy answers meanwhile (last 20): …", listing each proxy action and status that did arrive (a 429, a 500 or a different action shows at once). It gives up at 30 s, inside the test's 120 s, so the message is the helper's and not the test runner's.
+- `e2e/scheduler.spec.ts` SC-5: when the date is missing after the reload, the failure names the card's load error (or none) and the dates that are listed, which tells a failed list load from a list without the row.
+- **Mutation job only where it can change the score.** `scripts/ci/mutationScope.js`: on a pull request it lists the files changed since the merge base and asks Jest's dependency graph (`--findRelatedTests` with the mutation config) whether any of them is loaded by the tests of the mutated modules; a change to a file that configures the run (Stryker and Jest configs, package files, babel, tsconfig, ci.yml, the script itself) always runs it. Pushes to main always run it. Any error means run. On the last five PRs it would have skipped the job every time, freeing a runner for 30 to 45 minutes per push.
+- `utils/schedulerMetrics.ts` and its test import `DemandForecast` as a type. The value-style import made Jest count all of `services/demandForecast.ts` (and the proxy client) as a dependency of the metric tests, so every PR looked related to them. No runtime change (it was only a type).
+- `checks` and `database` jobs: `timeout-minutes: 20` (they take 2 to 6 minutes). Without it a hung step holds a runner for GitHub's default 6 hours.
+- `PHASE_CONFIRMATIONS` (`services/labor/sourceReview.ts`): the three phases, confirmed on 2026-12-11 against the primary texts (EC 141/2026 on planalto.gov.br; LFT decree, DOF 01-05-2026, SIDOF 5786537). Record: `docs/labor/phase-confirmations-2026-12-11.md`. The encoded values already matched; no rule changed.
+
+**Trade-offs:**
+- A PR that changes the mutation score only through a file Jest's graph does not see (a dynamic require, a fixture read with `fs`) skips the job; main runs it after the merge, so such a drop shows there, one merge late, instead of on the PR.
+- The mutation job's check now passes on most PRs without running Stryker; the step log says "skipped" and why.
+- Brazil: the Supreme Court plenary on the reform restarts on 2026-12-14 (secondary sources). Once confirmed, the monitor will not flag a ruling between 14 and 16 December, so the phase needs a manual re-check after the judgment.
+- The weekly labor check still only fails its workflow (GitHub e-mails whoever last edited the schedule). Opening an issue on failure would be more visible, but it posts to a public repository, so it is left for the owner to decide.
+- SC-5's cause is still unknown; the new message should name it the next time it fails.
+- The runner limit itself is an account setting (plan); nothing here changes it.
+
+**Tests:** `scripts/__tests__/mutationScope.test.ts` (7): skips when no changed file reaches the mutation tests; runs and names the test when one does; runs on each kind of config change even when no test loads it; runs when the mutated modules list no tests; the config list contains Stryker's config and the Jest config Stryker names (read from `stryker.config.json`, so renaming it fails the test); the command on an unknown commit prints "could not decide" and writes `run=true` to `GITHUB_OUTPUT`; with no base it runs. Replayed on the ranges of PRs 73, 75 and 77: all skip; a bad range runs. `npm run labor:drift`: nothing due, no phase starting soon. The e2e changes pass eslint and tsc but could not run here (Playwright's browser download is blocked in this environment); CI runs them.
+
 ### CHG-129 — 2026-12-11 UTC
 **Type:** FEATURE (owner: "For any details regarding stack and backedn follow what we have done in pyarcana", then "Yes, add the PR" to a deploy workflow and script with nothing turned on until the secrets exist; coordinator note: list exactly which accounts and secrets he needs to create)
 
