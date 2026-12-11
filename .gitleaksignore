@@ -1,0 +1,9 @@
+# Known false positives, one exact finding each (commit:file:rule:line), so a real key
+# anywhere else is still caught. Remove a line only if the commit leaves history.
+#
+# CHG-129: made-up keys in the first commit of the deploy tests; later commits build them
+# at run time (`fake(...)` in scripts/__tests__/deployChecks.test.ts).
+ec7d7c6bf403591de6f5e817a2d98775206ab687:scripts/__tests__/deployChecks.test.ts:supabase-service-role-key:78
+ec7d7c6bf403591de6f5e817a2d98775206ab687:scripts/__tests__/deployChecks.test.ts:generic-api-key:50
+ec7d7c6bf403591de6f5e817a2d98775206ab687:scripts/__tests__/deployChecks.test.ts:clerk-secret-key:75
+ec7d7c6bf403591de6f5e817a2d98775206ab687:scripts/__tests__/deployScript.test.ts:supabase-publishable-key:27
