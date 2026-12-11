@@ -6,6 +6,12 @@ name: Labor-source drift
 # reform) takes effect within 60 days and nobody confirmed it, or when a
 # source link answers 404 or 410. A red run is a to-do for a person: read the
 # named sources, then update services/labor/sourceReview.ts.
+#
+# A failed run opens an issue labelled `scheduled-check` (or updates the one
+# already open) with the report, and the first passing run closes it
+# (scripts/ci/checkIssue.js, CHG-132): a red scheduled run alone went
+# unnoticed for three weeks. The repository is public; the issue holds only
+# the report (packs, dates, public law links) and the run link.
 
 on:
   schedule:
@@ -19,6 +25,9 @@ jobs:
   labor-drift:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,4 +38,16 @@ jobs:
       - name: Review dates, upcoming phases and source links
         env:
           HORARIO_DRIFT_LINKS: '1'
-        run: npm run labor:drift
+        # shell: bash adds pipefail, so the step still fails when the check does.
+        shell: bash
+        run: npm run labor:drift 2>&1 | tee drift-report.txt
+      - name: Open, update or close the issue for this check
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          node scripts/ci/checkIssue.js --check labor-drift
+          --title "Weekly labor-law check failed"
+          --status "${{ job.status }}"
+          --report drift-report.txt
+          --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

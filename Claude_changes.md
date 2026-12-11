@@ -6,6 +6,24 @@
 
 ---
 
+### CHG-132 — 2026-12-11 UTC
+**Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix")
+
+**Problem:** the weekly labor-law check (`labor-drift.yml`) failed on 2026-11-23, 11-30 and 12-07 and nobody saw it: a red scheduled run only e-mails whoever last edited the workflow's schedule. Its cause (three unconfirmed law phases) was fixed in CHG-130; the check now passes (`npm run labor:drift`: nothing due, no phase starting soon).
+
+**Changed:**
+- `scripts/ci/checkIssue.js`: one issue per scheduled check, found by a marker in its body (`<!-- scheduled-check:labor-drift -->`) and the label `scheduled-check`, so a renamed issue is still found and a second one is never opened. A failed run opens it or, when one is open, replaces its body with the new report and adds a "Still failing on <date>" comment (the comment is what notifies watchers); a passing run comments and closes it; a cancelled run leaves it alone. The report goes in a code block with colour codes removed and code fences broken, so nothing in it can mention a person; past 30,000 characters the start is cut. A refused API call fails the step with GitHub's answer.
+- `labor-drift.yml`: the check's output is saved with `tee` under `shell: bash` (pipefail, so the step still fails when the check does); a final `if: always()` step runs the script with the job status. The job gets `issues: write`, nothing more.
+
+**Trade-offs:**
+- The repository is public, so anyone can read the issue. It holds only the check's own report (pack codes, dates, public law links that are already in this repository) and the run link; no environment values or secrets reach that step.
+- One issue per check, not per kind of finding: a pack due for review and a dead link land in the same issue, whose body always shows the latest full report.
+- A run that hits its 20-minute timeout is stopped by GitHub before the issue step can run, so a hung check still opens no issue.
+- Only the labor-law check is wired in. The weekly core mutation run (`mutation-core.yml`, not run yet) could use the same script with one step; it is left for the owner to decide, as it is another public post.
+- The workflow test reads YAML with `js-yaml`, which comes with Jest rather than being a direct dependency.
+
+**Tests:** `scripts/__tests__/checkIssue.test.ts` (15), against an in-memory GitHub through the real fetch client: the first failure opens one labelled issue with the cleaned report and run link; a second failure updates that issue and comments, no second issue; a pass comments and closes, and with nothing open makes only the one read; a cancelled run changes nothing; the issue is found by its marker after a rename, while another check's issue and a PR with the same marker are left alone; a 401 fails with GitHub's answer and writes nothing; report cleaning; the decision table; and the workflow itself (pipefail with tee, `always()`, job status, report path, token, `issues: write` only), so removing any of them fails a test.
+
 ### CHG-130 — 2026-12-11 UTC
 **Type:** FIX (owner: "Also check failed PR runs, MCI jobs, diagnose and research, and preempt them failing again in the future"; coordinator note: diagnose each root cause, fix it, add safeguards, include checks not starting)
 
