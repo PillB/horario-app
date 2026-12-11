@@ -21,7 +21,8 @@ import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
 import type { BusinessLocation } from '@/utils/locationValidation';
 import { resolveShiftLocation } from '@/utils/scheduleLocation';
 import type { Shift, ShiftTemplate } from '@/utils/schedulerMetrics';
-import { isValidTimeZone, zonedShiftSpan } from '@/utils/zonedTime';
+import { templateLaborShift } from '@/utils/shiftBreak';
+import { isValidTimeZone } from '@/utils/zonedTime';
 
 export type ComplianceShift = Shift & { template?: ShiftTemplate; worker?: Worker };
 
@@ -97,9 +98,8 @@ export function evaluateCompliance({ shifts, locations, locationsLoaded, weekSta
     if (isVisible) visible.add(shift.id);
     const group = byLocation.get(location.id) ?? { location, shifts: new Map(), workers: new Map() };
     byLocation.set(location.id, group);
-    const span = zonedShiftSpan(shift.date, shift.template.start, shift.template.end, location.timeZone);
     const list = group.shifts.get(shift.workerId) ?? [];
-    list.push({ id: shift.id, start: span.start, end: span.end });
+    list.push(templateLaborShift(shift.id, shift.date, shift.template, location.timeZone));
     group.shifts.set(shift.workerId, list);
     if (!group.workers.has(shift.workerId) || shift.worker) group.workers.set(shift.workerId, shift.worker);
   }

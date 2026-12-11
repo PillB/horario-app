@@ -142,9 +142,10 @@ const buildDuties = (sorted: LaborShift[], tz: string, mergeGapHours: number, ma
     // Only the part of a declared break inside its shift counts.
     const breaks = (s.breaks ?? [])
       .filter((b) => Number.isFinite(b.start) && Number.isFinite(b.end))
-      .map((b) => ({ start: Math.max(b.start, s.start), end: Math.min(b.end, s.end) }))
+      .map((b) => ({ start: Math.max(b.start, s.start), end: Math.min(b.end, s.end), paid: b.paid === true }))
       .filter((b) => b.end > b.start);
-    const work = subtract({ start: s.start, end: s.end }, breaks);
+    // A paid break is time worked (CHG-128); it still counts as a break below.
+    const work = subtract({ start: s.start, end: s.end }, breaks.filter((b) => !b.paid));
     const workedMs = work.reduce((n, w) => n + (w.end - w.start), 0);
     const last = duties[duties.length - 1];
     const maxSpanMs = last ? maxSpanHoursOn(last.date) * HOUR : 0;

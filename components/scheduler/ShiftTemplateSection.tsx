@@ -20,6 +20,8 @@ import { SectionCard } from './SectionCard';
 import { InputField } from './InputField';
 import { WorkerIdPicker } from './WorkerIdPicker';
 import { TemplateIdPicker } from './TemplateIdPicker';
+import { TemplateBreakFields, breakSummary } from './TemplateBreakFields';
+import type { BreakForm } from '@/utils/shiftBreak';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { TextActionButton } from './TextActionButton';
 import { schedulerStyles as styles } from '@/styles/scheduler.styles';
@@ -33,7 +35,7 @@ type ShiftFormState = {
   date: string;
 };
 
-type TemplateFormState = {
+type TemplateFormState = BreakForm & {
   name: string;
   role: string;
   start: string;
@@ -283,6 +285,7 @@ export const ShiftTemplateSection = ({
                 {/* [1] Fix: informational role/time text upgraded to textSecondary (≥6.86:1) */}
                 <ThemedText style={local.mutedText}>
                   {template.role} • {template.start} - {template.end}
+                  {breakSummary(template, t) ? ` • ${breakSummary(template, t)}` : ''}
                 </ThemedText>
               </View>
               <View style={local.templateActions}>
@@ -395,6 +398,7 @@ export const ShiftTemplateSection = ({
               onSubmitEditing={() => Keyboard.dismiss()}
             />
           </View>
+          <TemplateBreakFields form={templateForm} update={updateTemplateField} />
           <Pressable
             onPress={handleAddTemplate}
             style={styles.primaryButton}

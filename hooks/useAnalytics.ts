@@ -29,6 +29,7 @@ import { isoWeekStart } from '@/utils/autoAssignSettings';
 import { addDaysToKey } from '@/utils/dateKeys';
 import { computeUncoveredLoss } from '@/utils/schedulerMetrics';
 import { parseTimeToMinutes } from '@/utils/schedulerUtils';
+import { workedWallMinutes } from '@/utils/shiftBreak';
 import { coverageByTarget } from '@/utils/staffingGaps';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -86,14 +87,16 @@ export const periodRange = (period: AnalyticsPeriod, today: string | null): Anal
 
 // ─── Pure computation helpers (exported for testing) ─────────────────────────
 
-/** Computes hours for a single shift from its template duration. */
+/**
+ * Hours worked in one shift of this template: its length on the clock minus an unpaid
+ * break (CHG-128). An end before the start is an overnight shift (22:00–06:00 is 8 h on
+ * the clock; the scheduler's DST-exact lengths are not needed for this chart).
+ */
 export const shiftHours = (template: DbShiftTemplate): number => {
   const start = parseTimeToMinutes(template.startTime);
   const end = parseTimeToMinutes(template.endTime);
-  // An end before the start is an overnight shift (22:00–06:00 is 8 h on the
-  // clock; the scheduler's DST-exact lengths are not needed for this chart).
   if (end === start) return 0;
-  return (end > start ? end - start : end + 24 * 60 - start) / 60;
+  return workedWallMinutes({ ...template, start: template.startTime, end: template.endTime }) / 60;
 };
 
 /** Population standard deviation of an array. Returns 0 for arrays of 0 or 1. */

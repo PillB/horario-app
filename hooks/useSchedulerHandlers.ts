@@ -24,6 +24,7 @@ import {
   isoDate,
   windowsOverlap,
 } from '@/utils/schedulerUtils';
+import { EMPTY_BREAK_FORM, breakFormOf, readBreakForm } from '@/utils/shiftBreak';
 import { addDaysToKey, autoAssignWeekDates, isDateKey, todayKey } from '@/utils/dateKeys';
 import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
 import { HOURLY_RATE_MAX, parseHourlyRate } from '@/utils/workerPay';
@@ -171,7 +172,38 @@ export const readWorkerExtras = (
   };
 };
 
-const EMPTY_TEMPLATE_FORM = { name: '', role: '', start: '09:00', end: '17:00', coverage: '1' };
+const EMPTY_TEMPLATE_FORM = { name: '', role: '', start: '09:00', end: '17:00', coverage: '1', ...EMPTY_BREAK_FORM };
+
+type Translate = (key: string, params?: Record<string, string>) => string;
+type ReadBreak = Extract<ReturnType<typeof readBreakForm>, { ok: true }>['value'];
+
+/**
+ * The template form, checked in the order its fields appear: the values to save, or
+ * the first problem in the user's language (exported for tests).
+ */
+export const readTemplateForm = (
+  form: typeof EMPTY_TEMPLATE_FORM,
+  t: Translate,
+): { ok: true; value: { name: string; role: string; start: string; end: string; coverage: number; plannedBreak: ReadBreak } } | { ok: false; error: string } => {
+  const name = form.name.trim();
+  const role = form.role.trim();
+  const start = form.start.trim();
+  const end = form.end.trim();
+  const coverage = parseInt(form.coverage, 10);
+  const fail = (error: string) => ({ ok: false as const, error });
+  if (!name) return fail(t('scheduler.msg.templateNameRequired'));
+  if (name.length > 100) return fail(t('scheduler.msg.nameTooLong'));
+  if (!role) return fail(t('scheduler.msg.roleRequired'));
+  const textError = displayTextError([[name, 'scheduler.msg.fieldTemplateName'], [role, 'scheduler.msg.fieldRole']], t);
+  if (textError) return fail(textError);
+  if (role.length > 80) return fail(t('scheduler.msg.roleTooLong'));
+  if (!isValidTime(start)) return fail(t('scheduler.msg.startTimeFormat'));
+  if (!isValidTime(end)) return fail(t('scheduler.msg.endTimeFormat'));
+  if (isNaN(coverage) || coverage < 1) return fail(t('scheduler.msg.coverageMin'));
+  const plannedBreak = readBreakForm(form, start, end);
+  if (!plannedBreak.ok) return fail(t(`scheduler.msg.${plannedBreak.error}`, plannedBreak.params));
+  return { ok: true, value: { name, role, start, end, coverage, plannedBreak: plannedBreak.value } };
+};
 
 /**
  * The stored row an edit form is editing: its id and its `updatedAt` exactly
@@ -1041,25 +1073,14 @@ export function useSchedulerHandlers() {
   }, [addWorker, clearWorkerFormIfUnchanged, editingWorker, recordTourAction, showActionBanner, t, updateWorker, workerForm, workers.length]);
 
   const handleAddTemplate = useCallback(async () => {
-    const trimmedName = templateForm.name.trim();
-    const trimmedRole = templateForm.role.trim();
-    const trimmedStart = templateForm.start.trim();
-    const trimmedEnd = templateForm.end.trim();
-    const coverageNum = parseInt(templateForm.coverage, 10);
-    if (!trimmedName) { setTemplateError(t('scheduler.msg.templateNameRequired')); return; }
-    if (trimmedName.length > 100) { setTemplateError(t('scheduler.msg.nameTooLong')); return; }
-    if (!trimmedRole) { setTemplateError(t('scheduler.msg.roleRequired')); return; }
-    const templateTextError = displayTextError([[trimmedName, 'scheduler.msg.fieldTemplateName'], [trimmedRole, 'scheduler.msg.fieldRole']], t);
-    if (templateTextError) { setTemplateError(templateTextError); return; }
-    if (trimmedRole.length > 80) { setTemplateError(t('scheduler.msg.roleTooLong')); return; }
-    if (!isValidTime(trimmedStart)) { setTemplateError(t('scheduler.msg.startTimeFormat')); return; }
-    if (!isValidTime(trimmedEnd)) { setTemplateError(t('scheduler.msg.endTimeFormat')); return; }
-    if (isNaN(coverageNum) || coverageNum < 1) { setTemplateError(t('scheduler.msg.coverageMin')); return; }
+    const read = readTemplateForm(templateForm, t);
+    if (!read.ok) { setTemplateError(read.error); return; }
+    const { name: trimmedName, role: trimmedRole, start: trimmedStart, end: trimmedEnd, coverage: coverageNum, plannedBreak } = read.value;
     setTemplateError(null);
     const submitted = templateForm;
     if (editingTemplate) {
       const updated = await updateShiftTemplate(editingTemplate.id, {
-        name: trimmedName, role: trimmedRole, startTime: trimmedStart, endTime: trimmedEnd, coverage: coverageNum,
+        name: trimmedName, role: trimmedRole, startTime: trimmedStart, endTime: trimmedEnd, coverage: coverageNum, ...plannedBreak,
       }, editingTemplate.updatedAt);
       if (updated.success) {
         clearTemplateFormIfUnchanged(submitted, true);
@@ -1071,7 +1092,7 @@ export function useSchedulerHandlers() {
       }
       return;
     }
-    const result = await addShiftTemplate(trimmedName, trimmedRole, trimmedStart, trimmedEnd, coverageNum);
+    const result = await addShiftTemplate(trimmedName, trimmedRole, trimmedStart, trimmedEnd, coverageNum, plannedBreak);
     if (result.success) {
       clearTemplateFormIfUnchanged(submitted, false);
       // Auto-populate shift form with the new template's ID
@@ -1534,6 +1555,7 @@ export function useSchedulerHandlers() {
         start: template.start,
         end: template.end,
         coverage: String(template.coverage),
+        ...breakFormOf(template),
       });
     },
     [shiftTemplates]

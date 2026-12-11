@@ -39,7 +39,8 @@ import { addDaysToKey } from '@/utils/dateKeys';
 import type { BusinessLocation } from '@/utils/locationValidation';
 import { resolveShiftLocation } from '@/utils/scheduleLocation';
 import type { Shift, ShiftTemplate } from '@/utils/schedulerMetrics';
-import { isValidTimeZone, zonedShiftSpan } from '@/utils/zonedTime';
+import { templateLaborShift } from '@/utils/shiftBreak';
+import { isValidTimeZone } from '@/utils/zonedTime';
 
 export type CostShift = Shift & { template?: ShiftTemplate; worker?: Worker };
 
@@ -106,8 +107,8 @@ function groupShifts(input: LaborCostInput): { groups: Map<string, Group>; notCo
     }
     const group = groups.get(location.id) ?? { location, shifts: new Map(), workers: new Map() };
     groups.set(location.id, group);
-    const span = zonedShiftSpan(shift.date, shift.template.start, shift.template.end, location.timeZone);
-    group.shifts.set(shift.workerId, [...(group.shifts.get(shift.workerId) ?? []), { id: shift.id, start: span.start, end: span.end }]);
+    const laborShift = templateLaborShift(shift.id, shift.date, shift.template, location.timeZone);
+    group.shifts.set(shift.workerId, [...(group.shifts.get(shift.workerId) ?? []), laborShift]);
     if (!group.workers.has(shift.workerId) || shift.worker) group.workers.set(shift.workerId, shift.worker);
   }
   return { groups, notCosted };

@@ -41,6 +41,7 @@ import {
 } from '@/services/overtimeLimits';
 import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
 import type { RestCandidate, RestRows } from './weeklyRestRows';
+import { subtractBreaks } from '@/utils/shiftBreak';
 
 const H = 60;
 const EPS = 1e-9;
@@ -62,7 +63,7 @@ function days(cs: RestCandidate[], fixed: Entry[], limits: OvertimeLimits, at: T
   for (const c of cs) {
     const fixedDay = loads.days.get(c.date);
     const limit = (fixedDay?.limit ?? loosest(limits)) * H;
-    const duty = { date: c.date, start: c.start, end: c.end, work: [{ start: c.start, end: c.end }] };
+    const duty = { date: c.date, start: c.start, end: c.end, work: subtractBreaks(c, c.breaks) };
     const lowers = Math.max(0, limit - ordinaryFor(limits, dutyKind(duty, limits, at)) * H);
     const day = byDate.get(c.date) ?? { date: c.date, cs: [], existing: (fixedDay?.hours ?? 0) * H, limit, fixedOvertime: (fixedDay?.overtime ?? 0) * H };
     day.cs.push({ ...c, minutes: countedMinutes(duty, limits, at), lowers });

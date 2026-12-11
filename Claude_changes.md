@@ -72,6 +72,40 @@
 
 **Secret scan fix:** the gitleaks job flagged four made-up keys in the new deploy tests (the repo's rules match the `sb_secret_`, `sb_publishable_` and `sk_live_` prefixes, and a hex Paddle token tripped the generic high-entropy rule). The tests now build those values from their parts at run time (`fake(...)`), so the scanner keeps watching both files for a real key; an allowlist for the files would have hidden one. The values the checks see are unchanged. The scan reads every commit of a PR, so `.gitleaksignore` lists the four findings of that first commit by fingerprint (commit, file, rule, line); nothing else is excused.
 
+### CHG-128 — 2026-12-11 UTC
+**Type:** FEATURE + BUGFIX (coordinator note, after the owner's ask to test the app and improve it: carry on with break time on templates so shifts stop showing a missing break, same rules)
+
+**Bug:** a shift template had no break. In Peru, every shift over 6 h showed `breaks.minimum` (45 min of refrigerio, D.S. 007-2002-TR art. 7) on the compliance panel, and since the whole span counted as work, a 08:00–17:00 shift with its lunch hour read as 9 h: one hour of daily overtime on the panel, 9 h in labor cost, and auto-assign refused it under an 8 h daily limit. Same family, found while reading every hours calculation: the capacity forecast's burnout risk counted 0 h for an overnight template (22:00–06:00) and 0 h for overnight availability (21:00–07:00), so night workers never showed a risk.
+
+**Law checked (2026-12-11):** Peru's refrigerio is not working time (D.S. 007-2002-TR art. 7); Chile's colación is not counted (Código del Trabajo art. 34); Mexico counts the break as work when the worker cannot leave (LFT art. 64); US federal rules pay breaks under 20 minutes. So a break is unpaid by default with a "paid" switch per template, and a paid break still counts as a break for the break rules.
+
+**Changed:**
+- Migration `20261211000124_template_breaks.sql`: `shift_templates.break_minutes` (0..240), `break_start` (HH:MM), `break_paid`, check `shift_templates_break_inside` (no break, or a break that starts after the shift starts and ends before it ends, overnight included); `add_shift_templates()` stores them. Idempotent; applied twice locally.
+- `utils/shiftBreak.ts` (new): where a break falls in its shift, the suggested start (middle of the shift on a quarter hour), hours worked, interval subtraction, the break on the zone's timeline for the engine, and the form reader.
+- Proxy and validator: break fields read and checked (400 before the database, `TEMPLATE_BREAK_OUTSIDE` 409 when the database refuses). An edit that sends no break fields keeps the stored break, so an older client cannot erase it.
+- Labor engine: `LaborShift.breaks` carry `paid`; work subtracts only unpaid breaks. `useCompliance` and `laborCost` pass the template's break (`templateLaborShift`).
+- Auto-assign, both engines: a shift's hours are its span minus its unpaid break (`spanWorked`), in the hour limits, overtime caps (CHG-127) and the ILP's rows; the final re-check reads the same hours, so it does not drop what the solver took.
+- Scheduler form: break minutes, start (empty takes the suggested time, shown as the placeholder) and a paid switch; the list shows the break. `readTemplateForm` holds the form checks (complexity of `handleAddTemplate` back under 15). 9 locales.
+- Analytics hours and the capacity forecast count the break; the forecast now counts overnight templates and overnight availability (23:59 reads as the end of the day, an end at or before the start is the next day, as auto-assign reads availability).
+
+**Trade-offs:**
+- Unpaid is the default. Where the law counts the break as work (Mexico when the worker stays, US short breaks), the manager has to switch on "paid"; the app does not guess it from the jurisdiction.
+- One planned break per template, at a fixed time. Several breaks, or a break window the worker chooses, are not modelled.
+- Auto-assign counts planned breaks but does not add one: a template without a break is still assigned and the panel still warns. The break is the manager's decision on the template.
+- The hours report (planned vs clocked) still compares the whole shift span with clock-in to clock-out, since people do not clock out for a break; subtracting the break there would show every shift as overtime.
+- Playbook templates still come without breaks. The playbook's duplicate rule (same name, role and hours) ignores the break, so adding a playbook over a stored template keeps the stored break.
+- An older client's hours edit that would leave the stored break outside the shift gets a 409 with a message naming the break, instead of a silent change.
+- The break's start is wall-clock time and its length elapsed time, like the shift's own start and length. On a spring-forward night a break whose wall time falls in the skipped hour starts just after it, and a break due before a shift whose start moved forward starts with the shift (review fix below).
+- The check is written out in the migration instead of calling a helper, because the proxy's role has no access to the `private` schema (the first version failed with 42501 in the integration test).
+- The migration must run before the proxy that reads the new columns is deployed, as with CHG-124.
+- Capacity forecast: 00:00–23:59 availability now counts 24 h instead of 23.98 h.
+
+**Tests:** `services/__tests__/templateBreaks.test.ts` (37): where a break fits (edges at both ends, before the start, after midnight in a night shift) and a sweep showing every suggested start fits; interval subtraction; the validator's refusals and the form's messages; Peru with the panel as oracle (no break: `breaks.minimum` and `daily.overtime`; unpaid lunch: neither; paid: break satisfied, overtime counted); labor cost 8 h unpaid, 9 h paid; a New York fall-back night where auto-assign and the engine count the same 510 minutes; an 8 h limit taking a 9 h shift with an unpaid hour and refusing it without a break or with a paid one; greedy and ILP agreeing (ILP dropped 0); Mexico 13 h shifts with a 1 h break, two a week within the caps with no violation on the panel, none without the break; analytics and burnout hours. `hooks/__tests__/useShiftTemplates.test.tsx` (+2): the break is sent and read back; an edit without break fields sends none, 0 minutes sends the removal. `server/__tests__/templateBreaks.integration.test.ts` (5): the database check against `breakOffset` on 11 edges and 60 random cases, its refusals, the proxy round trip (old-client edit keeps the break, 409 for a break left outside, removal), 400 before the database, playbook breaks and duplicates. Three planted bugs (assigner ignoring breaks, engine treating a paid break as unpaid, overnight availability) each fail tests (7, 2 and 1). Full suite 2438 passed, 87 skipped; all five drift runs passed; integration 78 passed (3 suites skipped for missing services, as before).
+
+**Review fix (reviewer's finding on the PR):** on a spring-forward night the engine placed the break with its own reading of the wall time while auto-assign used `zonedToUtc`, so for New York 8 Mar 2026, 02:30–04:00 with a 15 min break at 03:00, the engine found no break inside the shift and counted 90 min worked against auto-assign's 75. `zonedTemplateBreak` now places the break with the same arithmetic as the assigner (`zonedToUtc` on the break's wall time, clipped to the shift's span), so both count the same minutes. Tests: the reviewer's case (fails on the old code), a seeded sweep in New York, Berlin and Santiago around both changes (over 300 comparisons), and a quarter-hour sweep of every start and break around each skipped hour (fails on the old code). Full suite 2441 passed, 87 skipped; all five drift runs passed.
+
+---
+
 ### CHG-127 — 2026-12-11 UTC
 **Type:** BUGFIX (coordinator note, after the owner's ask to test the app and improve it: carry on with Mexico's overtime caps in auto-assign, same rules; found in the CHG-125 sweep)
 

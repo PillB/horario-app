@@ -7,6 +7,12 @@ export type ShiftTemplate = {
   start: string;
   end: string;
   coverage: number;
+  /** The planned break (CHG-128, utils/shiftBreak.ts): absent or 0 = none. */
+  breakMinutes?: number;
+  /** Wall-clock HH:MM the break starts, strictly inside the shift. */
+  breakStart?: string;
+  /** True when the break counts as time worked. */
+  breakPaid?: boolean;
   /** The stored row's `updatedAt`, exactly as the server sent it. */
   updatedAt?: string;
 };

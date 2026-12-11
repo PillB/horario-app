@@ -60,6 +60,7 @@ import {
   type AssignmentInput,
   type CheckContext,
   type Entry,
+  type Interval,
   type Timeline,
 } from '@/services/shiftAssigner';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
@@ -67,6 +68,7 @@ import { overtimeRows } from './overtimeRows';
 import { weeklyRestRows } from './weeklyRestRows';
 import type { Worker } from '@/types/scheduler';
 import { weekdayOfKey } from '@/utils/dateKeys';
+import { spanWorked } from '@/utils/shiftBreak';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -82,6 +84,9 @@ export type Slot = {
   required: number;
   start: number;
   end: number;
+  /** The template's unpaid break, absolute (CHG-128). */
+  breaks?: Interval[];
+  /** Minutes worked: the span minus the unpaid break. */
   minutes: number;
 };
 
@@ -162,8 +167,8 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
   const slots: Slot[] = [];
   for (const date of dates) {
     for (const template of templates) {
-      const { start, end } = shiftInterval(template, date, at);
-      slots.push({ date, template, required: requiredSlots(template), start, end, minutes: end - start });
+      const span = shiftInterval(template, date, at);
+      slots.push({ date, template, required: requiredSlots(template), ...span, minutes: spanWorked(span) });
     }
   }
 
@@ -176,7 +181,7 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
   for (const e of existing) {
     const wi = workerIndex.get(e.workerId);
     if (wi === undefined) continue;
-    if (inRunWeeks(e.date)) existingMinutes[wi] += e.end - e.start;
+    if (inRunWeeks(e.date)) existingMinutes[wi] += spanWorked(e);
     history.set(`${e.workerId}|${e.templateId}|${weekdayOfKey(e.date)}`, 2);
     if (!history.has(`${e.workerId}|${e.templateId}`)) history.set(`${e.workerId}|${e.templateId}`, 1);
   }
@@ -213,7 +218,7 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
 
   const restMinutes = (constraints?.minRestHoursBetweenShifts ?? 0) * 60;
   const existingFor = (workerId: string, keep: (e: Entry) => boolean): number =>
-    existing.reduce((sum, e) => (e.workerId === workerId && keep(e) ? sum + e.end - e.start : sum), 0);
+    existing.reduce((sum, e) => (e.workerId === workerId && keep(e) ? sum + spanWorked(e) : sum), 0);
 
   for (const [wi, cs] of byWorker) {
     const worker = workers[wi];
@@ -262,7 +267,7 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
     }
 
     // Weekly rest (hours in a row, whole days off).
-    const restCandidates = cs.map((c) => ({ name: c.name, date: slots[c.slot].date, start: slots[c.slot].start, end: slots[c.slot].end }));
+    const restCandidates = cs.map((c) => ({ name: c.name, date: slots[c.slot].date, start: slots[c.slot].start, end: slots[c.slot].end, breaks: slots[c.slot].breaks }));
     const rest = weeklyRestRows(`r${wi}_`, restCandidates, existing.filter((e) => e.workerId === worker.id), constraints, at);
     rows.push(...rest.rows);
     binaries.push(...rest.binaries);

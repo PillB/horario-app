@@ -56,6 +56,37 @@ describe('useShiftTemplates', () => {
     expect(hook.result.shiftTemplates.map((t) => t.name)).toEqual(['Morning', 'Night']);
   });
 
+  it('sends a planned break and reads it back from the stored row (CHG-128)', async () => {
+    const fetchMock = proxy();
+    const hook = await renderHook(useShiftTemplates, 'acc-1');
+    await act(async () => {
+      await hook.result.addShiftTemplate('Night', 'Support', '22:00', '06:00', 1, { breakMinutes: 30, breakStart: '02:00', breakPaid: false });
+    });
+    const sent = callsOf(fetchMock, 'upsertShiftTemplate')[0].template as Record<string, unknown>;
+    expect(sent).toMatchObject({ breakMinutes: 30, breakStart: '02:00', breakPaid: false });
+    expect(hook.result.shiftTemplates.find((t) => t.name === 'Night')).toMatchObject({ breakMinutes: 30, breakStart: '02:00', breakPaid: false });
+  });
+
+  it('an edit without break fields leaves the break out of the request; 0 minutes sends the removal (CHG-128)', async () => {
+    const stored = { ...dbTemplate, breakMinutes: 45, breakStart: '13:00', breakPaid: true };
+    const fetchMock = proxy({ listShiftTemplates: { body: { templates: [stored], hasMore: false } } });
+    const hook = await renderHook(useShiftTemplates, 'acc-1');
+    expect(hook.result.shiftTemplates[0]).toMatchObject({ breakMinutes: 45, breakStart: '13:00', breakPaid: true });
+    const fields = { name: 'Morning shift', role: 'Support', startTime: '09:00', endTime: '17:00', coverage: 2 };
+    await act(async () => {
+      await hook.result.updateShiftTemplate(T1, fields);
+    });
+    // The server keeps the stored break when the request names none (an older client's edit).
+    const kept = callsOf(fetchMock, 'upsertShiftTemplate')[0].template as Record<string, unknown>;
+    expect(Object.keys(kept).filter((k) => k.startsWith('break'))).toEqual([]);
+    await act(async () => {
+      await hook.result.updateShiftTemplate(T1, { ...fields, breakMinutes: 0, breakStart: null });
+    });
+    const cleared = callsOf(fetchMock, 'upsertShiftTemplate')[1].template as Record<string, unknown>;
+    expect(cleared).toMatchObject({ breakMinutes: 0, breakStart: null, breakPaid: false });
+    expect(hook.result.shiftTemplates[0].breakMinutes).toBeUndefined();
+  });
+
   it('rolls back a template the server refuses', async () => {
     proxy({ upsertShiftTemplate: { status: 409, body: { error: 'Conflicting record' } } });
     const hook = await renderHook(useShiftTemplates, 'acc-1');
