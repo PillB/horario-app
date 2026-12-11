@@ -1,5 +1,5 @@
-import { DemandForecast } from '@/services/demandForecast';
-import { Shift, ShiftTemplate, computeUncoveredLoss } from '@/utils/schedulerMetrics';
+import type { DemandForecast } from '@/services/demandForecast';
+import { computeUncoveredLoss, type Shift, type ShiftTemplate } from '@/utils/schedulerMetrics';
 
 describe('computeUncoveredLoss', () => {
   const templates: ShiftTemplate[] = [
