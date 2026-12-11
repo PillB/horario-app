@@ -375,6 +375,49 @@ describe('auto-assign over consecutive weeks (oracle: the compliance panel)', ()
     expect([result.solver?.engine, result.solver?.dropped]).toEqual(['ilp', 0]);
   });
 
+  // Review finding on PR 75: shifts under the merge gap apart across midnight are one duty in
+  // the engine, dated by the first, while the model counted each on its own date.
+  it('the ILP holds the daily cap across midnight: Monday 19:00-23:00 and Tuesday 00:00-08:00 are one night duty (Mexico)', async () => {
+    const evening = template('eve', '19:00', '23:00');
+    const early = template('early', '00:00', '08:00');
+    const cook: Worker = { ...worker('a'), availability: [{ day: 'Mon', from: '19:00', to: '23:00' }, { day: 'Tue', from: '00:00', to: '08:00' }] };
+    const dates = ['2026-12-07', '2026-12-08'];
+    const settings = autoAssignSettings(dates[0], MEXICO);
+    const input = { date: dates[0], dates, templates: [evening, early], workers: [cook], existingRoster: [], constraints: settings.constraints, timeZone: settings.timeZone };
+    // Each alone is legal; together 13 h on the clock, a night duty (7 h limit): 5 h of overtime, over 4 h.
+    expect(buildAssignmentModel(input).candidates).toHaveLength(2);
+    const pair: ComplianceShift[] = [['2026-12-07', evening], ['2026-12-08', early]].map(([date, t], i) => ({
+      id: `p${i}`, date: date as string, workerId: cook.id, templateId: (t as ShiftTemplate).id, location: '', status: 'Draft', template: t as ShiftTemplate, worker: cook,
+    }));
+    expect(overtimeFindings(MEXICO, pair)).toContain('daily.overtimeMax:violation');
+    const result = await optimizeAssignments(input, { solver: highs, timeLimitMs: 2000 });
+    expect(result.assignments).toHaveLength(1);
+    expect([result.solver?.engine, result.solver?.dropped, result.solver?.coverageBound]).toEqual(['ilp', 0, 1]);
+  });
+
+  it('a chain of three shifts across midnight is left to the re-check, and the run then says it is not proven optimal', async () => {
+    // Any two of them make at most 1 h of overtime; all three are one night duty 13 h from first start
+    // to last end (the most the engine merges in Mexico) with 12 h worked: 5 h over the 7 h night
+    // limit, more than the 4 h cap. The model's rows see pairs only (stated in CHG-127).
+    const evening = template('eve', '19:00', '23:00');
+    const early = template('early', '23:30', '03:30');
+    const morning = template('morning', '04:00', '08:00');
+    const cook: Worker = { ...worker('a'), availability: [{ day: 'Mon', from: '19:00', to: '23:59' }, { day: 'Tue', from: '00:00', to: '08:00' }] };
+    const dates = ['2026-12-07', '2026-12-08'];
+    const settings = autoAssignSettings(dates[0], MEXICO);
+    const input = { date: dates[0], dates, templates: [evening, early, morning], workers: [cook], existingRoster: [], constraints: settings.constraints, timeZone: settings.timeZone };
+    expect(buildAssignmentModel(input).candidates).toHaveLength(3);
+    const result = await optimizeAssignments(input, { solver: highs, timeLimitMs: 2000 });
+    expect(result.assignments).toHaveLength(2);
+    expect(result.solver?.dropped).toBeGreaterThan(0);
+    expect(result.solver?.optimal).toBe(false);
+    const kept: ComplianceShift[] = result.assignments.map((a, i) => ({
+      id: `k${i}`, date: a.date, workerId: cook.id, templateId: a.templateId, location: '', status: 'Draft',
+      template: [evening, early, morning].find((t) => t.id === a.templateId), worker: cook,
+    }));
+    expect(overtimeFindings(MEXICO, kept).filter((f) => f.endsWith(':violation'))).toEqual([]);
+  });
+
   it('random Mexican and Brazilian teams: the ILP has no overtime violation, drops nothing and covers at least the greedy', async () => {
     let seed = 0x127ab;
     const rng = () => {

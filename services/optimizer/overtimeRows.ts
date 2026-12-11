@@ -21,9 +21,17 @@
  *                       Σ_d o[d] + e ≤ max(C, existing week overtime) − (overtime of the other days),
  *                       W being the weekly ordinary limit. The least Σ o + e that these rows allow
  *                       is max(Σ OT[d], total − W), the engine's week overtime, so the cap is exact.
+ * Across midnight:      the engine merges shifts less than the merge gap apart into one duty dated by
+ *                       the first, which the rows above (one date each) do not see. For each such pair
+ *                       a, b on different dates, x[a] + x[b] ≤ 1 when taking both breaks a cap that
+ *                       neither breaks alone (checked by the greedy's own breaksOvertimeCap). Pairs only:
+ *                       three or more merged candidates, and a merged pair that stays under the daily cap
+ *                       but adds to the week, are left to the re-check, which then marks the run as not
+ *                       optimal (CHG-127 review).
  */
 import type { Entry, LaborConstraints, Timeline } from '@/services/shiftAssigner';
 import {
+  breaksOvertimeCap,
   countedMinutes,
   dutyKind,
   ordinaryFor,
@@ -123,6 +131,20 @@ function weeklyCapRows(prefix: string, week: string, ds: Day[], loads: ReturnTyp
   out.rows.push({ name: `${prefix}oc${tag(week)}`, terms: total, sense: '<=', rhs: cap - otherOvertime });
 }
 
+/** Pairs of candidates on different dates that the engine would merge and that break a cap together. */
+function mergedPairRows(prefix: string, cs: RestCandidate[], fixed: Entry[], limits: OvertimeLimits, at: Timeline, out: RestRows): void {
+  const gap = limits.mergeGapHours * H;
+  const sorted = [...cs].sort((a, b) => a.start - b.start);
+  sorted.forEach((a, i) => {
+    for (const b of sorted.slice(i + 1)) {
+      if (b.start >= a.end + gap) break;
+      if (b.date === a.date || b.start < a.end) continue;
+      if (!breaksOvertimeCap([...fixed, a], b, limits, at)) continue;
+      out.rows.push({ name: `${prefix}om${out.rows.length}`, terms: [[1, a.name], [1, b.name]], sense: '<=', rhs: 1 });
+    }
+  });
+}
+
 /** Overtime rows for one worker; `prefix` keeps their column and row names unique. */
 export function overtimeRows(prefix: string, cs: RestCandidate[], fixed: Entry[], constraints: LaborConstraints | undefined, at: Timeline): RestRows {
   const out: RestRows = { rows: [], binaries: [] };
@@ -136,5 +158,6 @@ export function overtimeRows(prefix: string, cs: RestCandidate[], fixed: Entry[]
     }
     if (limits.weeklyMax !== undefined) weeklyCapRows(prefix, week, ds, loads, limits, out);
   }
+  mergedPairRows(prefix, cs, fixed, limits, at, out);
   return out;
 }
