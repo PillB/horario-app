@@ -71,10 +71,16 @@ function makeApi({ token, repo, fetchImpl = fetch }) {
   };
 }
 
-/** The open issue for this check, found by its marker (a title can be edited by hand). */
+/**
+ * The open issues for this check, oldest first, found by their marker (a title can be edited by
+ * hand). There should be at most one; two can exist only if two runs raced past the workflow's
+ * concurrency group, and the next run folds them back into one.
+ */
 async function findOpen(api, check) {
   const issues = await api('GET', `/issues?state=open&labels=${LABEL}&per_page=100`);
-  return issues.find((i) => !i.pull_request && typeof i.body === 'string' && i.body.includes(marker(check))) ?? null;
+  return issues
+    .filter((i) => !i.pull_request && typeof i.body === 'string' && i.body.includes(marker(check)))
+    .sort((a, b) => a.number - b.number);
 }
 
 async function ensureLabel(api) {
@@ -85,10 +91,17 @@ async function ensureLabel(api) {
   }
 }
 
+async function closeIssue(api, number, comment) {
+  await api('POST', `/issues/${number}/comments`, { body: comment });
+  await api('PATCH', `/issues/${number}`, { state: 'closed', state_reason: 'completed' });
+}
+
 async function run({ api, check, title, status, report, runUrl, date }) {
-  const open = await findOpen(api, check);
+  const found = await findOpen(api, check);
+  const [open = null, ...extra] = found;
   const action = plan({ status, open });
   const body = issueBody({ check, title, report, runUrl, date });
+  const link = runUrl ? ` ${runUrl}` : '';
   if (action === 'create') {
     await ensureLabel(api);
     const issue = await api('POST', '/issues', { title, body, labels: [LABEL] });
@@ -96,13 +109,13 @@ async function run({ api, check, title, status, report, runUrl, date }) {
   }
   if (action === 'update') {
     await api('PATCH', `/issues/${open.number}`, { body });
-    await api('POST', `/issues/${open.number}/comments`, { body: `Still failing on ${date}. ${runUrl ?? ''}`.trim() });
-    return `updated issue #${open.number}`;
+    await api('POST', `/issues/${open.number}/comments`, { body: `Still failing on ${date}.${link}` });
+    for (const dup of extra) await closeIssue(api, dup.number, `Duplicate of #${open.number}, which tracks this check.`);
+    return `updated issue #${open.number}${extra.length ? `, closed duplicates ${extra.map((i) => `#${i.number}`).join(', ')}` : ''}`;
   }
   if (action === 'close') {
-    await api('POST', `/issues/${open.number}/comments`, { body: `Passed on ${date}, so this is closed. ${runUrl ?? ''}`.trim() });
-    await api('PATCH', `/issues/${open.number}`, { state: 'closed', state_reason: 'completed' });
-    return `closed issue #${open.number}`;
+    for (const issue of found) await closeIssue(api, issue.number, `Passed on ${date}, so this is closed.${link}`);
+    return `closed issue ${found.map((i) => `#${i.number}`).join(', ')}`;
   }
   return status === 'cancelled' ? 'run cancelled, issue left as it is' : 'passed, no open issue';
 }

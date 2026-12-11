@@ -21,6 +21,12 @@ on:
 permissions:
   contents: read
 
+# One run at a time, queued and never cancelled: two overlapping runs (a manual run during the
+# scheduled one) could both find no open issue and open two (Codex review on PR 80).
+concurrency:
+  group: labor-drift
+  cancel-in-progress: false
+
 jobs:
   labor-drift:
     runs-on: ubuntu-latest

@@ -106,6 +106,25 @@ describe('one issue per check, kept in step with the last run', () => {
     expect(gh.issues[2].title).toBe('Renamed by hand');
   });
 
+  it('folds two issues from simultaneous runs back into one, and a pass closes every one', async () => {
+    const gh = fakeGitHub();
+    // Two runs read "no open issue" before either writes, as two overlapping workflow runs would.
+    const results = await Promise.all([
+      ci.run({ ...base, api: gh.api, status: 'failure', report: REPORT, date: '2026-12-14' }),
+      ci.run({ ...base, api: gh.api, status: 'failure', report: REPORT, date: '2026-12-14' }),
+    ]);
+    expect(results).toEqual(['opened issue #1', 'opened issue #2']);
+    expect(await ci.run({ ...base, api: gh.api, status: 'failure', report: 'week 2', runUrl: 'https://x/2', date: '2026-12-21' }))
+      .toBe('updated issue #1, closed duplicates #2');
+    expect(gh.issues.map((i) => i.state)).toEqual(['open', 'closed']);
+    expect(gh.issues[1].comments).toEqual(['Duplicate of #1, which tracks this check.']);
+
+    const raced = fakeGitHub();
+    await Promise.all([1, 2].map(() => ci.run({ ...base, api: raced.api, status: 'failure', report: REPORT, date: '2026-12-14' })));
+    expect(await ci.run({ ...base, api: raced.api, status: 'success', report: '', date: '2026-12-21' })).toBe('closed issue #1, #2');
+    expect(raced.issues.map((i) => i.state)).toEqual(['closed', 'closed']);
+  });
+
   it('reports the GitHub answer when a call is refused', async () => {
     const gh = fakeGitHub();
     const api = ci.makeApi({ token: 'wrong', repo: 'owner/repo', fetchImpl: gh.fetchImpl });
@@ -145,6 +164,10 @@ describe('the weekly labor-law workflow', () => {
     jobs: { 'labor-drift': { permissions: Record<string, string>; steps: Step[] } };
   };
   const job = workflow.jobs['labor-drift'];
+
+  it('runs one at a time, queued and never cancelled, so two runs cannot both open an issue', () => {
+    expect((workflow as unknown as { concurrency: unknown }).concurrency).toEqual({ group: 'labor-drift', 'cancel-in-progress': false });
+  });
 
   it('keeps the check failing when it fails, with its output saved for the issue', () => {
     const check = job.steps.find((s) => s.run?.includes('npm run labor:drift'));
