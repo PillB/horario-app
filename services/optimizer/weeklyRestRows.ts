@@ -34,7 +34,8 @@ import {
 import { addDaysToKey } from '@/utils/dateKeys';
 
 /** One candidate of the worker: its column name, slot start date and absolute span. */
-export type RestCandidate = { name: string; date: string; start: number; end: number };
+/** A candidate shift: its interval and, for the overtime rows, its unpaid breaks (CHG-128). */
+export type RestCandidate = { name: string; date: string; start: number; end: number; breaks?: { start: number; end: number }[] };
 
 export type RestRows = {
   rows: { name: string; terms: [number, string][]; sense: '<=' | '>='; rhs: number }[];

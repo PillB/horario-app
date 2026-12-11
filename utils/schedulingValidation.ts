@@ -12,6 +12,7 @@ import { isDateKey } from '@/utils/dateKeys';
 import { validateWorkerContact, type WorkerContact } from '@/utils/workerContactValidation';
 import { validateWorkerLabor, type WorkerLaborAttributes } from '@/utils/workerLaborValidation';
 import { validateWorkerPay } from '@/utils/workerPay';
+import { BREAK_MINUTES_MAX, breakOffset, type PlannedBreak } from '@/utils/shiftBreak';
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -121,7 +122,42 @@ export const validateAvailabilityInput = (raw: unknown): ValidationResult<Availa
 
 // ─── Shift templates ─────────────────────────────────────────────────────────
 
-export type ShiftTemplateInput = { id?: string; name: string; role: string; startTime: string; endTime: string; coverage: number };
+export type ShiftTemplateInput = {
+  id?: string;
+  name: string;
+  role: string;
+  startTime: string;
+  endTime: string;
+  coverage: number;
+  /**
+   * The planned break (CHG-128): undefined = not sent (an edit keeps the stored break,
+   * a new template has none), null = no break.
+   */
+  break?: PlannedBreak | null;
+};
+
+const hasBreakField = (raw: Record<string, unknown>): boolean =>
+  raw.breakMinutes !== undefined || raw.breakStart !== undefined || raw.breakPaid !== undefined;
+
+/** The break fields of a template, read against its start and end (both already HH:MM). */
+const readBreak = (raw: Record<string, unknown>, startTime: string, endTime: string): ValidationResult<PlannedBreak | null | undefined> => {
+  if (!hasBreakField(raw)) return { ok: true, value: undefined };
+  const minutes = raw.breakMinutes ?? 0;
+  if (!Number.isInteger(minutes) || (minutes as number) < 0 || (minutes as number) > BREAK_MINUTES_MAX) {
+    return fail(`breakMinutes must be a whole number of minutes from 0 to ${BREAK_MINUTES_MAX}`);
+  }
+  if (raw.breakPaid !== undefined && typeof raw.breakPaid !== 'boolean') return fail('breakPaid must be true or false');
+  const start = raw.breakStart;
+  if (minutes === 0) {
+    if (start !== undefined && start !== null && start !== '') return fail('breakStart must be empty when breakMinutes is 0');
+    return { ok: true, value: null };
+  }
+  if (!isHHMM(start)) return fail('breakStart must be HH:MM when the template has a break');
+  if (breakOffset(startTime, endTime, start, minutes as number) === 'outside') {
+    return fail(`The ${minutes as number} min break at ${start} must start after ${startTime} and end before ${endTime}`);
+  }
+  return { ok: true, value: { minutes: minutes as number, start, paid: raw.breakPaid === true } };
+};
 
 /** An earlier end time is an overnight shift; equal times are refused. */
 export const validateShiftTemplateInput = (raw: unknown): ValidationResult<ShiftTemplateInput> => {
@@ -136,6 +172,8 @@ export const validateShiftTemplateInput = (raw: unknown): ValidationResult<Shift
   if (!Number.isInteger(raw.coverage) || (raw.coverage as number) < 1 || (raw.coverage as number) > COVERAGE_MAX) {
     return fail(`coverage must be an integer between 1 and ${COVERAGE_MAX}`);
   }
+  const plannedBreak = readBreak(raw, raw.startTime, raw.endTime);
+  if (!plannedBreak.ok) return plannedBreak;
   return {
     ok: true,
     value: {
@@ -145,6 +183,7 @@ export const validateShiftTemplateInput = (raw: unknown): ValidationResult<Shift
       startTime: raw.startTime,
       endTime: raw.endTime,
       coverage: raw.coverage as number,
+      ...(plannedBreak.value !== undefined ? { break: plannedBreak.value } : {}),
     },
   };
 };

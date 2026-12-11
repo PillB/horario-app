@@ -17,18 +17,26 @@ import {
   type UpsertTemplateResult,
 } from '@/services/rosterService';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
-import { newUuid, validateShiftTemplateInput } from '@/utils/schedulingValidation';
+import { newUuid, validateShiftTemplateInput, type ShiftTemplateInput } from '@/utils/schedulingValidation';
+import { breakFields } from '@/utils/shiftBreak';
 import { judgeRefusedEdit, removeById, restoreAt, upsertById, usePersistedList, type LoadResult } from './usePersistedList';
 
-const dbToTemplate = (db: Pick<DbShiftTemplate, 'id' | 'name' | 'role' | 'startTime' | 'endTime' | 'coverage' | 'updatedAt'>): ShiftTemplate => ({
+type TemplateFields = Pick<DbShiftTemplate, 'id' | 'name' | 'role' | 'startTime' | 'endTime' | 'coverage' | 'updatedAt' | 'breakMinutes' | 'breakStart' | 'breakPaid'>;
+
+const dbToTemplate = (db: TemplateFields): ShiftTemplate => ({
   id: db.id,
   name: db.name,
   role: db.role,
   start: db.startTime,
   end: db.endTime,
   coverage: db.coverage,
+  // CHG-128: a break only when it has minutes and a start (0 or an older proxy = none).
+  ...(db.breakMinutes && db.breakStart ? { breakMinutes: db.breakMinutes, breakStart: db.breakStart, breakPaid: db.breakPaid === true } : {}),
   ...(db.updatedAt ? { updatedAt: db.updatedAt } : {}),
 });
+
+/** A validated template as the request's fields, its break included when it was sent. */
+const toRequest = ({ break: plannedBreak, ...rest }: ShiftTemplateInput) => ({ ...rest, ...breakFields(plannedBreak) });
 
 const loadTemplates = async (): Promise<LoadResult<ShiftTemplate>> => {
   const result = await fetchShiftTemplates();
@@ -37,7 +45,17 @@ const loadTemplates = async (): Promise<LoadResult<ShiftTemplate>> => {
   return { ok: true, data: result.data.map(dbToTemplate), truncated: result.truncated };
 };
 
-export type ShiftTemplateChanges = { name: string; role: string; startTime: string; endTime: string; coverage: number };
+export type ShiftTemplateChanges = {
+  name: string;
+  role: string;
+  startTime: string;
+  endTime: string;
+  coverage: number;
+  /** CHG-128: 0 = no break; absent = keep the stored break (an edit) or none (a new template). */
+  breakMinutes?: number;
+  breakStart?: string | null;
+  breakPaid?: boolean;
+};
 
 /** An edit's outcome; see UpdateWorkerResult in useWorkers. */
 export type UpdateTemplateResult =
@@ -53,7 +71,7 @@ export const useShiftTemplates = (accountId: string) => {
     async (id: string, changes: ShiftTemplateChanges, isNew: boolean, ifUpdatedAt?: string): Promise<UpsertTemplateResult> => {
       const checked = validateShiftTemplateInput({ ...changes, id });
       if (!checked.ok) return { success: false, error: checked.error };
-      const input = { ...checked.value, id, accountId };
+      const input = { ...toRequest(checked.value), id, accountId };
       const index = items.findIndex((t) => t.id === id);
       const previous = index === -1 ? null : items[index];
       const result = await write({
@@ -74,8 +92,11 @@ export const useShiftTemplates = (accountId: string) => {
   );
 
   const addShiftTemplate = useCallback(
-    (name: string, role: string, startTime: string, endTime: string, coverage: number): Promise<UpsertTemplateResult> =>
-      saveTemplate(newUuid(), { name, role, startTime, endTime, coverage }, true),
+    (
+      name: string, role: string, startTime: string, endTime: string, coverage: number,
+      plannedBreak?: Pick<ShiftTemplateChanges, 'breakMinutes' | 'breakStart' | 'breakPaid'>,
+    ): Promise<UpsertTemplateResult> =>
+      saveTemplate(newUuid(), { name, role, startTime, endTime, coverage, ...plannedBreak }, true),
     [saveTemplate],
   );
 
@@ -88,8 +109,12 @@ export const useShiftTemplates = (accountId: string) => {
       if (result.success) return { success: true };
       // Compare what the server stores (the validated, normalised values), not the raw form input.
       const checked = validateShiftTemplateInput({ ...changes, id });
-      const { id: _id, ...wanted } = dbToTemplate(checked.ok ? { ...checked.value, id } : { ...changes, id });
-      const outcome = judgeRefusedEdit(await refresh(), getItems(), id, wanted, result.status, ifUpdatedAt ?? previous.updatedAt);
+      const { id: _id, ...wanted } = dbToTemplate(checked.ok ? { ...toRequest(checked.value), id } : { ...changes, id });
+      // "No break" must be compared too: a stored row without a break has these fields absent (read as null).
+      const noBreak = checked.ok && checked.value.break === null ? { breakMinutes: null, breakStart: null, breakPaid: null } : {};
+      const outcome = judgeRefusedEdit(
+        await refresh(), getItems(), id, { ...wanted, ...noBreak } as Partial<ShiftTemplate>, result.status, ifUpdatedAt ?? previous.updatedAt,
+      );
       if (outcome.kind === 'saved') return { success: true, alreadySaved: true };
       if (outcome.kind === 'conflict') return { success: false, error: result.error, conflictUpdatedAt: outcome.row.updatedAt };
       return { success: false, error: result.error };
@@ -112,8 +137,8 @@ export const useShiftTemplates = (accountId: string) => {
       for (const template of templates) {
         const checked = validateShiftTemplateInput(template);
         if (!checked.ok) return { success: false, error: checked.error };
-        const { name, role, startTime, endTime, coverage } = checked.value;
-        values.push({ name, role, startTime, endTime, coverage });
+        const { id: _id, ...value } = toRequest(checked.value);
+        values.push(value);
       }
       if (values.length === 0) return { success: false, error: 'Choose at least one template' };
       const key = JSON.stringify(values);

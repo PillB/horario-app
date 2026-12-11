@@ -18,6 +18,7 @@
  */
 import type { Entry, Interval, Timeline } from '@/services/shiftAssigner';
 import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
+import { subtractBreaks } from '@/utils/shiftBreak';
 
 export type ShiftKind = 'day' | 'night' | 'mixed';
 
@@ -80,18 +81,26 @@ export const minutesInWindow = (work: Interval, window: readonly [string, string
 /** One working day: shifts merged as the engine merges them. */
 export type Duty = { date: string; start: number; end: number; work: Interval[] };
 
-/** Groups a worker's shifts into duties, as the engine's buildDuties does (no breaks yet). */
-export const buildDuties = (entries: readonly (Interval & { date: string })[], limits: OvertimeLimits): Duty[] => {
+/** A shift as the overtime check reads it: its interval, start date and unpaid breaks. */
+export type DutyShift = Interval & { date: string; breaks?: readonly Interval[] };
+
+/**
+ * Groups a worker's shifts into duties, as the engine's buildDuties does: merging looks
+ * at the gaps between shifts, and the work of each shift is its span minus its unpaid
+ * breaks (CHG-128).
+ */
+export const buildDuties = (entries: readonly DutyShift[], limits: OvertimeLimits): Duty[] => {
   const sorted = [...entries].sort((a, b) => a.start - b.start);
   const duties: Duty[] = [];
   for (const e of sorted) {
     const last = duties[duties.length - 1];
+    const work = subtractBreaks(e, e.breaks);
     if (last && e.start - last.end < limits.mergeGapHours * H && Math.max(last.end, e.end) - last.start <= (limits.maxDutySpanHours ?? Infinity) * H) {
       last.end = Math.max(last.end, e.end);
-      last.work.push({ start: e.start, end: e.end });
+      last.work.push(...work);
       continue;
     }
-    duties.push({ date: e.date, start: e.start, end: e.end, work: [{ start: e.start, end: e.end }] });
+    duties.push({ date: e.date, start: e.start, end: e.end, work });
   }
   return duties;
 };
@@ -126,7 +135,7 @@ export type WeekLoad = { overtimeDays: number; overtime: number };
 export type OvertimeLoads = { days: Map<string, DayLoad>; weeks: Map<string, WeekLoad> };
 
 /** Hours, ordinary limit and overtime of each day, and overtime of each week. */
-export const overtimeLoads = (entries: readonly (Interval & { date: string })[], limits: OvertimeLimits, at: Timeline): OvertimeLoads => {
+export const overtimeLoads = (entries: readonly DutyShift[], limits: OvertimeLimits, at: Timeline): OvertimeLoads => {
   const days = new Map<string, DayLoad>();
   for (const d of buildDuties(entries, limits)) {
     const prev = days.get(d.date);
@@ -160,7 +169,7 @@ const worse = (after: number, before: number, limit: number): boolean => after >
  * day or week over a cap, or further over a cap the existing roster already broke (a week
  * that was already over never blocks shifts that add no overtime to it).
  */
-export const breaksOvertimeCap = (mine: readonly Entry[], added: Interval & { date: string }, limits: OvertimeLimits, at: Timeline): boolean => {
+export const breaksOvertimeCap = (mine: readonly Entry[], added: DutyShift, limits: OvertimeLimits, at: Timeline): boolean => {
   const before = overtimeLoads(mine, limits, at);
   const after = overtimeLoads([...mine, added], limits, at);
   for (const [date, day] of after.days) {

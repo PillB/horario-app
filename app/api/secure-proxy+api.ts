@@ -70,6 +70,7 @@ import {
   validateDemandTargetKey,
   validateRosterShiftInput,
   validateShiftTemplateInput,
+  type ShiftTemplateInput,
   validateWorkerInput,
   type DemandTargetInput,
 } from '@/utils/schedulingValidation';
@@ -242,6 +243,8 @@ const DB_REFUSALS: Record<string, (message: string) => Result | null> = {
   // CHECK roster_notified_needs_published (CHG-109): only a published shift can be marked as told.
   '23514': (message) => {
     if (message.includes('roster_notified_needs_published')) return failCoded(409, 'NOTIFY_NEEDS_PUBLISHED');
+    // CHECK shift_templates_break_inside (CHG-128): an edit of the hours that sent no break left the stored one outside.
+    if (message.includes('shift_templates_break_inside')) return failCoded(409, 'TEMPLATE_BREAK_OUTSIDE');
     // Trigger roster_worker_active (CHG-110): its sentence is written for the manager.
     if (message === 'This person is former staff. Restore them on the team step before giving them shifts') return failCoded(409, 'WORKER_ARCHIVED');
     if (Object.hasOwn(ATTENDANCE_SENTENCES, message)) return failCoded(409, ATTENDANCE_SENTENCES[message]);
@@ -1278,8 +1281,16 @@ async function importTimeOff(client: SupabaseClient, ctx: AuthContext, list: unk
 
 // ─── Shift templates ──────────────────────────────────────────────────────────
 
-const TEMPLATE_COLUMNS = 'id, account_id, name, role, start_time, end_time, coverage, created_at, updated_at';
-type TemplateRow = { id: string; account_id: string; name: string; role: string; start_time: string; end_time: string; coverage: number; created_at?: string; updated_at?: string };
+const TEMPLATE_COLUMNS = 'id, account_id, name, role, start_time, end_time, coverage, break_minutes, break_start, break_paid, created_at, updated_at';
+type TemplateRow = {
+  id: string; account_id: string; name: string; role: string; start_time: string; end_time: string; coverage: number;
+  break_minutes?: number | null; break_start?: string | null; break_paid?: boolean | null;
+  created_at?: string; updated_at?: string;
+};
+
+/** The break columns to write (CHG-128): none when the request sent no break, so an edit keeps the stored one. */
+const breakColumns = (b: ShiftTemplateInput['break']): Record<string, unknown> =>
+  b === undefined ? {} : { break_minutes: b?.minutes ?? 0, break_start: b?.start ?? null, break_paid: b?.paid ?? false };
 
 const rowToTemplate = (row: TemplateRow) => ({
   id: row.id,
@@ -1289,6 +1300,9 @@ const rowToTemplate = (row: TemplateRow) => ({
   startTime: row.start_time,
   endTime: row.end_time,
   coverage: row.coverage,
+  breakMinutes: row.break_minutes ?? 0,
+  breakStart: row.break_start ?? null,
+  breakPaid: row.break_paid === true,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -1315,7 +1329,7 @@ async function upsertTemplate(client: SupabaseClient, ctx: AuthContext, tmpl: un
   const { id, name, role, startTime, endTime, coverage } = checked.value;
   const result = await updateOrInsert<TemplateRow>(
     client, 'shift_templates', ctx, id,
-    { name, role, start_time: startTime, end_time: endTime, coverage },
+    { name, role, start_time: startTime, end_time: endTime, coverage, ...breakColumns(checked.value.break) },
     TEMPLATE_COLUMNS,
     ifUpdatedAt,
   );
@@ -1347,7 +1361,7 @@ async function addShiftTemplates(client: SupabaseClient, ctx: AuthContext, list:
     if (!checked.ok) return badRequest(`Template ${i + 1}: ${checked.error}`);
     const { id, name, role, startTime, endTime, coverage } = checked.value;
     if (id === undefined) return badRequest(`Template ${i + 1}: id is required`);
-    rows.push({ id, name, role, start_time: startTime, end_time: endTime, coverage });
+    rows.push({ id, name, role, start_time: startTime, end_time: endTime, coverage, ...breakColumns(checked.value.break ?? null) });
   }
   if (new Set(rows.map((r) => r.id)).size !== rows.length) return badRequest('Each template needs a different id');
   const sameTemplate = (r: Record<string, unknown>) => `${String(r.name).toLowerCase()}|${String(r.role)}|${String(r.start_time)}|${String(r.end_time)}`;

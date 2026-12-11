@@ -29,6 +29,7 @@ import {
   type Entry,
 } from '@/services/shiftAssigner';
 import type { Shift } from '@/utils/schedulerMetrics';
+import { spanWorked } from '@/utils/shiftBreak';
 import {
   buildAssignmentModel,
   buildLp,
@@ -151,7 +152,9 @@ export function greedyAssign(input: OptimizeInput): AssignmentResult {
 
 const toEntry = (model: AssignmentModel, a: AssignedShift): Entry | null => {
   const slot = model.slots.find((s) => s.date === a.date && s.template.id === a.templateId);
-  return slot ? { workerId: a.workerId, templateId: a.templateId, date: a.date, start: slot.start, end: slot.end } : null;
+  return slot
+    ? { workerId: a.workerId, templateId: a.templateId, date: a.date, start: slot.start, end: slot.end, ...(slot.breaks ? { breaks: slot.breaks } : {}) }
+    : null;
 };
 
 /**
@@ -188,7 +191,7 @@ export function finalizeSchedule(model: AssignmentModel, proposed: AssignedShift
   // Fill pass: the solver may stop early (time limit); never leave a fillable slot open.
   const minutes = new Map<string, number>();
   model.workers.forEach((w, wi) => minutes.set(w.id, model.existingMinutes[wi]));
-  for (const e of kept) minutes.set(e.workerId, (minutes.get(e.workerId) ?? 0) + e.end - e.start);
+  for (const e of kept) minutes.set(e.workerId, (minutes.get(e.workerId) ?? 0) + spanWorked(e));
   model.slots.forEach((slot, si) => {
     const order = [...model.workers].sort((a, b) => (minutes.get(a.id) ?? 0) - (minutes.get(b.id) ?? 0));
     for (const worker of order) {

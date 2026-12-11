@@ -69,6 +69,7 @@ import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
 import { isValidTimeZone, zonedToUtc } from '@/utils/zonedTime';
 import { getDeviceTimeZone } from '@/utils/businessTimeZone';
 import { breaksOvertimeCap, type OvertimeLimits } from '@/services/overtimeLimits';
+import { plannedBreak, spanWorked } from '@/utils/shiftBreak';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -210,9 +211,14 @@ export type Entry = {
   start: number;
   /** Absolute end (exclusive). */
   end: number;
+  /** Unpaid breaks inside [start, end) (CHG-128): not worked, so not counted in any hours. */
+  breaks?: Interval[];
 };
 
 export type Interval = { start: number; end: number };
+
+/** A shift's absolute interval with its unpaid break, if its template plans one (CHG-128). */
+export type ShiftSpan = Interval & { breaks?: Interval[] };
 
 const REASON_ORDER: ShortfallReasonCode[] = [
   'no_role_match',
@@ -279,13 +285,25 @@ export const zonedSpan = (date: string, startMinutes: number, endMinutes: number
   return { start, end: end <= start && wallLength > 0 ? start + wallLength : end };
 };
 
-/** Absolute interval of `template` when it starts on `date`. */
-export const shiftInterval = (template: ShiftTemplate, date: string, at: Timeline): Interval => {
+/**
+ * Absolute interval of `template` when it starts on `date`, with its unpaid break
+ * (CHG-128). The break starts at its wall-clock time and lasts its minutes of elapsed
+ * time; a paid break is time worked, so the assigner leaves it out.
+ */
+export const shiftInterval = (template: ShiftTemplate, date: string, at: Timeline): ShiftSpan => {
   const w = normalizeWindow(getTemplateWindow(template));
-  return zonedSpan(date, w.startMinutes, w.endMinutes, at);
+  const span = zonedSpan(date, w.startMinutes, w.endMinutes, at);
+  const b = plannedBreak(template);
+  if (!b || b.paid) return span;
+  let bw = parseTimeToMinutes(b.start);
+  if (bw <= w.startMinutes) bw += MINUTES_PER_DAY;
+  const start = Math.max(span.start, at(date, bw));
+  const end = Math.min(span.end, start + b.minutes);
+  return end > start ? { ...span, breaks: [{ start, end }] } : span;
 };
 
-const entryMinutes = (e: Entry | Interval): number => e.end - e.start;
+/** Minutes worked in a shift: its length minus its unpaid break (CHG-128). */
+const entryMinutes = (e: ShiftSpan): number => spanWorked(e);
 
 /**
  * True when two intervals share any instant. A zero-length interval occupies its
@@ -394,11 +412,11 @@ export const checkEligibility = (
  */
 export const limitBroken = (
   mine: Entry[],
-  interval: Interval,
+  interval: ShiftSpan,
   constraints: LaborConstraints,
   ctx: CheckContext,
 ): ShortfallReasonCode | null => {
-  const newMinutes = interval.end - interval.start;
+  const newMinutes = entryMinutes(interval);
   if (constraints.maxDailyHours !== undefined) {
     const daily = mine.reduce((sum, e) => (e.date === ctx.date ? sum + entryMinutes(e) : sum), 0);
     if (daily + newMinutes > constraints.maxDailyHours * 60) return 'max_hours';

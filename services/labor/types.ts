@@ -346,8 +346,11 @@ export type LaborShift = {
   /** Epoch ms (absolute instants). */
   start: number;
   end: number;
-  /** Unpaid breaks taken inside the shift. */
-  breaks?: Interval[];
+  /**
+   * Breaks taken inside the shift. Unpaid unless `paid`: an unpaid break is not time
+   * worked; a paid one is (CHG-128). Both count as breaks for the break rules.
+   */
+  breaks?: (Interval & { paid?: boolean })[];
   /** Hours the employer schedules as overtime rather than ordinary time. */
   overtimeHours?: number;
   /** The employee agreed (in writing where required) to a short rest before this shift. */

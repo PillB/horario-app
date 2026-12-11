@@ -69,6 +69,10 @@ export type DbShiftTemplate = {
   startTime: string;
   endTime: string;
   coverage: number;
+  /** The planned break (CHG-128): 0 = none; an older proxy sends none of these. */
+  breakMinutes?: number;
+  breakStart?: string | null;
+  breakPaid?: boolean;
   createdAt?: string;
   /** As the server sent it; passed back unchanged as `ifUpdatedAt` by an edit. */
   updatedAt?: string;
@@ -401,21 +405,31 @@ export const addShiftTemplates = async (
   const result = await mutate<{ results?: TemplateBatchOutcome[] }>(
     {
       action: 'addShiftTemplates',
-      templates: templates.map(({ id, name, role, startTime, endTime, coverage }) => ({ id, name, role, startTime, endTime, coverage })),
+      templates: templates.map(({ id, name, role, startTime, endTime, coverage, breakMinutes, breakStart, breakPaid }) => ({
+        id, name, role, startTime, endTime, coverage, ...pickBreak({ breakMinutes, breakStart, breakPaid }),
+      })),
     },
     'Unable to save the templates',
   );
   return result.success ? { success: true, results: result.results ?? [] } : result;
 };
 
+/** The break fields that were set (CHG-128): an absent break is not sent, so an edit keeps the stored one. */
+const pickBreak = (b: Pick<DbShiftTemplate, 'breakMinutes' | 'breakStart' | 'breakPaid'>) =>
+  b.breakMinutes === undefined ? {} : { breakMinutes: b.breakMinutes, breakStart: b.breakStart ?? null, breakPaid: b.breakPaid === true };
+
 export const upsertShiftTemplate = async (
   template: Omit<DbShiftTemplate, 'accountId' | 'id'> & { id?: string; accountId?: string },
   /** See upsertWorker. */
   ifUpdatedAt?: string,
 ): Promise<UpsertTemplateResult> => {
-  const { id, name, role, startTime, endTime, coverage } = template;
+  const { id, name, role, startTime, endTime, coverage, breakMinutes, breakStart, breakPaid } = template;
   const result = await mutate<{ template: DbShiftTemplate }>(
-    { action: 'upsertShiftTemplate', template: { id, name, role, startTime, endTime, coverage }, ...(ifUpdatedAt ? { ifUpdatedAt } : {}) },
+    {
+      action: 'upsertShiftTemplate',
+      template: { id, name, role, startTime, endTime, coverage, ...pickBreak({ breakMinutes, breakStart, breakPaid }) },
+      ...(ifUpdatedAt ? { ifUpdatedAt } : {}),
+    },
     'Unable to save template',
   );
   return result.success ? { success: true, template: result.template } : result;

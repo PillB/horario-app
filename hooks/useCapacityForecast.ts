@@ -10,6 +10,7 @@ import {
 import { fetchOverrideTargets, type DemandForecast } from '@/services/demandForecast';
 import { isoDate, parseTimeToMinutes } from '@/utils/schedulerUtils';
 import { addDaysToKey, todayKey, weekdayOfKey } from '@/utils/dateKeys';
+import { workedWallMinutes } from '@/utils/shiftBreak';
 import { useReloadOnSignal } from '@/hooks/useRefreshOnFocus';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -91,18 +92,21 @@ function availableHoursOnDate(
     .filter((a) => a.workerId === workerId && a.dayOfWeek === dayOfWeek)
     .reduce((sum, a) => {
       const start = parseTimeToMinutes(a.startTime);
-      const end = parseTimeToMinutes(a.endTime);
-      return sum + Math.max(0, end - start) / 60;
+      // 23:59 is the end of the day and an end at or before the start is the next day,
+      // as auto-assign reads availability (CHG-128: a 21:00–07:00 slot counted 0 h).
+      let end = a.endTime === '23:59' ? 24 * 60 : parseTimeToMinutes(a.endTime);
+      if (end <= start) end += 24 * 60;
+      return sum + (end - start) / 60;
     }, 0);
 }
 
 /**
- * Returns the duration in hours of a shift template window.
+ * Hours worked in one shift of this template: overnight shifts run past midnight
+ * (CHG-128: a 22:00–06:00 shift counted 0 h) and an unpaid break is not counted.
  */
 function templateDurationHours(template: DbShiftTemplate): number {
-  const start = parseTimeToMinutes(template.startTime);
-  const end = parseTimeToMinutes(template.endTime);
-  return Math.max(0, end - start) / 60;
+  if (template.startTime === template.endTime) return 0;
+  return workedWallMinutes({ ...template, start: template.startTime, end: template.endTime }) / 60;
 }
 
 // ─── Exported pure functions ───────────────────────────────────────────────────
