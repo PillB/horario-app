@@ -28,14 +28,18 @@ const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs|json)$/;
 
 /**
  * The decision, from plain data so it is testable.
- * @param {{ changed: string[], mutatedTests: string[], relatedTests: string[] }} input
- *   changed: files the PR changes (relative paths); mutatedTests: tests of the mutated modules;
- *   relatedTests: tests that load any changed source file.
+ * @param {{ changed: string[], removed?: string[], mutatedTests: string[], relatedTests: string[] }} input
+ *   changed: files the PR changes (relative paths); removed: source files the PR deletes (a
+ *   rename counts as a delete of the old path); mutatedTests: tests of the mutated modules;
+ *   relatedTests: tests that load any changed source file that still exists.
  * @returns {{ run: boolean, reason: string }}
  */
-function decide({ changed, mutatedTests, relatedTests }) {
+function decide({ changed, removed = [], mutatedTests, relatedTests }) {
   const config = changed.filter((f) => CONFIG_FILES.includes(f));
   if (config.length > 0) return { run: true, reason: `configuration changed: ${config.join(', ')}` };
+  // A deleted file is gone from the dependency graph, so who loaded it cannot be traced: a PR that
+  // deletes a mutation test would otherwise skip the run that measures the lower score.
+  if (removed.length > 0) return { run: true, reason: `deleted or renamed files cannot be traced: ${removed.join(', ')}` };
   if (mutatedTests.length === 0) return { run: true, reason: 'no tests found for the mutated modules, so nothing can be ruled out' };
   const mutated = new Set(mutatedTests);
   const shared = [...new Set(relatedTests)].filter((t) => mutated.has(t));
@@ -58,10 +62,13 @@ function relatedTests(files) {
 
 function main(base, head = 'HEAD') {
   if (!base) return { run: true, reason: 'no base commit given (not a pull request)' };
-  const changed = git(['diff', '--name-only', `${base}...${head}`]).split('\n').map((l) => l.trim()).filter(Boolean);
+  // --no-renames lists a rename as the old path deleted and the new path added.
+  const changed = git(['diff', '--name-only', '--no-renames', `${base}...${head}`]).split('\n').map((l) => l.trim()).filter(Boolean);
   const mutate = JSON.parse(fs.readFileSync(path.join(ROOT, STRYKER_CONFIG), 'utf8')).mutate;
-  const existing = changed.filter((f) => SOURCE.test(f) && fs.existsSync(path.join(ROOT, f)));
-  return decide({ changed, mutatedTests: relatedTests(mutate), relatedTests: relatedTests(existing) });
+  const sources = changed.filter((f) => SOURCE.test(f));
+  const existing = sources.filter((f) => fs.existsSync(path.join(ROOT, f)));
+  const removed = sources.filter((f) => !existing.includes(f));
+  return decide({ changed, removed, mutatedTests: relatedTests(mutate), relatedTests: relatedTests(existing) });
 }
 
 if (require.main === module) {

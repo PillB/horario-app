@@ -37,6 +37,16 @@ describe('decide', () => {
     }
   });
 
+  it('runs when the PR deletes or renames a file, whose former dependents cannot be traced', () => {
+    const verdict = scope.decide({
+      changed: ['services/forecasting/__tests__/selection.test.ts'],
+      removed: ['services/forecasting/__tests__/selection.test.ts'],
+      mutatedTests: MUTATION_TESTS.slice(1),
+      relatedTests: [],
+    });
+    expect(verdict).toEqual({ run: true, reason: 'deleted or renamed files cannot be traced: services/forecasting/__tests__/selection.test.ts' });
+  });
+
   it('runs when the mutated modules have no tests listed, since nothing can be ruled out', () => {
     expect(scope.decide({ changed: ['README.md'], mutatedTests: [], relatedTests: [] }).run).toBe(true);
   });
@@ -56,6 +66,25 @@ describe('the command', () => {
     expect(printed).toMatch(/^Mutation job: runs\. could not decide \(/);
     expect(fs.readFileSync(output, 'utf8')).toBe('run=true\n');
   });
+
+  it('runs for a commit that only deletes a mutation test (Codex review on PR 78)', () => {
+    // A throwaway worktree with one commit that deletes a test the mutation run uses.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mscope-wt-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    execFileSync('git', ['worktree', 'add', '--detach', dir, 'HEAD'], { cwd: ROOT, stdio: 'ignore' });
+    try {
+      fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
+      // The script under test, not the committed one (it finds the repository from its own folder).
+      fs.copyFileSync(SCRIPT, path.join(dir, 'scripts', 'ci', 'mutationScope.js'));
+      const victim = 'app/(tabs)/__tests__/schedulerMetrics.test.ts';
+      git('rm', '-q', victim);
+      git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'delete a mutation test');
+      const printed = execFileSync(process.execPath, [path.join(dir, 'scripts', 'ci', 'mutationScope.js'), 'HEAD~1', 'HEAD'], { cwd: dir, encoding: 'utf8' });
+      expect(printed).toBe(`Mutation job: runs. deleted or renamed files cannot be traced: ${victim}\n`);
+    } finally {
+      execFileSync('git', ['worktree', 'remove', '--force', dir], { cwd: ROOT, stdio: 'ignore' });
+    }
+  }, 60_000);
 
   it('runs on a push (no base commit)', () => {
     expect(execFileSync(process.execPath, [SCRIPT], { encoding: 'utf8' })).toContain('runs. no base commit given');
