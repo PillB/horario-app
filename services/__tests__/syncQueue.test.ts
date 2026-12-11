@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { clearInterval, setInterval } from 'timers';
 
 // Top-level imports used by hook tests (no jest.resetModules() involved).
 import {
@@ -189,6 +188,7 @@ describe('enqueueSyncOp', () => {
     // Let AsyncStorage write settle
     await act(async () => { await Promise.resolve(); });
 
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
     const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
       setItem: jest.Mock;
     };
@@ -408,6 +408,7 @@ describe('_loadPersistedQueue', () => {
   test('11. merges persisted queue from AsyncStorage on configureSyncQueue', async () => {
     const mod = makeFreshModule();
 
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
     const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
       getItem: jest.Mock;
       setItem: jest.Mock;
@@ -427,6 +428,7 @@ describe('_loadPersistedQueue', () => {
   });
 
   test('12. ignores malformed AsyncStorage data without throwing', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
     const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
       getItem: jest.Mock;
       setItem: jest.Mock;
@@ -449,6 +451,7 @@ describe('_loadPersistedQueue', () => {
   });
 
   test('12b. ignores non-array AsyncStorage data without throwing', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
     const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
       getItem: jest.Mock;
       setItem: jest.Mock;
@@ -472,6 +475,7 @@ describe('_loadPersistedQueue', () => {
   test('12c. filters out invalid shapes within a persisted array', async () => {
     const mod = makeFreshModule();
 
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
     const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
       getItem: jest.Mock;
       setItem: jest.Mock;
@@ -496,6 +500,7 @@ describe('_loadPersistedQueue', () => {
 
 describe('_isSyncOperation (type guard — indirect via _loadPersistedQueue)', () => {
   test('13. rejects objects with missing required fields', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
     const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
       getItem: jest.Mock;
       setItem: jest.Mock;
@@ -712,5 +717,98 @@ describe('useSyncStatus hook', () => {
 
     expect(renderCount).toBe(countAfterUnmount);
     expect(countAfterMount).toBeGreaterThanOrEqual(1);
+  });
+});
+// ---------------------------------------------------------------------------
+// CHG-126: no failure is silent. Each one leaves a code in getSyncStatus().lastError
+// and a log line; a long outage logs once per operation, not once per flush.
+// ---------------------------------------------------------------------------
+
+describe('failures are recorded and logged (CHG-126)', () => {
+  const fetchMock = () => (global as unknown as { fetch: jest.Mock }).fetch;
+  const ready = async () => {
+    const mod = makeFreshModule();
+    configureModule(mod);
+    await act(async () => { await Promise.resolve(); });
+    return mod;
+  };
+  const flush = async (mod: SyncQueueModule) => act(async () => { await mod.__flushForTesting(); });
+  const warnedWith = (code: string) => consoleWarnSpy.mock.calls.filter((c) => String(c[0]).includes(code)).length;
+
+  test('a 429 is retried with its code, not dropped as a 4xx', async () => {
+    // Before CHG-126 the 4xx branch came first, so a rate-limited operation was thrown away.
+    const mod = await ready();
+    fetchMock().mockResolvedValue(makeFetchResponse(429));
+    mod.enqueueSyncOp(makeOp({ maxRetries: 5 }));
+    await flush(mod);
+    expect(mod.getSyncStatus().pendingCount).toBe(1);
+    expect(mod.getSyncStatus().lastError).toMatchObject({ code: 'SYNC_RETRYABLE_STATUS', detail: expect.stringContaining('HTTP 429') });
+  });
+
+  test('a network failure is kept, coded, and logged once however many flushes fail', async () => {
+    const mod = await ready();
+    fetchMock().mockRejectedValue(new TypeError('Failed to fetch'));
+    mod.enqueueSyncOp(makeOp({ maxRetries: 5 }));
+    await flush(mod);
+    await flush(mod);
+    await flush(mod);
+    expect(mod.getSyncStatus().pendingCount).toBe(1);
+    expect(mod.getSyncStatus().lastError).toMatchObject({
+      code: 'SYNC_NETWORK',
+      detail: expect.stringMatching(/TypeError: Failed to fetch .*attempt 3 of 6/),
+    });
+    expect(warnedWith('SYNC_NETWORK')).toBe(1);
+  });
+
+  test('a token that cannot be read is coded and retried', async () => {
+    const mod = makeFreshModule();
+    mod.configureSyncQueue({ proxyUrl: 'https://proxy.example.com', getAuthToken: jest.fn().mockRejectedValue(new Error('session expired')) });
+    await act(async () => { await Promise.resolve(); });
+    mod.enqueueSyncOp(makeOp());
+    await flush(mod);
+    expect(mod.getSyncStatus().pendingCount).toBe(1);
+    expect(mod.getSyncStatus().lastError?.code).toBe('SYNC_AUTH_TOKEN');
+    expect(mod.getSyncStatus().lastError?.detail).toContain('session expired');
+  });
+
+  test('a refused operation names its status, table and operation', async () => {
+    const mod = await ready();
+    fetchMock().mockResolvedValue(makeFetchResponse(400));
+    mod.enqueueSyncOp(makeOp({ table: 'roster', operation: 'delete' }));
+    await flush(mod);
+    expect(mod.getSyncStatus().lastError).toMatchObject({ code: 'SYNC_REJECTED', detail: expect.stringContaining('HTTP 400, delete on roster dropped') });
+    expect(mod.getSyncStatus().hasErrors).toBe(true);
+  });
+
+  test('a bug inside the flush keeps the queue, says error and logs the cause', async () => {
+    const mod = await ready();
+    const broken = { get status(): number { throw new RangeError('bad response object'); } } as unknown as Response;
+    fetchMock().mockResolvedValue(broken);
+    mod.enqueueSyncOp(makeOp());
+    await flush(mod);
+    const status = mod.getSyncStatus();
+    expect(status.pendingCount).toBe(1);
+    expect(status.hasErrors).toBe(true);
+    expect(status.lastError).toMatchObject({ code: 'SYNC_UNEXPECTED', detail: expect.stringContaining('RangeError: bad response object') });
+    expect(warnedWith('SYNC_UNEXPECTED')).toBe(1);
+  });
+
+  test('a queue that cannot be saved on the device is coded, and stays in memory', async () => {
+    const mod = await ready();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock instance after jest.resetModules()
+    const AsyncStorage = require('@react-native-async-storage/async-storage').default as { setItem: jest.Mock };
+    AsyncStorage.setItem.mockRejectedValueOnce(new Error('QuotaExceededError'));
+    mod.enqueueSyncOp(makeOp());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(mod.getSyncStatus().pendingCount).toBe(1);
+    expect(mod.getSyncStatus().lastError).toMatchObject({ code: 'SYNC_PERSIST', detail: expect.stringContaining('QuotaExceededError') });
+  });
+
+  test('a full queue is coded as an error, not only a console line', async () => {
+    const mod = await ready();
+    for (let i = 0; i < 200; i++) mod.enqueueSyncOp(makeOp({ table: `t${i}` }));
+    expect(mod.getSyncStatus().hasErrors).toBe(false);
+    mod.enqueueSyncOp(makeOp({ table: 'overflow' }));
+    expect(mod.getSyncStatus()).toMatchObject({ pendingCount: 200, hasErrors: true, lastError: { code: 'SYNC_QUEUE_FULL' } });
   });
 });

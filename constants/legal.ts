@@ -14,7 +14,7 @@
 export const LEGAL_REVIEWED = false;
 
 /** The date the texts last changed (YYYY-MM-DD). Change it with every edit of a legal text. */
-export const LEGAL_LAST_UPDATED = '2026-11-30';
+export const LEGAL_LAST_UPDATED = '2026-12-11';
 
 /**
  * Facts that are unknown today. Each one is `null` until the owner fills it.
@@ -114,6 +114,8 @@ export const TABLE_PRIVACY: Record<string, { category: DataCategory } | { person
   usage_limits: { category: 'usage' },
   // App events (CHG-123): which screens and actions are used, solver and forecast results; the user as a pseudonym.
   app_events: { category: 'usage' },
+  // Shared request limit (CHG-126): a pseudonym of the user and a count per minute; idle rows deleted after a day.
+  api_rate_limits: { category: 'usage' },
   referrals: { category: 'usage' },
   referral_redemptions: { category: 'usage' },
   shift_templates: { personal: false, why: 'Shift names, roles, times and head counts; no person is named.' },
