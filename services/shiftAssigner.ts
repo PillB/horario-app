@@ -68,6 +68,7 @@ import {
 import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
 import { isValidTimeZone, zonedToUtc } from '@/utils/zonedTime';
 import { getDeviceTimeZone } from '@/utils/businessTimeZone';
+import { breaksOvertimeCap, type OvertimeLimits } from '@/services/overtimeLimits';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -103,6 +104,12 @@ export type LaborConstraints = {
    * A list survives the copy to the optimizer's Web Worker, which a function would not.
    */
   weeklyRestDays?: WeeklyRestDays;
+  /**
+   * Overtime caps (Mexico: 4 h a day, 4 days and 9 to 12 h a week; Brazil: 2 h a day),
+   * measured as the labor engine measures them (services/overtimeLimits.ts). A shift is
+   * refused when it takes a day or week over a cap, or further over one it was already over.
+   */
+  overtime?: OvertimeLimits;
 };
 
 export type WeeklyRestDays = number | readonly { from: string; value: number }[];
@@ -157,7 +164,7 @@ export type AssignedShift = {
 
 /**
  * Why a slot could not be filled. Determined by filtering the workforce through the
- * hard constraints in order (role → availability → overlap → max hours → min rest →
+ * hard constraints in order (role → availability → overlap → max hours → overtime → min rest →
  * weekly rest);
  * the code names the stage at which the last remaining candidate was eliminated.
  */
@@ -166,6 +173,7 @@ export type ShortfallReasonCode =
   | 'no_availability'
   | 'overlap'
   | 'max_hours'
+  | 'overtime'
   | 'min_rest'
   | 'weekly_rest';
 
@@ -211,6 +219,7 @@ const REASON_ORDER: ShortfallReasonCode[] = [
   'no_availability',
   'overlap',
   'max_hours',
+  'overtime',
   'min_rest',
   'weekly_rest',
 ];
@@ -401,6 +410,9 @@ export const limitBroken = (
       0
     );
     if (weekly + newMinutes > constraints.maxWeeklyHours * 60) return 'max_hours';
+  }
+  if (constraints.overtime && breaksOvertimeCap(mine, { ...interval, date: ctx.date }, constraints.overtime, ctx.at)) {
+    return 'overtime';
   }
   if (constraints.minRestHoursBetweenShifts !== undefined) {
     const minRest = constraints.minRestHoursBetweenShifts * 60;
@@ -728,6 +740,8 @@ export function describeReason(code: ShortfallReasonCode, template: ShiftTemplat
       return `Every eligible "${template.role}" worker is already on this shift or on one that overlaps it on ${date}.`;
     case 'max_hours':
       return `All eligible "${template.role}" workers would exceed labor-law hour limits (daily or weekly).`;
+    case 'overtime':
+      return `All eligible "${template.role}" workers would go past the labor-law overtime limits (hours a day, days or hours a week).`;
     case 'min_rest':
       return `All eligible "${template.role}" workers would break the labor-law minimum rest between shifts.`;
     case 'weekly_rest':

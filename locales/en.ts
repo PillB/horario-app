@@ -480,6 +480,7 @@ export const en = {
         no_availability: 'no worker with this role is available for the whole shift',
         overlap: 'every eligible worker is already on this shift or on one that overlaps it',
         max_hours: 'all eligible workers would exceed the daily or weekly hour limit',
+        overtime: 'all eligible workers would go past the overtime allowed by law (hours a day, days or hours a week)',
         min_rest: 'all eligible workers would break the minimum rest between shifts',
         weekly_rest: 'all eligible workers would lose their weekly rest',
       },

@@ -115,7 +115,7 @@ export const DEFAULT_SPLIT_SHIFT_GAP_HOURS = 6;
  * 11 h. Packs that define their own merge gap are exempt. Without this, short overnight rests (16:00–23:00 then 04:00) and chains
  * of short shifts would merge into one long "day" and never be checked as rest.
  */
-const DAILY_REST_CAP_HOURS = 11;
+export const DAILY_REST_CAP_HOURS = 11;
 
 const MAX_SHIFT_MS = 24 * HOUR;
 

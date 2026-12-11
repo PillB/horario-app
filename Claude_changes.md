@@ -6,6 +6,29 @@
 
 ---
 
+### CHG-127 — 2026-12-11 UTC
+**Type:** BUGFIX (coordinator note, after the owner's ask to test the app and improve it: carry on with Mexico's overtime caps in auto-assign, same rules; found in the CHG-125 sweep)
+
+**Bug:** auto-assign did not know overtime caps. Three weeks auto-assigned for a Mexico City restaurant with 12 h day and night templates gave nights of 5 h overtime (a 12 h night shift against a 7 h night limit, over LFT 66's 4 h a day) and weeks of 16 h overtime (over the 9 h cap plus the 4 h LFT 68 allows), and the compliance panel marked both as violations. In Brazil, 12 h days and 10 h nights (whose 7 night hours count as 8, CLT 73) went over CLT 59's 2 h a day.
+
+**Law checked (2026-12-11):** LFT art. 66 as published in the DOF on 2026-05-01: overtime "no excederá de doce horas en una semana, las cuales podrán distribuirse en hasta cuatro horas diarias, en un máximo de cuatro días"; transitorio cuarto: 9 h a week in 2026 and 2027, 10 h in 2028, 11 h in 2029, 12 h from 2030; art. 68: up to 4 more hours a week at +200%, which the worker is not obliged to work. The pack (CHG-099) already had these values; this change makes auto-assign hold them.
+
+**Changed:**
+- `services/overtimeLimits.ts` (new): the engine's arithmetic as plain functions over the assigner's entries: shifts merged into working days with the engine's gap and span rules, counted hours (Brazil's 52.5-minute night hour), the shift kind (Mexico: day, night or mixed by night hours), daily overtime above the day's ordinary limit, days with overtime, and weekly overtime (the days' overtime plus ordinary hours above the weekly limit, a week across a change taking the stricter limit). `breaksOvertimeCap` refuses a shift that takes a day or week over a cap, or further over a cap the existing roster already broke; a week already over never blocks a shift that adds no overtime.
+- `LaborConstraints.overtime` and reason code `overtime` (9 locales, `describeReason`), checked after the hour limits in `limitBroken`.
+- ILP: `services/optimizer/overtimeRows.ts` adds the caps as rows: a daily cap row, binary day indicators with a count row, and continuous day and week overtime columns whose least value the rows allow is exactly the engine's week overtime (proof in the file's header). A day's limit lowered by a candidate's kind enters as a term, so the model stays solvable when that candidate is not taken.
+- `legalConstraintsFor` fills `overtime` where the daily limit's excess is overtime and some overtime cap is a violation (Mexico, Brazil). Weekly values stay dated, resolved per week. `DAILY_REST_CAP_HOURS` is exported from the engine so the merge rule has one source.
+
+**Trade-offs:**
+- Auto-assign stops at LFT 66's weekly cap and never plans the LFT 68 hours above it. The panel calls those hours a premium, not a violation, but the worker may refuse them and they cost 3×, so planning them by default is the manager's call, not the tool's.
+- Auto-assign may still plan overtime within the caps. LFT 66 frames overtime as for extraordinary circumstances; whether routine planned overtime fits that is a legal question for the owner, not settled here.
+- In the ILP, two shifts of different kinds on one day for one worker lower the day's limit by both reductions (stricter than the engine); one shift a day, the usual case, is exact. A shift after midnight that merges into the evening before is counted on its own date by the model; the greedy re-check (which merges as the engine does) drops anything that slips through, and the random rounds show none.
+- Daily values (the ordinary limit, Brazil's night window, the rest that sets the merge span) are resolved on the run's date. None is dated in any pack today; a test fails if one becomes dated.
+
+**Tests:** `services/__tests__/shiftAssigner.overtime.test.ts` (25): dated values and the stricter week; the legal mapping for Mexico and Brazil and its absence for Spain, Chile, Colombia, Peru, Germany and California; a source-drift guard; 180 random shift sets in Mexico City, Tijuana (around its clock change) and São Paulo compared with the engine itself (same days over the daily cap, same weeks over the day count and the weekly cap); the check (12 h night refused, third 12 h day refused, ordinary hours above 48 counted, a week already over not blocking, a shift after midnight merged into the evening, Brazil's night hour); the reproduction with the check off (panel finds `daily.overtimeMax` and `weekly.overtimeMax` violations); three weeks in Mexico and Brazil for both engines with the panel as oracle (no overtime finding at all, nights left open with reason `overtime`, 6 of 7 day shifts, ILP dropped 0); ILP rows each tested on a case only they can catch (two shifts on one day, ordinary hours over the weekly limit, a week already over the cap still solvable); 10 seeded random rounds (no violation in either engine, ILP dropped 0, never below the greedy). Twelve planted bugs (each ILP row family removed, kinds ignored, the 52.5-minute hour ignored, no merging, the week-start value, the day count, weekly ordinary hours, and "already over" blocking) each fail at least one test. Full suite 2399 passed, 82 skipped; all five drift runs passed.
+
+---
+
 ### CHG-125 — 2026-12-11 UTC
 **Type:** BUGFIX (owner's ask: test the app hands-on and improve it; found by running auto-assign week after week in every jurisdiction and reading the compliance panel's verdict)
 

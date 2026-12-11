@@ -315,6 +315,7 @@ export const tl = {
         no_availability: 'walang manggagawang may ganitong tungkulin ang available sa buong shift',
         overlap: 'lahat ng karapat-dapat na manggagawa ay nasa shift na ito o sa kasabay nitong shift',
         max_hours: 'lahat ng karapat-dapat na manggagawa ay lalampas sa limitasyon ng oras kada araw o kada linggo',
+        overtime: 'lalampas ang lahat ng karapat-dapat na manggagawa sa overtime na pinapayagan ng batas (kada araw, mga araw o oras kada linggo)',
         min_rest: 'lahat ng karapat-dapat na manggagawa ay lalabag sa pinakamababang pahinga sa pagitan ng mga shift',
         weekly_rest: 'mawawalan ng lingguhang pahinga ang lahat ng karapat-dapat na manggagawa',
       },

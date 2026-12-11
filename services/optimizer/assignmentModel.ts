@@ -26,6 +26,8 @@
  *   wk:      Σ_{s in ISO week} minutes(s) · x[w,s] ≤ 60 · maxWeeklyHours − existing minutes
  *   rest:    weekly rest hours and whole days off (services/optimizer/weeklyRestRows.ts),
  *            with their own binary columns in `binaries`
+ *   ot:      overtime caps a day, days and hours a week (services/optimizer/overtimeRows.ts),
+ *            with binary columns in `binaries` and continuous ones (≥ 0, the LP default)
  *   (rows that can never bind are left out)
  *   A worker has one variable per slot, so never two positions of one slot. Slot spans
  *   come from `shiftInterval`, so a span inside a DST gap is moved after the gap the
@@ -61,6 +63,7 @@ import {
   type Timeline,
 } from '@/services/shiftAssigner';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
+import { overtimeRows } from './overtimeRows';
 import { weeklyRestRows } from './weeklyRestRows';
 import type { Worker } from '@/types/scheduler';
 import { weekdayOfKey } from '@/utils/dateKeys';
@@ -263,6 +266,11 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
     const rest = weeklyRestRows(`r${wi}_`, restCandidates, existing.filter((e) => e.workerId === worker.id), constraints, at);
     rows.push(...rest.rows);
     binaries.push(...rest.binaries);
+
+    // Overtime caps (Mexico, Brazil).
+    const overtime = overtimeRows(`t${wi}_`, restCandidates, existing.filter((e) => e.workerId === worker.id), constraints, at);
+    rows.push(...overtime.rows);
+    binaries.push(...overtime.binaries);
   }
 
   // Role groups for fairness: workers of a role who can take at least one slot.
