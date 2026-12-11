@@ -190,6 +190,53 @@ describe('checkEligibility: whole days off (Brazil)', () => {
   });
 });
 
+// Codex review on PR 73: Brazil's days off go from 1 to 2 on 2026-12-16. A run for the week of
+// 7 Dec resolved one number (1) and applied it to every week, so a Sunday night shift on 13 Dec,
+// whose tail takes Monday 14 Dec, was allowed although that week then has 1 of its 2 days off.
+describe('days off across a change of the law (Brazil, 2026-12-16)', () => {
+  const loc = location('BR', 'America/Sao_Paulo');
+  const sundayNight = template('night', '20:00', '04:00');
+  const midday = template('mid', '10:00', '16:00');
+  const cook = worker('w0');
+  // 10:00 to 16:00 on Tuesday 15 to Saturday 19 Dec: Monday 14 and Sunday 20 are the two days off.
+  const existingRoster: Shift[] = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'].map((date, i) => ({
+    id: `e${i}`, date, workerId: cook.id, templateId: midday.id, location: '', status: 'Draft',
+  }));
+  const settings = autoAssignSettings('2026-12-07', loc);
+  const input = {
+    date: '2026-12-13', dates: ['2026-12-13'], templates: [sundayNight, midday], workers: [cook], existingRoster,
+    constraints: settings.constraints, timeZone: settings.timeZone,
+  };
+  // The catalog keeps the midday template, so the existing shifts resolve (the scheduler passes every template).
+  const onlyNight = { ...input, templates: [sundayNight], templateCatalog: [sundayNight, midday] };
+
+  it('the oracle agrees the night would break the week of 14 Dec', () => {
+    const night: ComplianceShift = { id: 'n', date: '2026-12-13', workerId: cook.id, templateId: sundayNight.id, location: '', status: 'Draft', template: sundayNight, worker: cook };
+    const shifts: ComplianceShift[] = [...existingRoster.map((s) => ({ ...s, template: midday, worker: cook })), night];
+    expect(violations(loc, shifts)).toContain('rest.weeklyDays');
+  });
+
+  it('checkEligibility refuses the Sunday night with the week of 7 Dec settings', () => {
+    const at = timelineFor({ timeZone: 'America/Sao_Paulo' } as never);
+    const catalog = new Map([sundayNight, midday].map((t) => [t.id, t]));
+    const mine = resolveRoster(existingRoster, catalog, at);
+    expect(checkEligibility(cook, sundayNight, mine, buildCheckContext('2026-12-13', settings.constraints, at))).toBe('weekly_rest');
+  });
+
+  it.each<Engine>(['greedy', 'ilp'])('auto-assign leaves the Sunday night open (%s)', async (engine) => {
+    const result = engine === 'ilp' ? await optimizeAssignments(onlyNight, { solver: highs, timeLimitMs: 2000 }) : greedyAssign(onlyNight);
+    expect(result.assignments).toEqual([]);
+    // The model itself leaves it out; the final re-check drops nothing.
+    if (engine === 'ilp') expect([result.solver?.engine, result.solver?.dropped]).toEqual(['ilp', 0]);
+  });
+
+  it('still gives the night when the week after keeps two days off', () => {
+    // Without Saturday 19 Dec, the week of 14 Dec has Saturday and Sunday free after the night.
+    const roomy = { ...onlyNight, existingRoster: existingRoster.slice(0, 4) };
+    expect(greedyAssign(roomy).assignments).toHaveLength(1);
+  });
+});
+
 describe('auto-assign over consecutive weeks (oracle: the compliance panel)', () => {
   jest.setTimeout(120_000);
 

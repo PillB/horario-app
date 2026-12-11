@@ -96,8 +96,25 @@ export type LaborConstraints = {
    * A day touched by any work, the tail of an overnight shift included, is worked, as in the
    * labor engine's `rest.weeklyDays`. A shift is refused only when it takes a week below the
    * number it still met.
+   *
+   * A number, or the law's dated values (`{ from, value }`, oldest first) so that each week
+   * uses its own requirement: Brazil goes from 1 to 2 days on 2026-12-16, and an overnight
+   * shift on the Sunday before touches the Monday of the stricter week (Codex review, PR 73).
+   * A list survives the copy to the optimizer's Web Worker, which a function would not.
    */
-  weeklyRestDays?: number;
+  weeklyRestDays?: WeeklyRestDays;
+};
+
+export type WeeklyRestDays = number | readonly { from: string; value: number }[];
+
+/**
+ * Days off required in the ISO week starting `weekStart`. A week across a change uses the
+ * stricter (later) value, as the labor engine's `rest.weeklyDays` does.
+ */
+export const restDaysRequired = (rule: WeeklyRestDays, weekStart: string): number => {
+  if (typeof rule === 'number') return rule;
+  const at = (day: string) => rule.reduce((value, step) => (step.from <= day ? step.value : value), rule[0]?.value ?? 0);
+  return Math.max(at(weekStart), at(offsetDate(weekStart, 6)));
 };
 
 export type AssignmentInput = {
@@ -450,13 +467,16 @@ export const datesTouched = (date: string, interval: Interval, at: Timeline): st
  * True when adding `interval` (a shift starting on `date`) leaves some ISO week of the worker
  * with fewer than `required` whole days off, where it had enough before.
  */
-const losesWeeklyRestDays = (mine: Entry[], interval: Interval, required: number, at: Timeline, date: string): boolean => {
+const losesWeeklyRestDays = (mine: Entry[], interval: Interval, rule: WeeklyRestDays, at: Timeline, date: string): boolean => {
   const before = new Set(mine.flatMap((e) => datesTouched(e.date, e, at)));
   const after = new Set([...before, ...datesTouched(date, interval, at)]);
   const freeIn = (weekStart: string, worked: Set<string>): number =>
     [0, 1, 2, 3, 4, 5, 6].filter((i) => !worked.has(offsetDate(weekStart, i))).length;
-  const weeks = new Set([date, ...mine.map((e) => e.date)].map((d) => getWeekBounds(d).weekStart));
+  // Every week the new shift touches, including the next one when an overnight tail crosses Monday.
+  const days = [date, ...datesTouched(date, interval, at), ...mine.map((e) => e.date)];
+  const weeks = new Set(days.map((d) => getWeekBounds(d).weekStart));
   for (const week of weeks) {
+    const required = restDaysRequired(rule, week);
     if (freeIn(week, after) < required && freeIn(week, before) >= required) return true;
   }
   return false;

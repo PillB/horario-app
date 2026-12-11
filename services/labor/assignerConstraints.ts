@@ -4,8 +4,7 @@
  * verdict is a violation become constraints; warnings and premiums are shown
  * by the engine but don't block.
  */
-import type { LaborConstraints } from '@/services/shiftAssigner';
-import { addDaysToKey } from '@/utils/dateKeys';
+import type { LaborConstraints, WeeklyRestDays } from '@/services/shiftAssigner';
 import { resolveDated, resolvePack } from './engine';
 import { applyOverrides } from './overrides';
 import type { DateKey, LocationOverride, RulePack } from './types';
@@ -38,10 +37,25 @@ const dailyHours = (pack: RulePack, date: DateKey): number | undefined => {
   );
 };
 
-/** A week across a change uses the stricter (later) count, as the engine does. */
-const weeklyRestDays = (pack: RulePack, date: DateKey): number | undefined => {
+/**
+ * The law's days-off rule as dated values, so each week of a run (and the week an overnight
+ * shift's tail reaches) uses its own count; restDaysRequired resolves it per week.
+ */
+const weeklyRestDays = (pack: RulePack): WeeklyRestDays | undefined => {
   const rule = pack.weeklyRestDays;
-  return rule ? Math.max(resolveDated(rule.days, date), resolveDated(rule.days, addDaysToKey(date, 6))) : undefined;
+  if (!rule) return undefined;
+  return typeof rule.days === 'number' ? rule.days : rule.days.map((step) => ({ from: step.from, value: step.value }));
+};
+
+/** A days-off rule's value on one day (a dated list holds its first value before its first date). */
+const valueOn = (rule: WeeklyRestDays, day: DateKey): number => (typeof rule === 'number' ? rule : resolveDated([...rule], day));
+
+/** The stricter of two days-off rules, day by day: a business floor raises every dated value. */
+const stricterRestDays = (a: WeeklyRestDays | undefined, b: WeeklyRestDays | undefined): WeeklyRestDays | undefined => {
+  if (a === undefined || b === undefined) return a ?? b;
+  if (typeof a === 'number' && typeof b === 'number') return Math.max(a, b);
+  const changes = [a, b].flatMap((rule) => (typeof rule === 'number' ? [] : rule.map((step) => step.from)));
+  return [...new Set(changes)].sort().map((from) => ({ from, value: Math.max(valueOn(a, from), valueOn(b, from)) }));
 };
 
 /**
@@ -59,7 +73,7 @@ export const legalConstraintsFor = (
     maxDailyHours: dailyHours(pack, date),
     maxWeeklyHours: isViolation(pack.weeklyMax) ? pack.weeklyMax.hours : undefined,
     weeklyRestHours: isViolation(pack.weeklyRest) ? pack.weeklyRest.minHours : undefined,
-    weeklyRestDays: weeklyRestDays(pack, date),
+    weeklyRestDays: weeklyRestDays(pack),
   };
 };
 
@@ -69,5 +83,5 @@ export const mergeConstraints = (business: LaborConstraints | undefined, legal: 
   maxWeeklyHours: minDefined(business?.maxWeeklyHours, legal.maxWeeklyHours),
   minRestHoursBetweenShifts: maxDefined(business?.minRestHoursBetweenShifts, legal.minRestHoursBetweenShifts),
   weeklyRestHours: maxDefined(business?.weeklyRestHours, legal.weeklyRestHours),
-  weeklyRestDays: maxDefined(business?.weeklyRestDays, legal.weeklyRestDays),
+  weeklyRestDays: stricterRestDays(business?.weeklyRestDays, legal.weeklyRestDays),
 });

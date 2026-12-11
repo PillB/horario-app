@@ -25,9 +25,11 @@ import {
   datesTouched,
   getWeekBounds,
   hasRestInWindow,
+  restDaysRequired,
   type Entry,
   type LaborConstraints,
   type Timeline,
+  type WeeklyRestDays,
 } from '@/services/shiftAssigner';
 import { addDaysToKey } from '@/utils/dateKeys';
 
@@ -82,7 +84,7 @@ function restHourRows(prefix: string, cs: RestCandidate[], fixed: Entry[], need:
   }
 }
 
-function restDayRows(prefix: string, cs: RestCandidate[], fixed: Entry[], required: number, at: Timeline, out: RestRows): void {
+function restDayRows(prefix: string, cs: RestCandidate[], fixed: Entry[], rule: WeeklyRestDays, at: Timeline, out: RestRows): void {
   const worked = new Set(fixed.flatMap((e) => datesTouched(e.date, e, at)));
   const touching = new Map<string, string[]>(); // day → candidate columns that touch it
   for (const c of cs) {
@@ -94,7 +96,7 @@ function restDayRows(prefix: string, cs: RestCandidate[], fixed: Entry[], requir
   for (const day of touching.keys()) byWeek.set(weekOf(day), [...(byWeek.get(weekOf(day)) ?? []), day]);
   for (const [key, open] of [...byWeek].sort()) {
     const free = [0, 1, 2, 3, 4, 5, 6].filter((i) => !worked.has(addDaysToKey(key, i))).length;
-    const room = free - required;
+    const room = free - restDaysRequired(rule, key);
     if (room < 0 || open.length <= room) continue;
     const zs = open.sort().map((day) => `${prefix}d${day.replace(/-/g, '')}`);
     out.binaries.push(...zs);
