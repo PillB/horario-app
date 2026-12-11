@@ -7,7 +7,7 @@
  * tenant. Each test therefore creates rows under a name that is unique to the
  * run and asserts only on those rows.
  */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
 
 /** A short suffix unique to this run, e.g. "k3f9". */
 export const RUN = Math.random().toString(36).slice(2, 6);
@@ -55,6 +55,35 @@ export const addTemplate = async (page: Page, name: string, role: string) => {
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 };
 
-/** The proxy calls a page makes, so a test can assert on a write's outcome. */
-export const proxyResponse = (page: Page, action: string) =>
-  page.waitForResponse((res) => res.url().includes('/api/secure-proxy') && (res.request().postData() ?? '').includes(`"action":"${action}"`));
+const proxyAction = (res: Response): string | null => {
+  if (!res.url().includes('/api/secure-proxy')) return null;
+  try {
+    const action = (JSON.parse(res.request().postData() ?? '') as { action?: unknown }).action;
+    return typeof action === 'string' ? action : '?';
+  } catch {
+    return '?';
+  }
+};
+
+/**
+ * The answer to the page's next proxy call with this action, so a test can assert on a write's
+ * outcome. Gives up after `timeout` (default 30 s, well inside the test's 120 s) with the action it
+ * waited for and the proxy answers that did arrive (action and status, e.g. a 429 or a 5xx), so a
+ * failure names its cause instead of only "Test timeout of 120000ms exceeded" (CI audit, CHG-130).
+ */
+export const proxyResponse = async (page: Page, action: string, timeout = 30_000): Promise<Response> => {
+  const seen: string[] = [];
+  const record = (res: Response) => {
+    const name = proxyAction(res);
+    if (name) seen.push(`${name} ${res.status()}`);
+  };
+  page.on('response', record);
+  try {
+    return await page.waitForResponse((res) => proxyAction(res) === action, { timeout });
+  } catch (error) {
+    const answers = seen.length > 0 ? seen.slice(-20).join(', ') : 'none';
+    throw new Error(`No proxy answer for "${action}" within ${timeout} ms. Proxy answers meanwhile (last 20): ${answers}. ${String(error)}`);
+  } finally {
+    page.off('response', record);
+  }
+};

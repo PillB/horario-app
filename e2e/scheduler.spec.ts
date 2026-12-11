@@ -84,7 +84,15 @@ test('SC-5 a day off is saved on the server and keeps the worker out of auto-ass
   await page.reload();
   const reloaded = page.getByTestId('team-days-off');
   await reloaded.getByRole('radio', { name: LUIS, exact: true }).click({ timeout: 60_000 });
-  await expect(reloaded.getByText(DATE)).toBeVisible();
+  try {
+    await expect(reloaded.getByText(DATE)).toBeVisible();
+  } catch (error) {
+    // Said apart: the list failed to load (its card shows the proxy's error) or loaded without the row.
+    const loadError = reloaded.getByTestId('days-off-load-error');
+    const shown = (await loadError.count()) > 0 ? await loadError.innerText() : 'none';
+    const listed = await reloaded.getByTestId(/^day-off-\d{4}-\d{2}-\d{2}$/).allInnerTexts();
+    throw new Error(`Day off ${DATE} for ${LUIS} is not listed after the reload. Load error on the card: ${shown}. Days listed: ${listed.length > 0 ? listed.join(' | ') : 'none'}. ${String(error)}`);
+  }
 
   await openStep(page, 'shifts');
   await page.getByLabel('Date', { exact: true }).fill(DATE);

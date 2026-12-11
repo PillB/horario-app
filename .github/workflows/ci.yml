@@ -17,6 +17,8 @@ jobs:
   checks:
     name: Typecheck, lint, unit tests, web build
     runs-on: ubuntu-latest
+    # 3 to 6 minutes when healthy; a hung step otherwise holds a runner for GitHub's 6-hour default.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,16 +80,32 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The PR's base commit must be present to list the PR's changed files.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Stryker holds a runner for 30 to 45 minutes. On a PR it runs only when the PR can change the
+      # score (a file the mutated modules' tests load, or a file that configures the run); pushes to
+      # main always run it. Undecidable means run (scripts/ci/mutationScope.js, CHG-130).
+      - name: Does this PR reach the mutated modules?
+        id: scope
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/ci/mutationScope.js "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+          else
+            echo "Mutation job: runs. push to ${{ github.ref_name }}"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
       # stryker.config.json: mutates the pure forecasting, evaluation and metric modules, fails below
       # the "break" score (CHG-115). Surviving mutants are listed in the report.
       - run: npm run test:mutation
+        if: steps.scope.outputs.run != 'false'
       - name: Keep the report
-        if: always()
+        if: always() && steps.scope.outputs.run != 'false'
         uses: actions/upload-artifact@v4
         with:
           name: mutation-report
@@ -97,6 +115,8 @@ jobs:
   database:
     name: Database isolation tests (local Supabase)
     runs-on: ubuntu-latest
+    # 2 to 5 minutes when healthy (a stuck `supabase start` image pull would otherwise wait 6 hours).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

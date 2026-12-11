@@ -1,4 +1,4 @@
-import { DemandForecast } from '@/services/demandForecast';
+import type { DemandForecast } from '@/services/demandForecast';
 
 export type ShiftTemplate = {
   id: string;

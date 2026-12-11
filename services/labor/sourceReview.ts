@@ -41,4 +41,11 @@ export const PACK_REVIEWS: Readonly<Record<string, PackReview>> = {
  */
 export type PhaseConfirmation = { pack: string; path: string; from: DateKey; confirmedOn: DateKey; record: string };
 
-export const PHASE_CONFIRMATIONS: readonly PhaseConfirmation[] = [];
+const PHASES_2026_12 = 'docs/labor/phase-confirmations-2026-12-11.md (CHG-130)';
+
+export const PHASE_CONFIRMATIONS: readonly PhaseConfirmation[] = [
+  // Brazil EC 141/2026: re-check after the STF plenary of 2026-12-14 (see the record).
+  { pack: 'BR', path: 'weeklyOrdinaryMax.hours', from: '2026-12-16', confirmedOn: '2026-12-11', record: PHASES_2026_12 },
+  { pack: 'BR', path: 'weeklyRestDays.days', from: '2026-12-16', confirmedOn: '2026-12-11', record: PHASES_2026_12 },
+  { pack: 'MX', path: 'weeklyOrdinaryMax.hours', from: '2027-01-01', confirmedOn: '2026-12-11', record: PHASES_2026_12 },
+];
