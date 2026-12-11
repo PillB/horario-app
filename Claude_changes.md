@@ -37,6 +37,8 @@
 - `scripts/__tests__/writingTells.test.ts` (12): no giveaway past the baseline, the baseline kept tight, each key pattern catches its example and leaves plain text alone, AGENTS.md carries the rule. Adding "not just" to an English string fails it.
 - `services/__tests__/syncQueue.test.ts` (+7): 429 retried; network failure coded and logged once over three flushes; token failure; refused operation names status, table and operation; a bug in the flush keeps the queue; device storage failure; full queue. Mutations checked: 429 back behind 4xx and logging every attempt each fail a test.
 
+**Fix found by this PR's browser tests (SC-4, 2026-12-11):** adding a worker or a template is optimistic, so the new row shows before the server answers. Pressing Edit in that gap filled the form, and the add's late answer then cleared it (`setTemplateForm(EMPTY_TEMPLATE_FORM)`), leaving an empty form in edit mode. SC-4 does exactly this, and the CI runner's timing exposed it; the race is on main too. Now a save clears its form only when the form still holds what it sent (`clearTemplateFormIfUnchanged`, `clearWorkerFormIfUnchanged`, the same rule the availability form follows since F-5), and an edit's answer ends edit mode only then. Not changed: after an add, the availability and shift pickers still switch to the new person or template, as before. Tests: `hooks/__tests__/schedulerHandlersState.test.tsx` (+3): an Edit during a late add keeps its form (template and worker; each fails without its fix), and a form still showing what was sent is cleared after an add and after an edit.
+
 ---
 
 ### CHG-124 — 2026-12-07 UTC
