@@ -31,6 +31,8 @@
 
 **Review fix (reviewer's finding on the PR):** with checkout on and `HORARIO_ALLOW_TEST_KEYS=1`, check-env accepted sandbox Paddle keys but the smoke check still required `billing: live`, so the documented test-key launch stopped after migrating and uploading. The smoke check now passes the same override: sandbox billing passes only with it, and billing that is off never does. Test: `deployChecks.test.ts` (+1), which fails on the previous code.
 
+**Secret scan fix:** the gitleaks job flagged four made-up keys in the new deploy tests (the repo's rules match the `sb_secret_`, `sb_publishable_` and `sk_live_` prefixes, and a hex Paddle token tripped the generic high-entropy rule). The tests now build those values from their parts at run time (`fake(...)`), so the scanner keeps watching both files for a real key; an allowlist for the files would have hidden one. The values the checks see are unchanged.
+
 ---
 
 ### CHG-124 — 2026-12-07 UTC

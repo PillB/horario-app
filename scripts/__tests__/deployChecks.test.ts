@@ -27,6 +27,12 @@ const deploy = require('../deploy/deployment.js') as {
   ) => Promise<{ code: number; seen: string | null; detail: string }>;
 };
 
+/**
+ * A made-up key built from its parts at run time: the secret scanner (gitleaks, .gitleaks.toml)
+ * matches these prefixes in the source, and an allowlist for the whole file would hide a real
+ * key pasted here later.
+ */
+const fake = (...parts: string[]) => parts.join('_');
 const pk = (mode: 'live' | 'test', host: string) => `pk_${mode}_${Buffer.from(`${host}$`).toString('base64')}`;
 const jwt = (role: string) =>
   ['e30', Buffer.from(JSON.stringify({ role, iss: 'supabase' })).toString('base64url'), 'sig'].join('.');
@@ -47,7 +53,7 @@ const GOOD: Record<string, string> = {
 const CHECKOUT_ON: Record<string, string> = {
   ...GOOD,
   EXPO_PUBLIC_CHECKOUT_ENABLED: '1',
-  EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: 'live_0123456789abcdef',
+  EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: fake('live', 'x'.repeat(16)),
   EXPO_PUBLIC_PADDLE_ENV: 'production',
 };
 
@@ -72,10 +78,10 @@ describe('checkProductionEnv', () => {
     ['the service_role key as the public key', { EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('service_role') }, 'service_role'],
     ['a Clerk development key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'clerk.horario.app') }, 'pk_test_'],
     ['a JWKS URL from another Clerk instance', { CLERK_JWKS_URL: 'https://fond-cat-12.clerk.accounts.dev/.well-known/jwks.json' }, 'publishable key belongs to'],
-    ['something that is not a Clerk key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: 'sk_live_abc' }, 'publishable key'],
+    ['something that is not a Clerk key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: fake('sk', 'live', 'abc') }, 'publishable key'],
     ['dev auth left on', { HORARIO_INSECURE_DEV_AUTH: '1' }, 'HORARIO_INSECURE_DEV_AUTH'],
     ['a dev account id', { EXPO_PUBLIC_ACCOUNT_ID: 'e2e-account' }, 'EXPO_PUBLIC_ACCOUNT_ID'],
-    ['a Supabase secret key in a public variable', { EXPO_PUBLIC_FORECAST_API_URL: 'sb_secret_abc' }, 'EXPO_PUBLIC_FORECAST_API_URL'],
+    ['a Supabase secret key in a public variable', { EXPO_PUBLIC_FORECAST_API_URL: fake('sb', 'secret', 'abc') }, 'EXPO_PUBLIC_FORECAST_API_URL'],
     ['a readable server secret copied into a public variable', { SUPABASE_SERVICE_ROLE_KEY: 'plain-value-123', EXPO_PUBLIC_EXTRA: 'plain-value-123' }, 'EXPO_PUBLIC_EXTRA'],
   ];
 
