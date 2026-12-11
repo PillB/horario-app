@@ -5,6 +5,11 @@ name: Mutation score (labor rules and assigner)
 # long for every pull request; the forecasting modules keep their per-PR gate in ci.yml.
 # stryker.core.config.json fails the run below its "break" score; the surviving
 # mutants are in the kept report: each one is a change to the rules no test noticed.
+#
+# A failed run opens an issue labelled `scheduled-check` (or updates the one already open)
+# with the end of Stryker's output, and the first passing run closes it
+# (scripts/ci/checkIssue.js, CHG-132). The repository is public; the issue holds only that
+# output (scores and mutated lines of this public code) and the run link.
 
 on:
   schedule:
@@ -14,10 +19,18 @@ on:
 permissions:
   contents: read
 
+# One run at a time, queued and never cancelled, so two runs cannot both open an issue.
+concurrency:
+  group: mutation-core
+  cancel-in-progress: false
+
 jobs:
   mutation-core:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +38,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:mutation:core
+      - name: Mutation run
+        # shell: bash adds pipefail, so the step still fails when the run does.
+        shell: bash
+        run: npm run test:mutation:core 2>&1 | tee mutation-core-report.txt
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -33,3 +49,13 @@ jobs:
           name: mutation-core-report
           path: reports/mutation-core/
           retention-days: 90
+      - name: Open, update or close the issue for this check
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          node scripts/ci/checkIssue.js --check mutation-core
+          --title "Weekly mutation run (labor rules and assigner) failed"
+          --status "${{ job.status }}"
+          --report mutation-core-report.txt
+          --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
