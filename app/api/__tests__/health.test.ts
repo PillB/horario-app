@@ -11,7 +11,23 @@ const ENV_KEYS = [
   'EXPO_PUBLIC_SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
   'SUPABASE_SERVICE_KEY',
+  'PADDLE_API_KEY',
+  'PADDLE_WEBHOOK_SECRET',
+  'PADDLE_PRICE_ESENCIAL_MONTH',
+  'PADDLE_PRICE_ESENCIAL_YEAR',
+  'PADDLE_PRICE_PRO_MONTH',
+  'PADDLE_PRICE_PRO_YEAR',
 ] as const;
+
+const price = (c: string) => `pri_${c.repeat(26)}`;
+const LIVE_PADDLE = {
+  PADDLE_API_KEY: 'pdl_live_apikey_DO_NOT_LEAK_456',
+  PADDLE_WEBHOOK_SECRET: 'pdl_ntfset_DO_NOT_LEAK_789',
+  PADDLE_PRICE_ESENCIAL_MONTH: price('a'),
+  PADDLE_PRICE_ESENCIAL_YEAR: price('b'),
+  PADDLE_PRICE_PRO_MONTH: price('c'),
+  PADDLE_PRICE_PRO_YEAR: price('d'),
+};
 
 const SECRET_VALUES = {
   CLERK_JWKS_URL: 'https://secret-instance.clerk.accounts.dev/.well-known/jwks.json',
@@ -27,6 +43,7 @@ describe('buildHealthPayload', () => {
       commit: null,
       authConfigured: false,
       databaseConfigured: false,
+      billing: 'off',
     });
   });
 
@@ -75,6 +92,15 @@ describe('buildHealthPayload', () => {
     expect(payload.authConfigured).toBe(false);
     expect(payload.databaseConfigured).toBe(false);
   });
+
+  // The deploy script refuses to promote a deployment with checkout on unless this says live.
+  it('reports billing live, sandbox or off from the Paddle key and the four price ids', () => {
+    expect(buildHealthPayload(LIVE_PADDLE).billing).toBe('live');
+    expect(buildHealthPayload({ ...LIVE_PADDLE, PADDLE_API_KEY: 'pdl_sdbx_apikey_x' }).billing).toBe('sandbox');
+    expect(buildHealthPayload({ ...LIVE_PADDLE, PADDLE_PRICE_PRO_YEAR: '' }).billing).toBe('off');
+    expect(buildHealthPayload({ ...LIVE_PADDLE, PADDLE_WEBHOOK_SECRET: ' ' }).billing).toBe('off');
+    expect(buildHealthPayload({ ...LIVE_PADDLE, PADDLE_PRICE_PRO_YEAR: price('a') }).billing).toBe('off');
+  });
 });
 
 describe('GET /api/health', () => {
@@ -95,7 +121,7 @@ describe('GET /api/health', () => {
   });
 
   it('returns 200 JSON with Cache-Control no-store and never leaks secret values', async () => {
-    Object.assign(process.env, SECRET_VALUES, {
+    Object.assign(process.env, SECRET_VALUES, LIVE_PADDLE, {
       VERCEL_ENV: 'production',
       VERCEL_GIT_COMMIT_SHA: 'abcdef1234567890',
     });
@@ -112,8 +138,9 @@ describe('GET /api/health', () => {
       commit: 'abcdef1',
       authConfigured: true,
       databaseConfigured: true,
+      billing: 'live',
     });
-    for (const secret of Object.values(SECRET_VALUES)) {
+    for (const secret of [...Object.values(SECRET_VALUES), LIVE_PADDLE.PADDLE_API_KEY, LIVE_PADDLE.PADDLE_WEBHOOK_SECRET]) {
       expect(text).not.toContain(secret);
     }
   });

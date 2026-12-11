@@ -1,0 +1,93 @@
+name: Deploy to production
+
+# Deploy only what CI passed on main, the way PillB/pyarcana deploys (its
+# .github/workflows/deploy.yml): migrations first, then the app, staged and
+# checked before it gets the domain. The steps are scripts/deploy/deploy.sh.
+#
+# OFF until the owner turns it on: nothing runs unless the repository variable
+# HORARIO_DEPLOY_ENABLED is "true". docs/manual-setup/DEPLOY_PRODUCTION.md lists
+# the accounts, secrets and variables to create first, and the switch to turn
+# off in Vercel (its own Git deploys of main) at the same time.
+#
+# Under `workflow_run`, `github.sha` is main's CURRENT tip, not the commit CI
+# tested. Everything below names `workflow_run.head_sha`, and a commit that is no
+# longer main's tip is skipped: the newer commit's own CI run deploys it.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    # head_repository: a push run on main is always this repository's own, but the
+    # check keeps a fork's run out even if the other conditions change.
+    if: >-
+      vars.HORARIO_DEPLOY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Deploy only main's current tip
+        id: tip
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --quiet origin main
+          tip="$(git rev-parse origin/main)"
+          if [ "$tip" = "$TESTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Tested $TESTED_SHA is no longer main's tip ($tip); that commit's own CI run deploys it."
+          fi
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The "production" environment holds the production secrets and can require a
+    # reviewer's approval. The group is the one migrate.yml uses for a manual
+    # production migration, so the two never migrate at once; a running deploy is
+    # never cancelled (a half-applied deploy is worse than a late one).
+    environment: production
+    concurrency:
+      group: migrate-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0
+      - name: Deploy (scripts/deploy/deploy.sh)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROD_PROJECT_REF: ${{ secrets.SUPABASE_PROD_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+          HORARIO_PRODUCTION_URL: ${{ vars.HORARIO_PRODUCTION_URL }}
+          HORARIO_ALLOW_TEST_KEYS: ${{ vars.HORARIO_ALLOW_TEST_KEYS }}
+        run: scripts/deploy/deploy.sh
