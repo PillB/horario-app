@@ -22,6 +22,25 @@ export type SyncOperation = {
 
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+/**
+ * Why the last failure happened (CHG-126: no failure here is silent). Each one is
+ * logged once with its code and kept here, so a screen or a bug report can show it.
+ */
+export type SyncErrorCode =
+  | 'SYNC_AUTH_TOKEN' // getAuthToken threw; the operation is retried
+  | 'SYNC_NETWORK' // fetch threw (offline, DNS, CORS); retried
+  | 'SYNC_RETRYABLE_STATUS' // 5xx or 429; retried
+  | 'SYNC_REJECTED' // 4xx: the server refused the operation; it is dropped
+  | 'SYNC_UNEXPECTED_STATUS' // 1xx / 3xx; dropped
+  | 'SYNC_MAX_RETRIES' // retried too often; dropped
+  | 'SYNC_QUEUE_FULL' // the queue held MAX_QUEUE_SIZE operations; the new one is dropped
+  | 'SYNC_PERSIST' // AsyncStorage refused to save the queue; it lives in memory only
+  | 'SYNC_LOAD' // the saved queue could not be read back
+  | 'SYNC_LISTENER' // a status listener threw
+  | 'SYNC_UNEXPECTED'; // a bug in the flush; the queue is kept as it was
+
+export type SyncError = { code: SyncErrorCode; detail: string; at: number };
+
 type SyncQueueConfig = {
   proxyUrl: string;
   getAuthToken: () => Promise<string | null>;
@@ -50,6 +69,7 @@ let _intervalHandle: ReturnType<typeof setInterval> | null = null;
 let _lastSyncedAt: number | null = null;
 let _hasErrors: boolean = false;
 let _currentStatus: SyncStatus = 'idle';
+let _lastError: SyncError | null = null;
 
 const _statusListeners: Set<StatusListener> = new Set();
 
@@ -61,6 +81,17 @@ function _generateId(): string {
   const timestamp = Date.now().toString(36);
   const random = Math.random().toString(36).slice(2, 9);
   return `${timestamp}-${random}`;
+}
+
+// ---------------------------------------------------------------------------
+// Failures: logged with a code and kept for getSyncStatus
+// ---------------------------------------------------------------------------
+
+const _describe = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
+function _recordError(code: SyncErrorCode, detail: string, log = true): void {
+  _lastError = { code, detail, at: Date.now() };
+  if (log) console.warn(`[syncQueue] ${code}: ${detail}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -79,8 +110,9 @@ function _notifyListeners(): void {
   for (const listener of _statusListeners) {
     try {
       listener();
-    } catch (_e) {
-      // swallow — status update must never break the app
+    } catch (e) {
+      // A listener's bug must not stop the others or the queue.
+      _recordError('SYNC_LISTENER', _describe(e));
     }
   }
 }
@@ -100,8 +132,8 @@ async function _persistQueue(): Promise<void> {
   try {
     const serialised = JSON.stringify(_queue);
     await AsyncStorage.setItem(STORAGE_KEY, serialised);
-  } catch (_e) {
-    // best-effort persistence — swallow
+  } catch (e) {
+    _recordError('SYNC_PERSIST', `${_queue.length} operation(s) kept in memory only: ${_describe(e)}`);
   }
 }
 
@@ -125,8 +157,8 @@ async function _loadPersistedQueue(): Promise<void> {
     const combined = [...validated, ..._queue];
     const deduped = _deduplicateById(combined);
     _queue = deduped.slice(0, MAX_QUEUE_SIZE);
-  } catch (_e) {
-    // swallow
+  } catch (e) {
+    _recordError('SYNC_LOAD', `saved queue not restored: ${_describe(e)}`);
   }
 }
 
@@ -169,11 +201,17 @@ function _isOnline(): boolean {
     if (typeof navigator !== 'undefined' && 'onLine' in navigator) {
       return navigator.onLine;
     }
-  } catch (_e) {
+  } catch {
     // best-effort
   }
   return true;
 }
+
+/** Logs a retryable failure only on an operation's first attempt, so a long outage is not a log flood. */
+const _retryable = (op: SyncOperation, code: SyncErrorCode, detail: string): 'retryable' => {
+  _recordError(code, `${detail} (operation ${op.id}, attempt ${op.retries + 1} of ${op.maxRetries + 1})`, op.retries === 0);
+  return 'retryable';
+};
 
 async function _executeOperation(op: SyncOperation): Promise<'success' | 'retryable' | 'discard'> {
   if (_proxyUrl === '' || _getAuthToken === null) {
@@ -183,8 +221,8 @@ async function _executeOperation(op: SyncOperation): Promise<'success' | 'retrya
   let token: string | null = null;
   try {
     token = await _getAuthToken();
-  } catch (_e) {
-    return 'retryable';
+  } catch (e) {
+    return _retryable(op, 'SYNC_AUTH_TOKEN', _describe(e));
   }
 
   const headers: Record<string, string> = {
@@ -209,8 +247,8 @@ async function _executeOperation(op: SyncOperation): Promise<'success' | 'retrya
         operationId: op.id,
       }),
     });
-  } catch (_networkError) {
-    return 'retryable';
+  } catch (networkError) {
+    return _retryable(op, 'SYNC_NETWORK', _describe(networkError));
   }
 
   const status = response.status;
@@ -219,24 +257,18 @@ async function _executeOperation(op: SyncOperation): Promise<'success' | 'retrya
     return 'success';
   }
 
+  if (status === 429 || status >= 500) {
+    return _retryable(op, 'SYNC_RETRYABLE_STATUS', `HTTP ${status}`);
+  }
+
   if (status >= 400 && status <= 499) {
-    console.warn(
-      '[syncQueue] Discarding operation due to 4xx client error:',
-      status,
-      op.id,
-    );
+    console.warn('[syncQueue] Discarding operation due to 4xx client error:', status, op.id);
+    _recordError('SYNC_REJECTED', `HTTP ${status}, ${op.operation} on ${op.table} dropped (operation ${op.id})`, false);
     return 'discard';
   }
 
-  if (status >= 500 || status === 429) {
-    return 'retryable';
-  }
-
-  console.warn(
-    '[syncQueue] Unexpected HTTP status, discarding operation:',
-    status,
-    op.id,
-  );
+  console.warn('[syncQueue] Unexpected HTTP status, discarding operation:', status, op.id);
+  _recordError('SYNC_UNEXPECTED_STATUS', `HTTP ${status}, ${op.operation} on ${op.table} dropped (operation ${op.id})`, false);
   return 'discard';
 }
 
@@ -293,13 +325,14 @@ async function _flush(): Promise<void> {
             '[syncQueue] Discarding operation after max retries:',
             op.id,
           );
+          _recordError('SYNC_MAX_RETRIES', `${op.operation} on ${op.table} dropped after ${nextRetries} attempts (operation ${op.id})`, false);
           anyFinalFailure = true;
           try {
             track('error_displayed', {
               code: 'SYNC_MAX_RETRIES',
               screen: 'sync',
             });
-          } catch (_e) {
+          } catch {
             // swallow analytics error
           }
         } else {
@@ -313,7 +346,7 @@ async function _flush(): Promise<void> {
             code: 'SYNC_DISCARD',
             screen: 'sync',
           });
-        } catch (_e) {
+        } catch {
           // swallow analytics error
         }
       }
@@ -347,8 +380,12 @@ async function _flush(): Promise<void> {
     } else {
       _setStatus('saving');
     }
-  } catch (_unexpectedError) {
-    // swallow — sync must never break the app
+  } catch (unexpectedError) {
+    // Sync must never break the app, but a bug here must be seen: the queue is
+    // left as it was (nothing dropped) and the status says error.
+    _recordError('SYNC_UNEXPECTED', `flush failed, ${_queue.length} operation(s) kept: ${_describe(unexpectedError)}`);
+    _hasErrors = true;
+    _setStatus('error');
   } finally {
     _flushing = false;
   }
@@ -363,9 +400,7 @@ function _startInterval(): void {
     clearInterval(_intervalHandle);
   }
   _intervalHandle = setInterval(() => {
-    _flush().catch(() => {
-      // swallow
-    });
+    _flush().catch((e) => _recordError('SYNC_UNEXPECTED', _describe(e)));
   }, FLUSH_INTERVAL_MS);
 }
 
@@ -385,8 +420,8 @@ export function configureSyncQueue(config: SyncQueueConfig): void {
       .catch(() => {
         _startInterval();
       });
-  } catch (_e) {
-    // swallow
+  } catch (e) {
+    _recordError('SYNC_UNEXPECTED', `configure failed: ${_describe(e)}`);
   }
 }
 
@@ -407,6 +442,7 @@ export function __resetQueueForTesting(): void {
   _lastSyncedAt = null;
   _hasErrors = false;
   _currentStatus = 'idle';
+  _lastError = null;
   _statusListeners.clear();
 }
 
@@ -424,6 +460,8 @@ export function enqueueSyncOp(
   try {
     if (_queue.length >= MAX_QUEUE_SIZE) {
       console.warn('[syncQueue] Queue full, dropping operation for table:', op.table);
+      _recordError('SYNC_QUEUE_FULL', `${op.operation} on ${op.table} dropped; ${MAX_QUEUE_SIZE} operations already waiting`, false);
+      _hasErrors = true;
       return;
     }
 
@@ -447,8 +485,8 @@ export function enqueueSyncOp(
     if (_intervalHandle === null && _proxyUrl !== '') {
       _startInterval();
     }
-  } catch (_e) {
-    // swallow — sync must never break the app
+  } catch (e) {
+    _recordError('SYNC_UNEXPECTED', `enqueue failed for ${op.table}: ${_describe(e)}`);
   }
 }
 
@@ -460,11 +498,13 @@ export function getSyncStatus(): {
   pendingCount: number;
   lastSyncedAt: number | null;
   hasErrors: boolean;
+  lastError: SyncError | null;
 } {
   return {
     pendingCount: _queue.length,
     lastSyncedAt: _lastSyncedAt,
     hasErrors: _hasErrors,
+    lastError: _lastError,
   };
 }
 
@@ -531,7 +571,7 @@ export function useSyncStatus(): {
         action: 'sync_retry',
         attempt: _queue.length,
       });
-    } catch (_e) {
+    } catch {
       // swallow analytics error
     }
 
@@ -543,9 +583,7 @@ export function useSyncStatus(): {
       _setStatus('saving');
     }
 
-    _flush().catch(() => {
-      // swallow
-    });
+    _flush().catch((e) => _recordError('SYNC_UNEXPECTED', _describe(e)));
   }, []);
 
   return {
