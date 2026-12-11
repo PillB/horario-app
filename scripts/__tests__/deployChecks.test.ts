@@ -1,0 +1,251 @@
+/**
+ * @jest-environment node
+ *
+ * The checks a production deploy runs (scripts/deploy/deployment.js). Each
+ * refusal is tested by breaking one setting of a configuration that passes, so
+ * a check that stopped looking would fail here.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { PRICE_ENV } from '@/server/paddle';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS script run with plain node
+const deploy = require('../deploy/deployment.js') as {
+  SERVER_SECRETS: string[];
+  parseDotenv: (text: string) => Record<string, string>;
+  clerkKeyHost: (key: string) => { mode: string; host: string } | null;
+  checkProductionEnv: (env: Record<string, string>, opts?: { allowTestKeys?: boolean }) => string[];
+  checkHealth: (payload: unknown, opts: { checkoutEnabled: boolean; allowTestKeys?: boolean }) => string[];
+  writeDeployment: (dir: string, env: Record<string, string>, now?: Date) => { commit: string | null };
+  deploymentUrlFrom: (stdout: string) => string | null;
+  waitForCommit: (
+    base: string,
+    sha: string,
+    opts: { attempts: number; intervalMs: number; fetchImpl: typeof fetch; pause: () => Promise<void> },
+  ) => Promise<{ code: number; seen: string | null; detail: string }>;
+};
+
+/**
+ * A made-up key built from its parts at run time: the secret scanner (gitleaks, .gitleaks.toml)
+ * matches these prefixes in the source, and an allowlist for the whole file would hide a real
+ * key pasted here later.
+ */
+const fake = (...parts: string[]) => parts.join('_');
+const pk = (mode: 'live' | 'test', host: string) => `pk_${mode}_${Buffer.from(`${host}$`).toString('base64')}`;
+const jwt = (role: string) =>
+  ['e30', Buffer.from(JSON.stringify({ role, iss: 'supabase' })).toString('base64url'), 'sig'].join('.');
+
+const GOOD: Record<string, string> = {
+  EXPO_PUBLIC_SUPABASE_URL: 'https://abcdefghij.supabase.co',
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon'),
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('live', 'clerk.horario.app'),
+  EXPO_PUBLIC_APP_ENV: 'production',
+  EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app',
+  EXPO_PUBLIC_SECURE_PROXY_URL: 'https://horario.app/api/secure-proxy',
+  CLERK_JWKS_URL: 'https://clerk.horario.app/.well-known/jwks.json',
+  CLERK_AUTHORIZED_PARTIES: 'https://horario.app,https://www.horario.app',
+  // A Secret: vercel pull brings it back empty.
+  SUPABASE_SERVICE_ROLE_KEY: '',
+};
+
+const CHECKOUT_ON: Record<string, string> = {
+  ...GOOD,
+  EXPO_PUBLIC_CHECKOUT_ENABLED: '1',
+  EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: fake('live', 'x'.repeat(16)),
+  EXPO_PUBLIC_PADDLE_ENV: 'production',
+};
+
+describe('checkProductionEnv', () => {
+  it('accepts a complete production setup, with checkout off and on', () => {
+    expect(deploy.checkProductionEnv(GOOD)).toEqual([]);
+    expect(deploy.checkProductionEnv(CHECKOUT_ON)).toEqual([]);
+  });
+
+  // [what is wrong, the change, a word the message must contain]
+  const BROKEN: [string, Record<string, string>, string][] = [
+    ['a public variable stored as a Secret (empty after vercel pull)', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: '' }, 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY'],
+    ['the Supabase URL missing', { EXPO_PUBLIC_SUPABASE_URL: '' }, 'EXPO_PUBLIC_SUPABASE_URL'],
+    ['the JWKS URL missing', { CLERK_JWKS_URL: '' }, 'CLERK_JWKS_URL'],
+    ['authorized parties missing', { CLERK_AUTHORIZED_PARTIES: '' }, 'CLERK_AUTHORIZED_PARTIES'],
+    ['a staging app env', { EXPO_PUBLIC_APP_ENV: 'staging' }, 'EXPO_PUBLIC_APP_ENV'],
+    ['an origin with a path', { EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app/app' }, 'EXPO_PUBLIC_APP_ORIGIN'],
+    ['an http origin', { EXPO_PUBLIC_APP_ORIGIN: 'http://horario.app' }, 'EXPO_PUBLIC_APP_ORIGIN'],
+    ['a proxy on another origin', { EXPO_PUBLIC_SECURE_PROXY_URL: 'https://horario-app.vercel.app/api/secure-proxy' }, 'EXPO_PUBLIC_SECURE_PROXY_URL'],
+    ['the origin not authorized in Clerk', { CLERK_AUTHORIZED_PARTIES: 'https://horario-app.vercel.app' }, 'CLERK_AUTHORIZED_PARTIES'],
+    ['a local Supabase', { EXPO_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321' }, 'EXPO_PUBLIC_SUPABASE_URL'],
+    ['the service_role key as the public key', { EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('service_role') }, 'service_role'],
+    ['a Clerk development key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'clerk.horario.app') }, 'pk_test_'],
+    ['a JWKS URL from another Clerk instance', { CLERK_JWKS_URL: 'https://fond-cat-12.clerk.accounts.dev/.well-known/jwks.json' }, 'publishable key belongs to'],
+    ['something that is not a Clerk key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: fake('sk', 'live', 'abc') }, 'publishable key'],
+    ['dev auth left on', { HORARIO_INSECURE_DEV_AUTH: '1' }, 'HORARIO_INSECURE_DEV_AUTH'],
+    ['a dev account id', { EXPO_PUBLIC_ACCOUNT_ID: 'e2e-account' }, 'EXPO_PUBLIC_ACCOUNT_ID'],
+    ['a Supabase secret key in a public variable', { EXPO_PUBLIC_FORECAST_API_URL: fake('sb', 'secret', 'abc') }, 'EXPO_PUBLIC_FORECAST_API_URL'],
+    ['a readable server secret copied into a public variable', { SUPABASE_SERVICE_ROLE_KEY: 'plain-value-123', EXPO_PUBLIC_EXTRA: 'plain-value-123' }, 'EXPO_PUBLIC_EXTRA'],
+  ];
+
+  it.each(BROKEN)('refuses %s', (_what, change, word) => {
+    const errors = deploy.checkProductionEnv({ ...GOOD, ...change });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.join('\n')).toContain(word);
+  });
+
+  const BROKEN_CHECKOUT: [string, Record<string, string>, string][] = [
+    ['no client token', { EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: '' }, 'EXPO_PUBLIC_PADDLE_CLIENT_TOKEN'],
+    ['a sandbox client token', { EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: 'test_0123' }, 'sandbox'],
+    ['the sandbox checkout', { EXPO_PUBLIC_PADDLE_ENV: 'sandbox' }, 'EXPO_PUBLIC_PADDLE_ENV'],
+    ['a live Paddle API key in a public variable', { EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: 'pdl_live_apikey_abc' }, 'server secret'],
+  ];
+
+  it.each(BROKEN_CHECKOUT)('with checkout on, refuses %s', (_what, change, word) => {
+    expect(deploy.checkProductionEnv({ ...CHECKOUT_ON, ...change }).join('\n')).toContain(word);
+  });
+
+  it('lists every problem at once, so one round of fixes is enough', () => {
+    const errors = deploy.checkProductionEnv({ ...GOOD, EXPO_PUBLIC_APP_ENV: 'development', HORARIO_DEV_ACCOUNT_ID: 'x', CLERK_JWKS_URL: '' });
+    expect(errors).toHaveLength(3);
+  });
+
+  it('accepts test keys only when told to, and still checks the rest', () => {
+    const testing = { ...CHECKOUT_ON, EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'fond-cat-12.clerk.accounts.dev'), CLERK_JWKS_URL: 'https://fond-cat-12.clerk.accounts.dev/.well-known/jwks.json', EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: 'test_1', EXPO_PUBLIC_PADDLE_ENV: 'sandbox' };
+    expect(deploy.checkProductionEnv(testing)).toHaveLength(3);
+    expect(deploy.checkProductionEnv(testing, { allowTestKeys: true })).toEqual([]);
+    expect(deploy.checkProductionEnv({ ...testing, CLERK_JWKS_URL: GOOD.CLERK_JWKS_URL }, { allowTestKeys: true }).join('\n')).toContain('publishable key belongs to');
+  });
+
+  it('accepts an unset proxy URL (the app falls back to /api/secure-proxy)', () => {
+    const { EXPO_PUBLIC_SECURE_PROXY_URL: _drop, ...rest } = GOOD;
+    expect(deploy.checkProductionEnv(rest)).toEqual([]);
+  });
+
+  it('decodes the Frontend API host from a Clerk publishable key', () => {
+    expect(deploy.clerkKeyHost(pk('live', 'clerk.horario.app'))).toEqual({ mode: 'live', host: 'clerk.horario.app' });
+    expect(deploy.clerkKeyHost('pk_live_bm90LWEta2V5')).toBeNull();
+  });
+
+  it('knows the Paddle secrets the server reads', () => {
+    // PADDLE_API_KEY and PADDLE_WEBHOOK_SECRET are Secrets; the price ids are checked by /api/health.
+    expect(deploy.SERVER_SECRETS).toEqual(expect.arrayContaining(['PADDLE_API_KEY', 'PADDLE_WEBHOOK_SECRET', 'SUPABASE_SERVICE_ROLE_KEY']));
+    expect(Object.values(PRICE_ENV).every((name) => /^PADDLE_PRICE_/.test(name))).toBe(true);
+  });
+});
+
+describe('parseDotenv', () => {
+  it('reads what vercel pull writes, escapes and empty Secrets included', () => {
+    const text = [
+      '# Created by Vercel CLI',
+      'EXPO_PUBLIC_APP_ORIGIN="https://horario.app"',
+      'MULTI="line one\\nline two"',
+      'SUPABASE_SERVICE_ROLE_KEY=""',
+      "SINGLE='quoted'",
+      'BARE=value # a comment',
+      'export EXPORTED=1',
+      'not a variable',
+    ].join('\n');
+    expect(deploy.parseDotenv(text)).toEqual({
+      EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app',
+      MULTI: 'line one\nline two',
+      SUPABASE_SERVICE_ROLE_KEY: '',
+      SINGLE: 'quoted',
+      BARE: 'value',
+      EXPORTED: '1',
+    });
+  });
+});
+
+describe('checkHealth', () => {
+  const ok = { status: 'ok', environment: 'production', commit: null, authConfigured: true, databaseConfigured: true, billing: 'off' };
+
+  it('passes a configured production deployment, and needs live billing only with checkout on', () => {
+    expect(deploy.checkHealth(ok, { checkoutEnabled: false })).toEqual([]);
+    expect(deploy.checkHealth({ ...ok, billing: 'live' }, { checkoutEnabled: true })).toEqual([]);
+    expect(deploy.checkHealth(ok, { checkoutEnabled: true }).join()).toContain('billing');
+    expect(deploy.checkHealth({ ...ok, billing: 'sandbox' }, { checkoutEnabled: true }).join()).toContain('sandbox');
+  });
+
+  // The documented test-key launch: check-env accepts sandbox keys, so the smoke check must too (review on PR 77).
+  it('accepts sandbox billing only with the test-key override, and never billing that is off', () => {
+    expect(deploy.checkHealth({ ...ok, billing: 'sandbox' }, { checkoutEnabled: true, allowTestKeys: true })).toEqual([]);
+    expect(deploy.checkHealth({ ...ok, billing: 'off' }, { checkoutEnabled: true, allowTestKeys: true }).join()).toContain('billing');
+  });
+
+  it.each([
+    ['a preview deployment', { environment: 'preview' }, 'preview'],
+    ['auth not configured', { authConfigured: false }, 'auth'],
+    ['the database not configured', { databaseConfigured: false }, 'database'],
+  ])('refuses %s', (_what, change, word) => {
+    expect(deploy.checkHealth({ ...ok, ...change }, { checkoutEnabled: false }).join()).toContain(word);
+  });
+
+  it('refuses an answer that is not JSON', () => {
+    expect(deploy.checkHealth(null, { checkoutEnabled: false })).toHaveLength(1);
+  });
+});
+
+describe('writeDeployment', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horario-deploy-'));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const SHA = 'a'.repeat(40);
+  const read = () => JSON.parse(fs.readFileSync(path.join(dir, 'deployment.json'), 'utf8'));
+
+  it('names the deploy commit, else the commit of a Vercel Git build, else null', () => {
+    deploy.writeDeployment(dir, { HORARIO_DEPLOY_SHA: SHA, VERCEL_GIT_COMMIT_SHA: 'b'.repeat(40) }, new Date('2026-12-11T00:00:00Z'));
+    expect(read()).toEqual({ commit: SHA, built_at: '2026-12-11T00:00:00.000Z' });
+    deploy.writeDeployment(dir, { VERCEL_GIT_COMMIT_SHA: 'B'.repeat(40) });
+    expect(read().commit).toBe('b'.repeat(40));
+    deploy.writeDeployment(dir, { HORARIO_DEPLOY_SHA: 'abc123' });
+    expect(read().commit).toBeNull();
+  });
+
+  it('refuses a build folder that does not exist', () => {
+    expect(() => deploy.writeDeployment(path.join(dir, 'missing'), {})).toThrow('run expo export first');
+  });
+});
+
+describe('deploymentUrlFrom', () => {
+  it.each([
+    ['plain output', 'Vercel CLI 68.9.0\nhttps://horario-abc123.vercel.app\n', 'https://horario-abc123.vercel.app'],
+    ['JSON with url', '{"url":"horario-abc123.vercel.app","status":"READY"}', 'https://horario-abc123.vercel.app'],
+    ['JSON with deployment.url', '{"deployment":{"url":"https://horario-x.vercel.app"}}', 'https://horario-x.vercel.app'],
+    ['no URL', 'Error: something failed', null],
+    ['an http URL that is not local', 'http://evil.example', null],
+  ])('reads %s', (_what, stdout, url) => {
+    expect(deploy.deploymentUrlFrom(stdout)).toBe(url);
+  });
+});
+
+describe('waitForCommit', () => {
+  const SHA = 'c'.repeat(40);
+  const answer = (body: unknown, status = 200) =>
+    ({ status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) }) as unknown as Response;
+  const pause = async () => undefined;
+
+  it('waits through an older commit until the site names this one', async () => {
+    const seen = [{ commit: 'd'.repeat(40) }, { commit: 'd'.repeat(40) }, { commit: SHA }];
+    const fetchImpl = jest.fn(async () => answer(seen.shift()));
+    const result = await deploy.waitForCommit('https://horario.app/', SHA, { attempts: 5, intervalMs: 0, fetchImpl: fetchImpl as unknown as typeof fetch, pause });
+    expect(result.code).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect((fetchImpl.mock.calls[0] as unknown[])[0]).toBe('https://horario.app/deployment.json');
+  });
+
+  it('exits 1 when the site keeps another commit, 2 when it cannot be read', async () => {
+    const other = await deploy.waitForCommit('https://horario.app', SHA, { attempts: 2, intervalMs: 0, fetchImpl: (async () => answer({ commit: null })) as unknown as typeof fetch, pause });
+    expect(other).toMatchObject({ code: 1, seen: null });
+    const down = await deploy.waitForCommit('https://horario.app', SHA, { attempts: 2, intervalMs: 0, fetchImpl: (async () => { throw new Error('ECONNREFUSED'); }) as unknown as typeof fetch, pause });
+    expect(down.code).toBe(2);
+    expect(down.detail).toContain('ECONNREFUSED');
+    const html = await deploy.waitForCommit('https://horario.app', SHA, { attempts: 1, intervalMs: 0, fetchImpl: (async () => answer('<html>', 200)) as unknown as typeof fetch, pause });
+    expect(html.code).toBe(2);
+  });
+
+  it('says what to add when the deployment URL is protected', async () => {
+    const result = await deploy.waitForCommit('https://horario-x.vercel.app', SHA, { attempts: 1, intervalMs: 0, fetchImpl: (async () => answer('Authentication Required', 401)) as unknown as typeof fetch, pause });
+    expect(result.detail).toContain('VERCEL_AUTOMATION_BYPASS_SECRET');
+  });
+});
