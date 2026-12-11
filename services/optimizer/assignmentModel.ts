@@ -24,6 +24,8 @@
  *            extended interval contains some slot's start.
  *   day:     Σ_{s on day} minutes(s) · x[w,s] ≤ 60 · maxDailyHours − existing minutes
  *   wk:      Σ_{s in ISO week} minutes(s) · x[w,s] ≤ 60 · maxWeeklyHours − existing minutes
+ *   rest:    weekly rest hours and whole days off (services/optimizer/weeklyRestRows.ts),
+ *            with their own binary columns in `binaries`
  *   (rows that can never bind are left out)
  *   A worker has one variable per slot, so never two positions of one slot. Slot spans
  *   come from `shiftInterval`, so a span inside a DST gap is moved after the gap the
@@ -59,6 +61,7 @@ import {
   type Timeline,
 } from '@/services/shiftAssigner';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
+import { weeklyRestRows } from './weeklyRestRows';
 import type { Worker } from '@/types/scheduler';
 import { weekdayOfKey } from '@/utils/dateKeys';
 
@@ -103,8 +106,10 @@ export type AssignmentModel = {
   workers: Worker[];
   slots: Slot[];
   candidates: Candidate[];
-  /** Hard-constraint rows (coverage, cliques, daily and weekly hours). */
+  /** Hard-constraint rows (coverage, cliques, daily and weekly hours, weekly rest). */
   rows: Row[];
+  /** Binary columns besides the x[w,s] that the rows use (weekly rest). */
+  binaries: string[];
   groups: RoleGroup[];
   /** Minutes each worker already has in the run's ISO weeks. */
   existingMinutes: number[];
@@ -187,6 +192,7 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
   });
 
   const rows: Row[] = [];
+  const binaries: string[] = [];
   const bySlot = new Map<number, Candidate[]>();
   const byWorker = new Map<number, Candidate[]>();
   for (const c of candidates) {
@@ -251,6 +257,12 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
         }
       });
     }
+
+    // Weekly rest (hours in a row, whole days off).
+    const restCandidates = cs.map((c) => ({ name: c.name, date: slots[c.slot].date, start: slots[c.slot].start, end: slots[c.slot].end }));
+    const rest = weeklyRestRows(`r${wi}_`, restCandidates, existing.filter((e) => e.workerId === worker.id), constraints, at);
+    rows.push(...rest.rows);
+    binaries.push(...rest.binaries);
   }
 
   // Role groups for fairness: workers of a role who can take at least one slot.
@@ -263,7 +275,7 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
     .filter(([, members]) => members.length >= 2)
     .map(([role, members], gi) => ({ role, name: `d${gi}`, members }));
 
-  return { input, dates, workers, slots, candidates, rows, groups, existingMinutes, existing, contexts, at };
+  return { input, dates, workers, slots, candidates, rows, binaries, groups, existingMinutes, existing, contexts, at };
 }
 
 // ─── LP text ──────────────────────────────────────────────────────────────────
@@ -331,7 +343,8 @@ export function buildLp(model: AssignmentModel, stage: Stage): string {
   const lines = [objective, 'Subject To', ...rows.map(fmtRow), 'Bounds'];
   if (stage.kind !== 'coverage') for (const g of model.groups) lines.push(` ${g.name} >= 0`);
   lines.push('Binary');
-  for (let i = 0; i < xs.length; i += 20) lines.push(` ${xs.slice(i, i + 20).join(' ')}`);
+  const bins = [...xs, ...model.binaries];
+  for (let i = 0; i < bins.length; i += 20) lines.push(` ${bins.slice(i, i + 20).join(' ')}`);
   lines.push('End');
   return lines.join('\n');
 }

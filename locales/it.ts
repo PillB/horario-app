@@ -327,6 +327,7 @@ export const it = {
         overlap: 'tutti i lavoratori idonei sono già in questo turno o in uno sovrapposto',
         max_hours: 'tutti i lavoratori idonei supererebbero il limite di ore giornaliere o settimanali',
         min_rest: 'tutti i lavoratori idonei violerebbero il riposo minimo tra i turni',
+        weekly_rest: 'tutti i lavoratori idonei perderebbero il riposo settimanale',
       },
       tooltip: '📋 Una volta che hai lavoratori e modelli, crea turni individuali qui. Inserisci la data, scegli il lavoratore e il modello, poi salva. Oppure usa l\'assegnazione automatica per riempire tutti i modelli con un solo tocco — rispetta disponibilità, corrispondenza di ruolo ed equità.',
     },

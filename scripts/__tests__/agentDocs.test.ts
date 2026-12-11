@@ -43,3 +43,16 @@ it('CLAUDE.md tells every session to read AGENTS.md and gives its path', () => {
   expect(claude).toContain('path: `AGENTS.md` at the repository root');
   expect(claude).toMatch(/Always read `CLAUDE\.md` \+ `Claude_changes\.md` \+ `AGENTS\.md`/);
 });
+
+it('AGENTS.md keeps the rules on rounds that the owner asked for (CHG-125)', () => {
+  const agents = read('AGENTS.md');
+  for (const rule of [
+    'Reconsider the approach after 3 failed rounds',
+    'Focus each later review on the newly modified code',
+    'Flag similar bugs together',
+    'Tautological tests considered harmful',
+    'Fail verbose, with clear diagnostics',
+    'Simulate drift before it happens',
+  ]) expect({ rule, present: agents.includes(rule) }).toEqual({ rule, present: true });
+  expect(agents).toMatch(/npm run lint:complexity/);
+});

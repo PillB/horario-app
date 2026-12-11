@@ -37,6 +37,13 @@ Work in rounds. A round is one coherent change you could explain in one sentence
 4. **Introspective round (after it works).** Re-read the diff as the expert would. Did a requirement get quietly weakened? Is there a simpler correct route now that the problem is understood? Is anything claimed that was not run?
 5. **Close the round with a test** (§3) and the gate (§6).
 
+Across rounds:
+
+- **Reconsider the approach after 3 failed rounds.** Three rounds that do not reach a green gate mean the route is wrong, not unlucky: go back to step 1, list the routes again with what the failures taught, and say in the PR why the new route is different.
+- **Focus each later review on the newly modified code.** A review round reads the diff since the last review first and goes wide only where that diff touches shared code; re-reviewing settled code hides the new mistake in the noise.
+- **Flag similar bugs together.** When a bug is found, search for its siblings (the same pattern in other files, the same rule in the other engine, the same boundary on the other side) and report or fix them as one finding, so one class gets one guard.
+- **Simulate drift before it happens.** For anything dated, versioned or measured against a clock, run it with the clock, the zone and the rule's next phase moved (§5), and write the test that would fail when the source changes.
+
 ---
 
 ## 3. Tests
@@ -146,3 +153,4 @@ From `qa/` and `setup/` in the project files and the git history (CHG-000 to CHG
 8. **Optimistic UI out of order** (rollback restoring a stale snapshot, tenant switch mid-write): `usePersistedList` guards and their tests.
 9. **Accessibility regressions** (missing labels, contrast, aria-checked dropped by react-native-web): CLAUDE.md React rules and the locale key test. There is no automated axe check in the browser tests yet; the 2026-10-20 spot check was run by hand.
 10. **Complexity growth** in the screens and the labor engine (functions of complexity 30 to 50): §4.
+11. **Two engines that judge the same rule differently** (2026-12-11, CHG-125: auto-assign did not know the weekly rest that the compliance panel checks, so a schedule it filled week after week was then marked illegal by the app itself): when a rule is added to the labor engine, check whether the assigner must hold it too, and test the assigner's output with the engine as the oracle (`services/__tests__/shiftAssigner.weeklyRest.test.ts`).

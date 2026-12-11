@@ -6,6 +6,31 @@
 
 ---
 
+### CHG-125 — 2026-12-11 UTC
+**Type:** BUGFIX (owner's ask: test the app hands-on and improve it; found by running auto-assign week after week in every jurisdiction and reading the compliance panel's verdict)
+
+**Bug:** auto-assign knew rest between shifts and hour limits but not the weekly rest. Three consecutive weeks auto-assigned for a Berlin restaurant (2 cooks, lunch 11–17 and dinner 17–23) left the middle week without 35 consecutive hours off, and the scheduler's own compliance panel marked it `rest.weekly`, a violation. The same happened in EU, AR, DE, BE, FR, PT, NL, PL, GB, IT, IE (35/36 h) and Brazil (24 h plus `rest.weeklyDays`, 2 whole days from 2026-12-16).
+
+**Changed:**
+- `LaborConstraints.weeklyRestHours` and `weeklyRestDays` (`services/shiftAssigner.ts`). `checkEligibility` refuses a shift that takes away the last free gap of at least H hours overlapping an ISO week, or takes a week below its whole days off, with the engine's semantics: a gap counts whole, time before the first and after the last known shift is free (so the check never calls a week short that the panel would only warn about), and a day touched by any work, the tail of a night included, is worked. A week that already lacked its rest in the existing roster never blocks the worker. New reason code `weekly_rest` (9 locales, `describeReason`).
+- `hasRestInWindow` (exported, tested on its own); the limit checks moved out of `checkEligibility` into `limitBroken` (complexity 17 → under 15).
+- ILP: `services/optimizer/weeklyRestRows.ts` adds exact rows for both rules (binary window starts r[t] with Σ r ≥ 1 and Σ x + n·r ≤ n; day indicators z[d] with Σ z ≤ free − D), so the solver never proposes what the re-check drops and the coverage bound stays a proof. `AssignmentModel.binaries` lists the new binary columns.
+- `legalConstraintsFor` maps `weeklyRest.minHours` when its verdict is a violation (default; Spain and Alberta are warnings, British Columbia a paid premium, so not hard) and `weeklyRestDays` (the stricter count when a week straddles a change, as the engine does); `mergeConstraints` keeps the larger. The function was split into helpers (complexity 18 → under 15).
+- AGENTS.md: rules on rounds the owner asked for (reconsider after 3 failed rounds, review the newly modified code first, flag similar bugs together, simulate drift) and root cause 11 (two engines judging one rule differently).
+
+**Trade-offs:**
+- Run week by week, a worker who worked to Sunday evening may have Monday off in the next run (the rest straddles the weekend). For two cooks and 14 shifts a week, 12 is the most any legal schedule fills; the test proves the run reaches it and the solver's bound proves the rest cannot be filled.
+- The check is conservative where the panel sees fewer shifts than the assigner (the panel loads one week plus a day each side), never looser.
+
+**Not fixed here (found in the same sweep, reported):** Mexico daily overtime by shift type and overtime days per week, breaks (templates have no break, so every 6 h+ shift gets a break finding in most packs), Alberta daily span, Netherlands night duty. Docs still name third-party domains (horario.app, horario-app.vercel.app) as the production origin; no Horario deployment exists at those addresses.
+
+**Tests:**
+- `services/__tests__/shiftAssigner.weeklyRest.test.ts` (35): window boundaries (a gap of exactly H passes, H − 1 min fails, a gap touching the week's edge does not count, open ends are free, nested shifts), the check (refuses the shift that takes the last 36 h gap; 37 h was never there so it is not refused; off without the constraint; hours reported before weekly rest), Brazil days (a night's morning is worked, a shift ending at midnight is not), and auto-assign over three weeks with the compliance panel as oracle: Berlin greedy and ILP (12 of 14, reasons `weekly_rest`, ILP dropped 0 and the shortfall proven), Paris ILP ≥ greedy, São Paulo days, every pack with a hard weekly rest × 3 team shapes, and 12 seeded random rounds (ILP: no weekly-rest violation, dropped 0, never below the greedy).
+- The reproduction failed before the fix (19 of the 33 failed with the check disabled). Mutation check by hand: removing the "had it before" rule, `>=` → `>`, the midnight rule, the window's upper bound, the legal mapping or the days check each fail at least one test.
+- `assignerConstraints.test.ts` (+2), `agentDocs.test.ts` (+1).
+
+---
+
 ### CHG-124 — 2026-12-07 UTC
 **Type:** FEATURE (round 3; scorecard gap "business value": the roster showed hours and labor-rule findings but never what a week costs; coordinator note: labor cost in soles, without the artifact app)
 
