@@ -16,7 +16,7 @@
  * Pure and serializable: the limits travel to the optimizer's Web Worker as plain data.
  * Only types are imported from the assigner, so there is no import cycle at run time.
  */
-import type { Entry, Interval, Timeline } from '@/services/shiftAssigner';
+import type { Interval, Timeline } from '@/services/shiftAssigner';
 import { addDaysToKey, weekdayOfKey } from '@/utils/dateKeys';
 import { subtractBreaks } from '@/utils/shiftBreak';
 
@@ -169,7 +169,7 @@ const worse = (after: number, before: number, limit: number): boolean => after >
  * day or week over a cap, or further over a cap the existing roster already broke (a week
  * that was already over never blocks shifts that add no overtime to it).
  */
-export const breaksOvertimeCap = (mine: readonly Entry[], added: DutyShift, limits: OvertimeLimits, at: Timeline): boolean => {
+export const breaksOvertimeCap = (mine: readonly DutyShift[], added: DutyShift, limits: OvertimeLimits, at: Timeline): boolean => {
   const before = overtimeLoads(mine, limits, at);
   const after = overtimeLoads([...mine, added], limits, at);
   for (const [date, day] of after.days) {

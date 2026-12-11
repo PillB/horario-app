@@ -463,6 +463,27 @@ export function useSchedulerHandlers() {
   /** The stored worker / template the form is editing; null = the form adds a new one. */
   const [editingWorker, setEditingWorker] = useState<EditTarget | null>(null);
   const [editingTemplate, setEditingTemplate] = useState<EditTarget | null>(null);
+  // The worker and template forms as last rendered, so a save that answers late clears only the input it sent:
+  // a list row appears before the server answers, and an Edit pressed in that gap fills the form,
+  // which the late answer used to wipe (the cause of a browser-test failure on PR 74).
+  const workerFormRef = useRef(workerForm);
+  useEffect(() => {
+    workerFormRef.current = workerForm;
+  }, [workerForm]);
+  const clearWorkerFormIfUnchanged = useCallback((submitted: WorkerFormState, endEdit: boolean) => {
+    if (workerFormRef.current !== submitted) return;
+    setWorkerForm(EMPTY_WORKER_FORM);
+    if (endEdit) setEditingWorker(null);
+  }, []);
+  const templateFormRef = useRef(templateForm);
+  useEffect(() => {
+    templateFormRef.current = templateForm;
+  }, [templateForm]);
+  const clearTemplateFormIfUnchanged = useCallback((submitted: typeof templateForm, endEdit: boolean) => {
+    if (templateFormRef.current !== submitted) return;
+    setTemplateForm(EMPTY_TEMPLATE_FORM);
+    if (endEdit) setEditingTemplate(null);
+  }, []);
   const editingWorkerId = idOf(editingWorker);
   const editingTemplateId = idOf(editingTemplate);
   const [fallbackMode, setFallbackMode] = useState<'homogeneous' | 'manual' | 'pos'>('homogeneous');
@@ -1014,6 +1035,7 @@ export function useSchedulerHandlers() {
     setWorkerError(null);
     const skills = workerForm.skills.split(',').map((s) => s.trim()).filter(Boolean);
     const labor = extras.values;
+    const submitted = workerForm;
     if (editingWorker) {
       const updated = await updateWorker(
         editingWorker.id,
@@ -1021,8 +1043,7 @@ export function useSchedulerHandlers() {
         editingWorker.updatedAt,
       );
       if (updated.success) {
-        setWorkerForm(EMPTY_WORKER_FORM);
-        setEditingWorker(null);
+        clearWorkerFormIfUnchanged(submitted, true);
         showActionBanner(t('scheduler.edit.saved', { name: trimmedName }), 'success');
       } else {
         const refused = refusedEditState(updated, trimmedName, t);
@@ -1033,7 +1054,7 @@ export function useSchedulerHandlers() {
     }
     const result = await addWorker(trimmedName, trimmedRole, skills, labor);
     if (result.success) {
-      setWorkerForm(EMPTY_WORKER_FORM);
+      clearWorkerFormIfUnchanged(submitted, false);
       // Auto-populate availability and shift forms with the new worker's ID
       setAvailabilityForm((prev) => ({ ...prev, workerId: result.worker.id }));
       setShiftForm((prev) => ({ ...prev, workerId: result.worker.id }));
@@ -1049,20 +1070,20 @@ export function useSchedulerHandlers() {
     } else {
       setWorkerError(result.error ?? t('scheduler.msg.addWorkerFailed'));
     }
-  }, [addWorker, editingWorker, recordTourAction, showActionBanner, t, updateWorker, workerForm, workers.length]);
+  }, [addWorker, clearWorkerFormIfUnchanged, editingWorker, recordTourAction, showActionBanner, t, updateWorker, workerForm, workers.length]);
 
   const handleAddTemplate = useCallback(async () => {
     const read = readTemplateForm(templateForm, t);
     if (!read.ok) { setTemplateError(read.error); return; }
     const { name: trimmedName, role: trimmedRole, start: trimmedStart, end: trimmedEnd, coverage: coverageNum, plannedBreak } = read.value;
     setTemplateError(null);
+    const submitted = templateForm;
     if (editingTemplate) {
       const updated = await updateShiftTemplate(editingTemplate.id, {
         name: trimmedName, role: trimmedRole, startTime: trimmedStart, endTime: trimmedEnd, coverage: coverageNum, ...plannedBreak,
       }, editingTemplate.updatedAt);
       if (updated.success) {
-        setTemplateForm(EMPTY_TEMPLATE_FORM);
-        setEditingTemplate(null);
+        clearTemplateFormIfUnchanged(submitted, true);
         showActionBanner(t('scheduler.edit.saved', { name: trimmedName }), 'success');
       } else {
         const refused = refusedEditState(updated, trimmedName, t);
@@ -1073,7 +1094,7 @@ export function useSchedulerHandlers() {
     }
     const result = await addShiftTemplate(trimmedName, trimmedRole, trimmedStart, trimmedEnd, coverageNum, plannedBreak);
     if (result.success) {
-      setTemplateForm(EMPTY_TEMPLATE_FORM);
+      clearTemplateFormIfUnchanged(submitted, false);
       // Auto-populate shift form with the new template's ID
       setShiftForm((prev) => ({ ...prev, templateId: result.template.id }));
       void trackEvent('template_added', { isFirst: shiftTemplates.length === 0 });
@@ -1087,7 +1108,7 @@ export function useSchedulerHandlers() {
     } else {
       setTemplateError(result.error ?? t('scheduler.msg.addTemplateFailed'));
     }
-  }, [addShiftTemplate, editingTemplate, recordTourAction, shiftTemplates.length, showActionBanner, t, templateForm, updateShiftTemplate]);
+  }, [addShiftTemplate, clearTemplateFormIfUnchanged, editingTemplate, recordTourAction, shiftTemplates.length, showActionBanner, t, templateForm, updateShiftTemplate]);
 
   /**
    * Saves a playbook's templates (or one of them) in one request: all or none (CHG-110).

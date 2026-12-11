@@ -246,6 +246,15 @@ function coverageBoundOf(stages: readonly StageReport[]): number | undefined {
   return finite(bound) ? Math.max(0, Math.floor(bound + 1e-6)) : undefined;
 }
 
+/**
+ * The proof is about the model. When the re-check had to drop a solver assignment, the model allowed
+ * something the rules refuse, so the run is not reported as proven optimal (CHG-127 review). The
+ * coverage bound stays: a model that allows more still bounds what the rules allow.
+ */
+const withdrawProofOnDrop = (report: SolverReport): void => {
+  report.optimal = report.optimal && report.dropped === 0;
+};
+
 export async function optimizeAssignments(
   input: OptimizeInput,
   options: OptimizeOptions = {},
@@ -344,6 +353,7 @@ export async function optimizeAssignments(
       bestScore = score;
     }
   }
+  withdrawProofOnDrop(report);
   if (!best || !bestScore || compareScores(bestScore, greedyScore) > 0) return greedyResult('greedy_better');
   return { ...best, solver: { ...report, engine: 'ilp', score: bestScore } };
 }

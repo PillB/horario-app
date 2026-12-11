@@ -137,6 +137,25 @@ Plus `npm run test:drift` when the change touches dates, times, time zones, labo
 - Lead with the outcome, then the trade-offs (§1.4), then what is still open.
 - A finding you could not fix goes into the PR body and `CLAUDE.md` §11 with its reason.
 
+### 7.1 Writing for people
+
+Pablo, 2026-12-11: "research and avoid slopspeak such as staccato phrases and not x but y and other slop giveaways". This applies to every text a person reads: app strings in every locale, the legal pages, emails and messages to staff, PR bodies, commit messages and replies to Pablo. The repository had no style guide before this section; these rules are it.
+
+Write plain language (plainlanguage.gov, the GOV.UK style guide): the reader's words, short sentences that are whole sentences, the subject doing the action, one idea per sentence, numbers and names exactly as the source has them.
+
+Check every new text against the habits that mark machine-written prose (Wikipedia: "Signs of AI writing", WikiProject AI Cleanup):
+
+- **Negative parallelism.** "Not just X, but Y", "It's not about X, it's about Y", "no solo X, sino Y". Say what the thing is.
+- **Staccato fragments.** "Fast. Fair. Done." Write whole sentences joined by their logic.
+- **Rule of three by reflex.** Three adjectives or three clauses because three sounds finished. List what is true, however many that is.
+- **Stock words.** delve, leverage, empower, seamless, unlock, elevate, unleash, game-changer, cutting-edge, tapestry, testament to, robust (outside engineering), "in today's …"; in Spanish desbloquear, potenciar, sin fisuras, de vanguardia.
+- **Em dashes as a rhythm device.** Use a full stop, a comma or parentheses.
+- **Puffery and empty significance.** "plays a vital role", "a key part of", "stands as". State the fact and its number.
+- **Hedging stacks and false enthusiasm.** "may potentially", "Great question!", "absolutely". Say how sure you are once.
+- **Headline style, emoji and bold in running text.** Bold is for the one word a reader scans for.
+
+Guard: `scripts/__tests__/writingTells.test.ts` counts the stock phrases and the "not just" frame in the English and Spanish strings and fails when a count grows past its baseline. It cannot judge rhythm, so the rest is checked by reading the text aloud before the commit. Lower a baseline in the same change that rewrites old text.
+
 ---
 
 ## 8. Root causes seen so far (retrospective, 2026-11-21)
