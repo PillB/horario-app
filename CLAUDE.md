@@ -275,6 +275,8 @@ Manual assignment with client-side validation, plus auto-assign (suggestions the
 | `PADDLE_PRICE_ESENCIAL_MONTH` / `_YEAR`, `PADDLE_PRICE_PRO_MONTH` / `_YEAR` | Server only | Paddle price ids (`pri_…`), printed by `scripts/paddle/setup.js` |
 | `EXPO_PUBLIC_PADDLE_CLIENT_TOKEN`, `EXPO_PUBLIC_PADDLE_ENV` | Client | Paddle.js token (public) and `sandbox` / `production`, for `/pay` |
 
+Production deploys (CHG-129): `.github/workflows/deploy.yml` runs `scripts/deploy/deploy.sh` after CI passes on `main`, off until the repository variable `HORARIO_DEPLOY_ENABLED` is `true`. The script refuses a Production environment that `scripts/deploy/deployment.js check-env` rejects, migrates before the app, stages the deployment, checks `/deployment.json` and `/api/health`, then promotes. What to create first: `docs/manual-setup/DEPLOY_PRODUCTION.md`.
+
 ---
 
 ## 10. Key Files to Know
