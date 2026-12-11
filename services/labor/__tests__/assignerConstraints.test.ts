@@ -6,7 +6,11 @@ describe('legalConstraintsFor', () => {
     // Spain's weekly rest is a warning (it may be accumulated over 14 days), so it stays out.
     expect(legalConstraintsFor('ES', '2026-10-19')).toEqual({ minRestHoursBetweenShifts: 12, maxDailyHours: 9, maxWeeklyHours: undefined, weeklyRestHours: undefined, weeklyRestDays: undefined });
     expect(legalConstraintsFor('FR', '2026-10-19')).toEqual({ minRestHoursBetweenShifts: 11, maxDailyHours: 10, maxWeeklyHours: 48, weeklyRestHours: 35, weeklyRestDays: undefined });
-    expect(legalConstraintsFor('MX', '2030-01-07')).toEqual({ minRestHoursBetweenShifts: undefined, maxDailyHours: 12, maxWeeklyHours: undefined, weeklyRestHours: 24, weeklyRestDays: undefined });
+    expect(legalConstraintsFor('MX', '2030-01-07')).toEqual({
+      minRestHoursBetweenShifts: undefined, maxDailyHours: 12, maxWeeklyHours: undefined, weeklyRestHours: 24, weeklyRestDays: undefined,
+      // Overtime caps (CHG-127): 4 h a day on at most 4 days, and the weekly cap, dated.
+      overtime: expect.objectContaining({ dailyMax: 4, daysPerWeekMax: 4 }),
+    });
   });
 
   it('leaves warnings out (Peru rest, generic limits)', () => {

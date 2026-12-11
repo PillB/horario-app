@@ -326,6 +326,7 @@ export const it = {
         no_availability: "nessun lavoratore con questo ruolo è disponibile per l'intero turno",
         overlap: 'tutti i lavoratori idonei sono già in questo turno o in uno sovrapposto',
         max_hours: 'tutti i lavoratori idonei supererebbero il limite di ore giornaliere o settimanali',
+        overtime: 'tutti i lavoratori idonei supererebbero gli straordinari consentiti dalla legge (al giorno, giorni o ore a settimana)',
         min_rest: 'tutti i lavoratori idonei violerebbero il riposo minimo tra i turni',
         weekly_rest: 'tutti i lavoratori idonei perderebbero il riposo settimanale',
       },

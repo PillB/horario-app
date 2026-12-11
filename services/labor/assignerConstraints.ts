@@ -4,8 +4,9 @@
  * verdict is a violation become constraints; warnings and premiums are shown
  * by the engine but don't block.
  */
+import type { OvertimeLimits } from '@/services/overtimeLimits';
 import type { LaborConstraints, WeeklyRestDays } from '@/services/shiftAssigner';
-import { resolveDated, resolvePack } from './engine';
+import { DAILY_REST_CAP_HOURS, DEFAULT_SPLIT_SHIFT_GAP_HOURS, resolveDated, resolvePack } from './engine';
 import { applyOverrides } from './overrides';
 import type { DateKey, LocationOverride, RulePack } from './types';
 
@@ -58,6 +59,41 @@ const stricterRestDays = (a: WeeklyRestDays | undefined, b: WeeklyRestDays | und
   return [...new Set(changes)].sort().map((from) => ({ from, value: Math.max(valueOn(a, from), valueOn(b, from)) }));
 };
 
+/** Dated values as plain `{ from, value }` steps, or a number. */
+const datedSteps = (value: number | { from: DateKey; value: number }[]): number | { from: DateKey; value: number }[] =>
+  typeof value === 'number' ? value : value.map((step) => ({ from: step.from, value: step.value }));
+
+/**
+ * Overtime caps, where scheduled hours can turn into overtime (the daily limit's excess is
+ * overtime) and some cap on that overtime is a violation: Mexico (LFT 66) and Brazil (CLT 59).
+ * The weekly cap stops at LFT 66's value. LFT 68 allows up to 4 more hours a week at 3×, but
+ * the worker is not obliged to work them, so auto-assign never plans them.
+ * Daily values and the night window are resolved on the run's date: a test fails when a pack
+ * makes them dated, so that this resolves them per day first.
+ */
+const overtimeLimits = (pack: RulePack, date: DateKey): OvertimeLimits | undefined => {
+  const ordinary = pack.dailyOrdinaryMax;
+  if (!ordinary || ordinary.excess !== 'overtime') return undefined;
+  const caps = {
+    dailyMax: pack.dailyOvertimeMax?.hours,
+    daysPerWeekMax: pack.overtimeDaysPerWeekMax?.days,
+    weeklyMax: pack.weeklyOvertimeMax ? datedSteps(pack.weeklyOvertimeMax.hours) : undefined,
+  };
+  if (caps.dailyMax === undefined && caps.daysPerWeekMax === undefined && caps.weeklyMax === undefined) return undefined;
+  const night = pack.night;
+  const rest = pack.restBetweenShifts ? resolveDated(pack.restBetweenShifts.minHours, date) : DAILY_REST_CAP_HOURS;
+  return {
+    dailyOrdinary: resolveDated(ordinary.hours, date),
+    classification: pack.shiftClassification,
+    nightHour: night?.hourMinutes ? { window: resolveDated(night.window, date), minutes: night.hourMinutes } : undefined,
+    ...caps,
+    weeklyOrdinary: pack.weeklyOrdinaryMax ? datedSteps(pack.weeklyOrdinaryMax.hours) : undefined,
+    mergeGapHours: pack.dutyMergeGapHours ?? DEFAULT_SPLIT_SHIFT_GAP_HOURS,
+    // Plain data for the worker: no cap is left out, not Infinity.
+    maxDutySpanHours: pack.dutyMergeGapHours !== undefined ? undefined : 24 - Math.min(DAILY_REST_CAP_HOURS, rest),
+  };
+};
+
 /**
  * `overrides` are the location's own stricter limits (services/labor/overrides.ts);
  * applied ones are hard limits, so rest, daily and weekly overrides become constraints.
@@ -74,6 +110,7 @@ export const legalConstraintsFor = (
     maxWeeklyHours: isViolation(pack.weeklyMax) ? pack.weeklyMax.hours : undefined,
     weeklyRestHours: isViolation(pack.weeklyRest) ? pack.weeklyRest.minHours : undefined,
     weeklyRestDays: weeklyRestDays(pack),
+    overtime: overtimeLimits(pack, date),
   };
 };
 
@@ -84,4 +121,6 @@ export const mergeConstraints = (business: LaborConstraints | undefined, legal: 
   minRestHoursBetweenShifts: maxDefined(business?.minRestHoursBetweenShifts, legal.minRestHoursBetweenShifts),
   weeklyRestHours: maxDefined(business?.weeklyRestHours, legal.weeklyRestHours),
   weeklyRestDays: stricterRestDays(business?.weeklyRestDays, legal.weeklyRestDays),
+  // The business has no overtime settings of its own; a location override tightens the pack.
+  overtime: legal.overtime,
 });

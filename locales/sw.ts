@@ -315,6 +315,7 @@ export const sw = {
         no_availability: 'hakuna mfanyakazi mwenye jukumu hili anayepatikana kwa zamu nzima',
         overlap: 'wafanyakazi wote wanaostahili tayari wako kwenye zamu hii au zamu inayoingiliana nayo',
         max_hours: 'wafanyakazi wote wanaostahili wangezidi kikomo cha saa za kila siku au kila wiki',
+        overtime: 'wafanyakazi wote wanaostahili wangezidi muda wa ziada unaoruhusiwa na sheria (kwa siku, siku au saa kwa wiki)',
         min_rest: 'wafanyakazi wote wanaostahili wangekiuka muda wa chini wa kupumzika kati ya zamu',
         weekly_rest: 'wafanyakazi wote wanaostahili wangekosa mapumziko yao ya kila wiki',
       },
