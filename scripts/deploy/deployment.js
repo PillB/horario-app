@@ -19,7 +19,8 @@
  *   node scripts/deploy/deployment.js smoke <sha> <deployment url> <dotenv file>
  *       The staged deployment, before it gets the domain: /deployment.json must
  *       name <sha>, and /api/health must say production with auth, database and
- *       (when checkout is on) live billing configured.
+ *       (when checkout is on) live billing configured; sandbox billing passes only
+ *       with HORARIO_ALLOW_TEST_KEYS=1, as check-env does.
  *   node scripts/deploy/deployment.js live-sha <sha> <site url>
  *       Waits until <site>/deployment.json names <sha>. Exit 0 same commit,
  *       1 another commit, 2 unreachable or unreadable.
@@ -213,13 +214,14 @@ function checkProductionEnv(env, { allowTestKeys = false } = {}) {
 }
 
 /** What /api/health must say on the staged deployment before it gets the domain. */
-function checkHealth(payload, { checkoutEnabled }) {
+function checkHealth(payload, { checkoutEnabled, allowTestKeys = false }) {
   if (!payload || typeof payload !== 'object') return ['/api/health did not answer with JSON.'];
   const errors = [];
   if (payload.environment !== 'production') errors.push(`/api/health says environment "${payload.environment}", not "production".`);
   if (payload.authConfigured !== true) errors.push('/api/health says auth is not configured (CLERK_JWKS_URL is missing at run time).');
   if (payload.databaseConfigured !== true) errors.push('/api/health says the database is not configured (EXPO_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing at run time).');
-  if (checkoutEnabled && payload.billing !== 'live') {
+  const billingOk = payload.billing === 'live' || (allowTestKeys && payload.billing === 'sandbox');
+  if (checkoutEnabled && !billingOk) {
     errors.push(`Checkout is on, but /api/health says billing is "${payload.billing}". Set PADDLE_API_KEY (pdl_live_apikey_...), PADDLE_WEBHOOK_SECRET and the four PADDLE_PRICE_ ids in Vercel (Production).`);
   }
   return errors;
@@ -308,7 +310,10 @@ async function smoke(sha, base, env, { fetchImpl, attempts = 6, intervalMs = 5_0
   if (commit.code !== 0) return [`The staged deployment does not serve ${sha}: ${commit.detail}.`];
   const health = await getJson(`${base.replace(/\/$/, '')}/api/health`, headers, fetchImpl);
   if (!health.body) return [`/api/health on the staged deployment: ${describe(health)}.`];
-  return checkHealth(health.body, { checkoutEnabled: env.EXPO_PUBLIC_CHECKOUT_ENABLED === '1' });
+  return checkHealth(health.body, {
+    checkoutEnabled: env.EXPO_PUBLIC_CHECKOUT_ENABLED === '1',
+    allowTestKeys: process.env.HORARIO_ALLOW_TEST_KEYS === '1',
+  });
 }
 
 const intEnv = (name, fallback) => {

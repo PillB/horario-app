@@ -17,7 +17,7 @@ const deploy = require('../deploy/deployment.js') as {
   parseDotenv: (text: string) => Record<string, string>;
   clerkKeyHost: (key: string) => { mode: string; host: string } | null;
   checkProductionEnv: (env: Record<string, string>, opts?: { allowTestKeys?: boolean }) => string[];
-  checkHealth: (payload: unknown, opts: { checkoutEnabled: boolean }) => string[];
+  checkHealth: (payload: unknown, opts: { checkoutEnabled: boolean; allowTestKeys?: boolean }) => string[];
   writeDeployment: (dir: string, env: Record<string, string>, now?: Date) => { commit: string | null };
   deploymentUrlFrom: (stdout: string) => string | null;
   waitForCommit: (
@@ -156,6 +156,12 @@ describe('checkHealth', () => {
     expect(deploy.checkHealth({ ...ok, billing: 'live' }, { checkoutEnabled: true })).toEqual([]);
     expect(deploy.checkHealth(ok, { checkoutEnabled: true }).join()).toContain('billing');
     expect(deploy.checkHealth({ ...ok, billing: 'sandbox' }, { checkoutEnabled: true }).join()).toContain('sandbox');
+  });
+
+  // The documented test-key launch: check-env accepts sandbox keys, so the smoke check must too (review on PR 77).
+  it('accepts sandbox billing only with the test-key override, and never billing that is off', () => {
+    expect(deploy.checkHealth({ ...ok, billing: 'sandbox' }, { checkoutEnabled: true, allowTestKeys: true })).toEqual([]);
+    expect(deploy.checkHealth({ ...ok, billing: 'off' }, { checkoutEnabled: true, allowTestKeys: true }).join()).toContain('billing');
   });
 
   it.each([
