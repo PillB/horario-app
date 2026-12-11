@@ -216,6 +216,78 @@ describe('the compliance panel and labor cost read the break', () => {
   });
 });
 
+describe('clock changes: auto-assign and the engine place the break the same way (CHG-128 review)', () => {
+  const engineMinutes = (date: string, template: ShiftTemplate, tz: string): number => {
+    const r = evaluateShifts({ jurisdiction: 'US-CA', timeZone: tz }, { id: 'ana' }, [templateLaborShift('s', date, template, tz)]);
+    return (r.pay.regularHours + r.pay.overtime.reduce((n, b) => n + b.hours, 0)) * 60;
+  };
+  const assignerMinutes = (date: string, template: ShiftTemplate, tz: string): number => {
+    const at = timelineFor({ date, templates: [template], workers: [], existingRoster: [], timeZone: tz });
+    return spanWorked(shiftInterval(template, date, at));
+  };
+
+  it('the reviewer case: New York, 8 Mar 2026, 02:30-04:00 with a 15 min break at 03:00 is 15 min worked in both', () => {
+    // 02:30 does not exist that night; the shift starts at 03:30 EDT and lasts 30 min, and the
+    // break, due before the start, starts with the shift.
+    const t = tpl('gap', '02:30', '04:00', { breakMinutes: 15, breakStart: '03:00' });
+    expect(assignerMinutes('2026-03-08', t, 'America/New_York')).toBe(15);
+    expect(engineMinutes('2026-03-08', t, 'America/New_York')).toBeCloseTo(15, 6);
+  });
+
+  it('agrees on every template around both changes in three zones', () => {
+    const zones: [string, string[]][] = [
+      ['America/New_York', ['2026-03-07', '2026-03-08', '2026-10-31', '2026-11-01']],
+      ['Europe/Berlin', ['2026-03-28', '2026-03-29', '2026-10-24', '2026-10-25']],
+      ['America/Santiago', ['2026-04-04', '2026-04-05', '2026-09-05', '2026-09-06']],
+    ];
+    let seed = 7;
+    const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    let compared = 0;
+    for (const [tz, dates] of zones) {
+      for (const date of dates) {
+        for (let i = 0; i < 40; i++) {
+          const start = next(96) * 15;
+          const length = 60 + next(40) * 15;
+          const minutes = 5 + next(12) * 5;
+          if (minutes + 2 > length) continue;
+          const at = (start + 1 + next(length - minutes - 1)) % 1440;
+          const t = tpl('r', hhmm(start), hhmm(start + length), { breakMinutes: minutes, breakStart: hhmm(at) });
+          if (!plannedBreak(t)) continue;
+          expect({ tz, date, t: `${t.start}-${t.end} ${t.breakStart}+${minutes}`, m: assignerMinutes(date, t, tz) })
+            .toEqual({ tz, date, t: `${t.start}-${t.end} ${t.breakStart}+${minutes}`, m: Math.round(engineMinutes(date, t, tz)) });
+          compared++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(300);
+  });
+
+  it('agrees for every start and break around each skipped hour, quarter hour by quarter hour', () => {
+    // [zone, date of the spring-forward change, wall minute where the skipped hour starts]
+    const gaps: [string, string, number][] = [['America/New_York', '2026-03-08', 120], ['Europe/Berlin', '2026-03-29', 120], ['America/Santiago', '2026-09-06', 0]];
+    const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    let compared = 0;
+    for (const [tz, changeDay, gap] of gaps) {
+      // Shifts starting up to 3 h before the skipped hour (on the evening before when it starts at midnight).
+      for (let rel = -180; rel <= 60; rel += 15) {
+        const date = gap + rel < 0 ? addDaysToKey(changeDay, -1) : changeDay;
+        const start = (gap + rel + 1440) % 1440;
+        for (const length of [90, 240]) {
+          for (let off = 15; off + 15 < length + 60; off += 15) {
+            const t = tpl('g', hhmm(start), hhmm(start + length), { breakMinutes: 15, breakStart: hhmm(start + off) });
+            if (!plannedBreak(t)) continue;
+            expect({ tz, t: `${date} ${t.start}-${t.end} ${t.breakStart}`, m: assignerMinutes(date, t, tz) })
+              .toEqual({ tz, t: `${date} ${t.start}-${t.end} ${t.breakStart}`, m: Math.round(engineMinutes(date, t, tz)) });
+            compared++;
+          }
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(200);
+  });
+});
+
 describe('auto-assign counts the hours worked', () => {
   const lunch = tpl('lunch', '08:00', '17:00', { breakMinutes: 60, breakStart: '13:00' });
   const date = '2026-12-07';

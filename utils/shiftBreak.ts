@@ -17,7 +17,7 @@
  * (20261211000124_template_breaks.sql) and the time arithmetic below, which every
  * hours total, the compliance panel and auto-assign use.
  */
-import { zonedShiftSpan } from '@/utils/zonedTime';
+import { parseHHMM, zonedShiftSpan, zonedToUtc } from '@/utils/zonedTime';
 
 /** The longest break a template may plan, in minutes. */
 export const BREAK_MINUTES_MAX = 240;
@@ -109,18 +109,26 @@ export const spanWorked = (span: Span & { breaks?: readonly Span[] }): number =>
 
 /**
  * The template's break when the shift starts on `dateKey` in `timeZone`, in epoch
- * milliseconds, for the labor engine (null when it plans none). The start is read on
- * the wall clock like the shift's own end (zonedShiftSpan), the length is elapsed time.
+ * milliseconds, for the labor engine (null when it plans none or nothing of it falls in the
+ * shift). Same arithmetic as the assigner's `shiftInterval`: the start is the break's wall
+ * time on the shift's timeline (a time in a spring-forward gap reads as just after it), never
+ * before the shift starts; the length is elapsed time, clipped at the shift's end. So the
+ * compliance panel, labor cost and auto-assign count the same minutes (CHG-128 review: on a
+ * spring-forward night the break was placed after the shift and lost).
  */
 export const zonedTemplateBreak = (
   dateKey: string,
   template: { start: string; end: string } & TemplateBreakFields,
   timeZone: string,
+  shift: Span = zonedShiftSpan(dateKey, template.start, template.end, timeZone),
 ): (Span & { paid: boolean }) | null => {
   const b = plannedBreak(template);
   if (!b) return null;
-  const start = zonedShiftSpan(dateKey, template.start, b.start, timeZone).end;
-  return { start, end: start + b.minutes * 60_000, paid: b.paid };
+  let at = parseHHMM(b.start);
+  if (at <= parseHHMM(template.start)) at += 1440;
+  const start = Math.max(shift.start, zonedToUtc(dateKey, at, timeZone));
+  const end = Math.min(shift.end, start + b.minutes * 60_000);
+  return end > start ? { start, end, paid: b.paid } : null;
 };
 
 /** A validated break as the request and template fields (undefined = not sent: no fields). */
@@ -175,6 +183,6 @@ export const templateLaborShift = (
   timeZone: string,
 ): { id: string; start: number; end: number; breaks?: (Span & { paid: boolean })[] } => {
   const span = zonedShiftSpan(dateKey, template.start, template.end, timeZone);
-  const b = zonedTemplateBreak(dateKey, template, timeZone);
+  const b = zonedTemplateBreak(dateKey, template, timeZone, span);
   return { id, start: span.start, end: span.end, ...(b ? { breaks: [b] } : {}) };
 };
