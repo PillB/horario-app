@@ -54,6 +54,8 @@ const mockData: {
 
 const mockUpdateWorker = jest.fn();
 const mockUpdateTemplate = jest.fn();
+const mockAddTemplate = jest.fn();
+const mockAddWorker = jest.fn();
 const mockAddShifts = jest.fn();
 const mockAddShift = jest.fn();
 const mockAddAvailabilityDays = jest.fn();
@@ -68,14 +70,14 @@ const mockRefreshUsage = jest.fn();
 jest.mock('@/hooks/useWorkers', () => ({
   useWorkers: () => ({
     workers: mockData.workers, formerWorkers: mockData.formerWorkers, loading: false, loaded: true, error: null, truncated: false,
-    addWorker: jest.fn(), updateWorker: mockUpdateWorker, addAvailability: jest.fn(), addAvailabilityDays: mockAddAvailabilityDays,
+    addWorker: mockAddWorker, updateWorker: mockUpdateWorker, addAvailability: jest.fn(), addAvailabilityDays: mockAddAvailabilityDays,
     removeWorker: mockRemoveWorker, restoreWorker: mockRestoreWorker, removeAvailability: jest.fn(), refresh: jest.fn(),
   }),
 }));
 jest.mock('@/hooks/useShiftTemplates', () => ({
   useShiftTemplates: () => ({
     shiftTemplates: mockData.templates, loading: false, loaded: true, error: null, truncated: false,
-    addShiftTemplate: jest.fn(), updateShiftTemplate: mockUpdateTemplate, removeShiftTemplate: jest.fn(), refresh: jest.fn(),
+    addShiftTemplate: mockAddTemplate, updateShiftTemplate: mockUpdateTemplate, removeShiftTemplate: jest.fn(), refresh: jest.fn(),
   }),
 }));
 jest.mock('@/hooks/useRoster', () => ({
@@ -371,6 +373,72 @@ describe('availability for several days (F-5)', () => {
       await screen.h.handleAvailabilitySubmit();
     });
     expect(screen.h.availabilityForm).toMatchObject({ workerId: 'W-1', day: '' });
+    screen.unmount();
+  });
+});
+
+// ─── Template saves that answer late (PR 74 browser test) ───────────────────
+
+describe('a template save that answers late', () => {
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => { resolve = r; });
+    return { promise, resolve };
+  };
+
+  it('keeps the edit form that Edit filled while the add was in flight', async () => {
+    mockData.templates = [T1];
+    const answer = deferred<{ success: true; template: { id: string } }>();
+    mockAddTemplate.mockReturnValueOnce(answer.promise);
+    const screen = await render();
+    act(() => screen.h.updateTemplateField('name')('Late'));
+    act(() => screen.h.updateTemplateField('role')('Cook'));
+    let saving!: Promise<void>;
+    act(() => { saving = screen.h.handleAddTemplate(); });
+    act(() => screen.h.handleEditTemplate('t1'));
+    await act(async () => {
+      answer.resolve({ success: true, template: { id: 't2' } });
+      await saving;
+    });
+    expect(screen.h.templateForm).toMatchObject({ name: 'Morning', role: 'Barista', start: '08:00', end: '14:00', coverage: '3' });
+    expect(screen.h.editingTemplateId).toBe('t1');
+    screen.unmount();
+  });
+
+  it('clears the form when it still shows what was sent, after an add and after an edit', async () => {
+    mockData.templates = [T1];
+    mockAddTemplate.mockResolvedValueOnce({ success: true, template: { id: 't2' } });
+    mockUpdateTemplate.mockResolvedValueOnce({ success: true });
+    const screen = await render();
+    act(() => screen.h.updateTemplateField('name')('Late'));
+    act(() => screen.h.updateTemplateField('role')('Cook'));
+    await act(async () => { await screen.h.handleAddTemplate(); });
+    expect(screen.h.templateForm.name).toBe('');
+    act(() => screen.h.handleEditTemplate('t1'));
+    await act(async () => { await screen.h.handleAddTemplate(); });
+    expect(screen.h.templateForm.name).toBe('');
+    expect(screen.h.editingTemplateId ?? null).toBeNull();
+    screen.unmount();
+  });
+});
+
+describe('a worker save that answers late', () => {
+  it('keeps the edit form that Edit filled while the add was in flight', async () => {
+    mockData.workers = [W1];
+    let resolve!: (v: { success: true; worker: typeof W1 }) => void;
+    mockAddWorker.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    const screen = await render();
+    act(() => screen.h.updateWorkerField('name')('Luis'));
+    act(() => screen.h.updateWorkerField('role')('Barista'));
+    let saving!: Promise<void>;
+    act(() => { saving = screen.h.handleAddWorker(); });
+    act(() => screen.h.handleEditWorker('w1'));
+    await act(async () => {
+      resolve({ success: true, worker: { ...W1, id: 'w2', name: 'Luis' } });
+      await saving;
+    });
+    expect(screen.h.workerForm).toMatchObject({ name: 'Ana', role: 'Barista' });
+    expect(screen.h.editingWorkerId).toBe('w1');
     screen.unmount();
   });
 });
