@@ -89,6 +89,14 @@ test('asks for each missing setting in order, trims pasted whitespace, and never
   expect([...at].sort((a, b) => a - b)).toEqual(at);
 });
 
+test('keeps the database password exactly as typed, spaces included, but drops a pasted line ending', () => {
+  const answers = ['vt', 'team_9', 'prj_9', 'sbp_1', 'refrefref1', ' correct horse battery staple \r', 'https://site.example', ''].join('\n');
+  const r = run(answers);
+  expect(r.status).toBe(0);
+  expect(r.ran?.SUPABASE_DB_PASSWORD).toBe(' correct horse battery staple ');
+  expect(r.out).not.toMatch(/horse/);
+});
+
 test('only the settings not already set are asked for', () => {
   const r = run('prj_only\n', { ...ALL_SET, VERCEL_PROJECT_ID: '' });
   expect(r.status).toBe(0);

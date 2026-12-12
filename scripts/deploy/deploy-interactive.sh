@@ -37,7 +37,9 @@ fi
 $(printf '  - %s\n' "${missing_tools[@]}")
 Nothing was asked and nothing was deployed."
 
-# name | secret? | where it comes from (shown in the prompt)
+# name | kind | where it comes from (shown in the prompt)
+# kind: plain (shown, edges trimmed), secret (hidden, edges trimmed), exact (hidden, kept as typed:
+# a database password may begin, end or be full of spaces, so only a pasted line ending is dropped)
 settings=(
   "VERCEL_TOKEN|secret|Vercel token (Account Settings > Tokens)"
   "VERCEL_ORG_ID|plain|Vercel team id, team_... (Project Settings > General)"
@@ -47,7 +49,7 @@ if ! on HORARIO_SKIP_MIGRATIONS; then
   settings+=(
     "SUPABASE_ACCESS_TOKEN|secret|Supabase personal access token (Account > Access Tokens)"
     "SUPABASE_PROD_PROJECT_REF|plain|Supabase project ref of the database the site uses (Project Settings > General)"
-    "SUPABASE_DB_PASSWORD|secret|that project's database password"
+    "SUPABASE_DB_PASSWORD|exact|that project's database password"
   )
 fi
 on HORARIO_SKIP_LIVE_CHECK || settings+=("HORARIO_PRODUCTION_URL|plain|the site's address, https://...")
@@ -69,14 +71,18 @@ for entry in "${to_ask[@]+"${to_ask[@]}"}"; do
   IFS='|' read -r name kind label <<< "$entry"
   printf '%s: ' "$label" >&2
   value=""
-  if [ "$kind" = secret ]; then
+  if [ "$kind" = plain ]; then
+    IFS= read -r -u 3 value || true
+  else
     IFS= read -rs -u 3 value || true
     printf '(hidden)\n' >&2
-  else
-    IFS= read -r -u 3 value || true
   fi
-  # A pasted value often carries a trailing space or newline.
-  value="$(printf '%s' "$value" | tr -d '[:space:]')"
+  value="${value%$'\r'}"
+  if [ "$kind" != exact ]; then
+    # Tokens, ids and addresses never hold spaces; a pasted one often carries some at the edges.
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+  fi
   if [ -z "$value" ]; then
     empty+=("$name")
   else

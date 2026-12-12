@@ -20,6 +20,8 @@
 
 **Trade-offs:** each deploy from the Mac asks for the tokens again; settings exported in the shell first are used without asking. The first deploy can run on Clerk development keys and the dev database with `HORARIO_ALLOW_TEST_KEYS=1`, which is a preview for the owner, not a site for real businesses.
 
+**Review fix (Codex on PR 83, verified):** the wrapper removed every space from every answer, so a database password with spaces reached Supabase changed. Tokens, ids and the address now lose only spaces at their edges; the database password is kept exactly as typed apart from a pasted line ending. Test: a password ' correct horse battery staple ' arrives unchanged (fails on the old code).
+
 ---
 
 ### CHG-134 — 2026-12-12 UTC
