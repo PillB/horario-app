@@ -9,10 +9,63 @@
 --
 -- Time to first published week is measured from the database, not from the device: from the
 -- account's trial row (written once, when the account first opens a gated screen) to the first
--- moment one of its shifts became Published (roster.published_at, set by trigger). So it counts
--- every account, phones included, whatever their app events did.
+-- moment one of its shifts became Published. So it counts every account, phones included,
+-- whatever their app events did.
+--
+-- That first moment is kept in its own table, account_first_publish, written once per account by
+-- a trigger on roster and never changed. roster.published_at cannot serve: the
+-- roster_set_published_at trigger moves it when a published shift is edited and clears it on
+-- Draft, so the minimum over the roster would rewrite an account's activation time (review of
+-- PR 84). Accounts that published before this migration are backfilled from the current
+-- roster.published_at, the best record that exists; an account whose earlier published shifts
+-- were since edited, unpublished or deleted gets a later time or none, and that is stated.
 
 create index if not exists app_events_event_received_idx on public.app_events (event, received_at desc);
+
+create table if not exists public.account_first_publish (
+  account_id text primary key,
+  first_published_at timestamptz not null default now()
+);
+
+alter table public.account_first_publish enable row level security;
+
+revoke all on public.account_first_publish from anon, authenticated, service_role;
+grant select on public.account_first_publish to authenticated, service_role;
+
+drop policy if exists "Tenant reads own rows" on public.account_first_publish;
+create policy "Tenant reads own rows" on public.account_first_publish
+  for select to authenticated
+  using (account_id = (select private.current_account_id()));
+
+-- Written only by this trigger function (SECURITY DEFINER, since the roster's writers hold no
+-- privilege on the table). ON CONFLICT DO NOTHING keeps the first value forever.
+create or replace function private.record_first_publish()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.account_first_publish (account_id, first_published_at)
+  values (new.account_id, coalesce(new.published_at, now()))
+  on conflict (account_id) do nothing;
+  return null;
+end;
+$$;
+
+revoke all on function private.record_first_publish() from public, anon, authenticated;
+
+drop trigger if exists roster_record_first_publish on public.roster;
+create trigger roster_record_first_publish
+  after insert or update of status on public.roster
+  for each row when (new.status = 'Published')
+  execute function private.record_first_publish();
+
+insert into public.account_first_publish (account_id, first_published_at)
+select account_id, min(published_at) from public.roster
+where published_at is not null
+group by account_id
+on conflict (account_id) do nothing;
 
 create or replace function public.ops_health(p_days integer default 7)
 returns jsonb
@@ -60,9 +113,8 @@ begin
     having min(created_at) >= since
   ),
   first_publish as (
-    select s.account_id, s.started_at, min(r.published_at) as published_at
-    from started s left join public.roster r on r.account_id = s.account_id and r.published_at is not null
-    group by s.account_id, s.started_at
+    select s.account_id, s.started_at, f.first_published_at as published_at
+    from started s left join public.account_first_publish f on f.account_id = s.account_id
   ),
   activation as (
     select count(*) as accounts_started,

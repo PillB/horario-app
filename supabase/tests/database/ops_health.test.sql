@@ -3,7 +3,7 @@
 -- admin screen and its alerts read. Run with: supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(25);
 
 -- ── App events: solver, forecast, crashes; one of each kind outside the 7-day window ──
 insert into public.app_events (id, account_id, user_hash, event, props, platform, client_ts, received_at) values
@@ -45,6 +45,32 @@ insert into public.roster (id, account_id, date, worker_id, template_id, status)
   -- A draft is not a published week.
   ('00000000-0000-0000-0000-0000000003c4', 'acct_none', current_date + 3, '00000000-0000-0000-0000-0000000003a4', '00000000-0000-0000-0000-0000000003b4', 'Draft');
 
+-- ── The first publish is kept once and never moves ──
+select is((select count(*)::int from public.account_first_publish where account_id in ('acct_fast', 'acct_slow', 'acct_old', 'acct_none')), 3,
+  'a publish records the account once; a draft records nothing');
+-- acct_fast published 5 minutes after its trial started (set back by hand: inside one test
+-- transaction now() does not move). Then its shift is moved to another day, which resets
+-- roster.published_at, and finally put back to Draft, which clears it.
+update public.account_first_publish set first_published_at = now() - interval '5 minutes' where account_id = 'acct_fast';
+update public.roster set date = current_date + 4 where id = '00000000-0000-0000-0000-0000000003c1';
+select is((select first_published_at from public.account_first_publish where account_id = 'acct_fast'), now() - interval '5 minutes',
+  'moving a published shift does not move the first publish');
+update public.roster set status = 'Draft' where id = '00000000-0000-0000-0000-0000000003c1';
+select is((select published_at from public.roster where id = '00000000-0000-0000-0000-0000000003c1'), null::timestamptz,
+  'unpublishing clears roster.published_at (the reason it cannot measure activation)');
+select is((select first_published_at from public.account_first_publish where account_id = 'acct_fast'), now() - interval '5 minutes',
+  'unpublishing keeps the first publish');
+update public.roster set status = 'Published' where id = '00000000-0000-0000-0000-0000000003c1';
+select is((select first_published_at from public.account_first_publish where account_id = 'acct_fast'), now() - interval '5 minutes',
+  'publishing again keeps the first publish');
+update public.roster set status = 'Draft' where id = '00000000-0000-0000-0000-0000000003c1';
+
+select ok(not has_table_privilege('authenticated', 'public.account_first_publish', 'insert'), 'a signed-in user cannot write the first publish');
+select ok(not has_table_privilege('service_role', 'public.account_first_publish', 'insert')
+          and not has_table_privilege('service_role', 'public.account_first_publish', 'update')
+          and not has_table_privilege('service_role', 'public.account_first_publish', 'delete'),
+  'nor can the proxy: only the roster trigger writes it');
+
 -- ── Who may call it ──
 select ok(not has_function_privilege('anon', 'public.ops_health(integer)', 'execute'), 'anon cannot read platform health');
 select ok(not has_function_privilege('authenticated', 'public.ops_health(integer)', 'execute'), 'a signed-in user cannot read platform health');
@@ -67,8 +93,9 @@ select is((select (j->'crashes'->'groups'->0->>'businesses')::int from h), 2, 'w
 select is((select (j->'crashes'->'groups'->0->>'reports')::int from h), 3, 'and its report count');
 
 select is((select (j->'activation'->>'accounts_started')::int from h), 3, 'accounts started in the window (the 30-day-old trial left out)');
-select is((select (j->'activation'->>'accounts_published')::int from h), 2, 'accounts that published a shift; a draft does not count');
-select is((select (j->'activation'->>'median_minutes')::numeric from h), 95.0, 'median minutes from trial start to first published shift (10 and 180)');
+select is((select (j->'activation'->>'accounts_published')::int from h), 2, 'accounts that published a shift, one since unpublished; a draft does not count');
+select is((select (j->'activation'->>'within_15_min')::int from h), 1, 'the account that published 5 minutes in counts within 15 minutes');
+select is((select (j->'activation'->>'median_minutes')::numeric from h), 92.5, 'median minutes from trial start to first publish (5 and 180), unchanged by later edits');
 
 select throws_ok('select public.ops_health(0)', '22023', null, 'a window of 0 days is refused');
 

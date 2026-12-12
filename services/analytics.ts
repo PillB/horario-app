@@ -140,6 +140,16 @@ function toTransport(event: string, props: BaseProps, ts: number): TransportEven
   return { id: newUuid(), event, props: clean.props, ts };
 }
 
+/**
+ * The event as the transport would send it, with the base props merged in, without queueing it.
+ * Crash reporting uses it to store a fatal crash for the next launch under a fixed id, so a
+ * report sent twice is stored once (the server ignores a repeated id).
+ */
+export function prepareEvent(event: AnalyticsEvent, props: BaseProps): TransportEvent | null {
+  const now = Date.now();
+  return toTransport(event, { ..._baseProps, platform: Platform.OS, timestamp: now, ...props }, now);
+}
+
 const STORAGE_KEY = 'horario:analytics:events';
 const MAX_EVENTS = 200;
 

@@ -46,7 +46,7 @@ Events that measure quality on real use:
 
 - `solver_run`: `engine`, `fallback_reason`, `optimal`, `solve_ms`, `wall_ms`, `positions`, `coverage_bound`. Sent for every auto-schedule.
 - `forecast_checked`: one per role per forecast. Fields: `model`, `history_days`, `weeks`, `mean_abs_error`, `mase`, `naive_mase`, `planned_hit`, `coverage`, `interval_level`. These are the numbers from the 8-week check on the Demand step.
-- `client_error` (CHG-137, `services/errorReporting.ts`): `source` (`render` from `ErrorBoundary`, `uncaught` from window `error` on web or React Native's global handler on phones, `promise` from unhandled rejections on web), `name`, `message` (cut to 120 characters, e-mail addresses and runs of 6 or more digits masked), `frame` (first stack frame as file:line, no host or query). One report per distinct error and at most 20 per app session.
+- `client_error` (CHG-137, `services/errorReporting.ts`): `source` (`render` from `ErrorBoundary`, `uncaught` from window `error` on web or React Native's global handler on phones, `promise` from unhandled rejections on web), `name`, `message` (cut to 120 characters, e-mail addresses and runs of 6 or more digits masked), `frame` (first stack frame as file:line, no host or query). One report per distinct error and at most 20 per app session. A fatal error on a phone is also stored on the device and sent again on the next 3 launches under the same id (the server keeps one copy); React Native's crash waits up to 1 s for it.
 - The funnel: `signup_submitted`, `onboarding_step_completed`, `first_schedule_published`, `schedule_published`, `auto_assign_used`, `upgrade_cta_tapped`, …
 
 ## Queries (Supabase SQL editor, service role)
@@ -82,7 +82,7 @@ group by 1 order by 2 desc;
 
 ## Platform health on /admin (CHG-138)
 
-`public.ops_health(p_days)` (migration `20261212000126`, service role only, 1 to 90 days) returns one JSON summary across every account: event volume and phone share; solver runs, real failures (`solver_error`, `no_solution`, `timeout`, `worker_error`; `no_solver` on phones and `greedy_better` are not failures), failure rate and p95 wall time; forecast checks, plan coverage and MASE against seasonal naive; the ten widest crash groups; and activation, from an account's trial row to its first published shift. The proxy action `adminOpsHealth` (platform admins only) adds alerts from `server/opsHealth.ts` `HEALTH_RULES`, and `components/admin/OpsHealthCard.tsx` shows them first on `/admin`.
+`public.ops_health(p_days)` (migration `20261212000126`, service role only, 1 to 90 days) returns one JSON summary across every account: event volume and phone share; solver runs, real failures (`solver_error`, `no_solution`, `timeout`, `worker_error`; `no_solver` on phones and `greedy_better` are not failures), failure rate and p95 wall time; forecast checks, plan coverage and MASE against seasonal naive; the ten widest crash groups; and activation, from an account's trial row to its first published shift, read from `account_first_publish` (written once per account by a roster trigger, so later edits and unpublishing do not move it). The proxy action `adminOpsHealth` (platform admins only) adds alerts from `server/opsHealth.ts` `HEALTH_RULES`, and `components/admin/OpsHealthCard.tsx` shows them first on `/admin`.
 
 | Alert | Fires when | Smallest sample |
 |---|---|---|
