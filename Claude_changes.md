@@ -49,6 +49,48 @@
 
 **Trade-offs:** the first frame of a production web crash names the bundle file, not the source line, until source maps go to a tracker. A message is masked for e-mail addresses and long numbers only; a person's name in an error message would still be sent, cut to 120 characters. A crash storm past 20 distinct errors in one session is not counted beyond the 20th. Events dropped by the old bug are gone; counts before this change undercount phones entirely and web onboarding partly.
 
+---
+
+### CHG-135 — 2026-12-12 UTC
+**Type:** Docs and deploy tooling (owner: "Does each project have a runbook and deploy procedure? Give me the validated and complete and ready to paste to terminal code ... to deploy each website/app if needed")
+
+**Checked against main (b67150c):** `docs/manual-setup/DEPLOY_PRODUCTION.md` and `scripts/deploy/deploy.sh` agree with each other and with `deploy.yml`. Two statements were wrong: the doc spoke of "the existing `horario-app` project" in Vercel, and said the CSP "already expects" horario.app. No Horario deployment exists: GitHub has no Vercel deployment for any commit, the deploy job is skipped on every run (`HORARIO_DEPLOY_ENABLED` unset), `horario-app.vercel.app` serves an unrelated app, and `horario.app` serves a Brazilian salon scheduler of another company (both opened in a browser on 2026-12-12).
+
+**Changed:**
+- `scripts/deploy/deploy-interactive.sh` (new): for a deploy from one's own computer. It checks the tools first (node, git, the Supabase CLI unless migrations are skipped) and stops with install hints before asking anything; it installs nothing. Then it asks only for the deploy settings missing from the environment, in bash whatever the login shell (zsh on a Mac), reads tokens and the password without echo, strips pasted whitespace, lists every empty answer in one stop, and runs `deploy.sh` unchanged. With every setting set it needs no terminal. Prompts go to fd 2, not `/dev/stderr`, which fails when stderr is a pipe in some environments (found by the test).
+- `DEPLOY_PRODUCTION.md`: the two wrong statements fixed; "Where it stands" (what exists, what a first deploy needs, in order) and "From your Mac" (the paste block: cd, fetch, checkout main, pull --ff-only, npm ci, the wrapper; and a block that compares main with what the site serves).
+- `scripts/__tests__/deployInteractive.test.ts` (8 tests): the wrapper copied next to a fake deploy.sh that records its environment. All set: no question, settings handed over. Missing: asked in order, trimmed, secrets never printed (three "(hidden)"). Only missing ones asked. Empty answers: stop naming each, deploy not run. Missing Supabase CLI: stop before any question. `HORARIO_SKIP_MIGRATIONS=1`: no Supabase CLI or questions. No terminal: stop. The runbook's two paste blocks pass `bash -n` and run the wrapper after updating main.
+
+**Rejected:** `read -p` prompts inside the pasted block (zsh's `read -p` means something else, so the block would break on a Mac); writing the answers to a `.env` file for reuse (a token on disk outlives the deploy); having the wrapper install the Supabase CLI or Vercel CLI (installs on the owner's machine need their yes; deploy.sh already runs a pinned Vercel CLI through npx).
+
+**Trade-offs:** each deploy from the Mac asks for the tokens again; settings exported in the shell first are used without asking. The first deploy can run on Clerk development keys and the dev database with `HORARIO_ALLOW_TEST_KEYS=1`, which is a preview for the owner, not a site for real businesses.
+
+**Review fix (Codex on PR 83, verified):** the wrapper removed every space from every answer, so a database password with spaces reached Supabase changed. Tokens, ids and the address now lose only spaces at their edges; the database password is kept exactly as typed apart from a pasted line ending. Test: a password ' correct horse battery staple ' arrives unchanged (fails on the old code).
+
+---
+
+### CHG-134 — 2026-12-12 UTC
+**Type:** SECURITY (owner: "analyze the top labs report in each project and ensure we reach top marks in each dimension and fix each open or pending issue")
+
+**Finding the report:** no report called "top labs" exists for Horario. Searched: the repository (every tracked file), this channel's files, the original Horario project's 190 files, Pablo's earlier sessions and claude.ai chats, and GitHub code search over his repositories. The closest documents are the scored audits in the original project: `qa/research-audit-2026-10-28.md` (30 claims, 13 pack corrections, 11 security sources), `product/blind-pair-ratings-deploy-check-2026-11-24.md` and the red-team walkthroughs. Every pack correction in the research audit is in the code (`services/labor/__tests__/openItems.test.ts`), and the blind-pair finding (one auto-schedule filled one day) was closed in CHG-108. One item of the research audit was still open: "a CI gate that fails when any table has RLS disabled", with an anon write sweep and authorization-matrix checks.
+
+**What the catalog showed** (all 40 migrations applied to a local PostgreSQL 16 with Supabase's roles and default privileges): RLS is on for all 27 public tables, anon holds nothing, and every policy is the tenant read policy. Two leftovers from Supabase's default `grant all`: authenticated kept TRIGGER and REFERENCES on 20 tables (migrations revoked only insert, update and delete), and anon and authenticated kept USAGE, SELECT and UPDATE on six id sequences (UPDATE allows `setval`). Nothing in the app uses them; RLS does not cover either.
+
+**Change:**
+- `supabase/tests/database/catalog_privileges.test.sql`, 11 pgTAP checks over the whole catalog, each listing its offenders on failure: RLS on every public table; no anon privilege on any relation; only SELECT for authenticated; every policy is the tenant read policy; a table readable by authenticated has that policy; readable views are `security_invoker`; no SECURITY DEFINER function in public or private is executable by anon or authenticated; every one pins `search_path`; no sequence grants; a new table and a new sequence start with no grant.
+- Migration `20261212000125_least_privilege_grants.sql`: revokes TRUNCATE, REFERENCES and TRIGGER on all public tables and all privileges on public sequences from anon and authenticated, and changes the postgres role's default privileges in public so a later table or sequence starts with none. Function defaults are unchanged (every definer function already revokes EXECUTE; check 7 enforces it). Idempotent; applied twice locally.
+
+**Tests:** red first (checks 3, 9, 10, 11 failed on main's schema with the offender lists above), green after the migration. Each check was then broken on purpose with its own mutant (a table without RLS, a TRIGGER grant, an anon SELECT, an open policy, a readable table without policy, a definer view, an exposed definer function, a definer function without search_path, a sequence grant, a default table grant): each mutant failed exactly its own check, and the clean schema passed 11 of 11. All 19 pgTAP files pass locally (597 assertions), and `paddleRace.integration.test.ts` passes against the same database. The other integration suites need the full local Supabase and run in the `database` CI job.
+
+**Rejected:**
+- A Node script calling the Supabase linter: the CLI's `db lint` covers plpgsql errors, not grants, and the hosted advisor needs an account token. pgTAP runs in the existing `database` job with no new secret.
+- Revoking authenticated SELECT as well: the tenant read policies are deliberate defence in depth (CHG-091) and the tenant isolation tests rely on them.
+- Changing function default privileges: invoker functions are harmless to call, and definer functions are already checked one by one.
+
+**Trade-offs:** a later migration that creates a table must now grant SELECT to authenticated itself (the catalog test says so when it forgets the policy, and the tenant isolation tests fail when it forgets the grant). The default-privilege change applies to objects the postgres role creates, which is how migrations run; a table created by hand as another role is still caught by checks 1 to 5.
+
+**Review fix (Codex on PR 82):** a SELECT policy created without USING has a null `qual` and allows every row; checks 4 and 5 compared `qual` with `=`, so such a policy slipped through both (confirmed: the first version reported 0 failures with one in place). Both checks now compare null-safely, and the mutants gain a policy without USING (fails check 4) and a readable table whose only policy has none (fails checks 4 and 5).
+
 ### CHG-133 — 2026-12-12 UTC
 **Type:** CI (owner: "limit reached for ... actions in github so add them to the validations"; coordinator: measure Actions minutes per workflow and cut waste, keeping coverage)
 
