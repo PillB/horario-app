@@ -61,7 +61,9 @@ describe('dependency drift', () => {
   });
 
   it('the Node version CI uses satisfies engines.node', () => {
-    const ciMajors = [...ci.matchAll(/node-version:\s*(\d+)/g)].map((m) => Number(m[1]));
+    // CI's jobs set Node in the shared node-deps action (CHG-133); deploy.yml sets it itself.
+    const nodeDeps = fs.readFileSync(path.join(ROOT, '.github', 'actions', 'node-deps', 'action.yml'), 'utf8');
+    const ciMajors = [...`${ci}\n${nodeDeps}`.matchAll(/node-version:\s*(\d+)/g)].map((m) => Number(m[1]));
     const min = major(pkg.engines?.node);
     expect(ciMajors.length).toBeGreaterThan(0);
     expect(ciMajors.filter((m) => m < min)).toEqual([]);
