@@ -6,6 +6,26 @@
 
 ---
 
+### CHG-133 — 2026-12-12 UTC
+**Type:** CI (owner: "limit reached for ... actions in github so add them to the validations"; coordinator: measure Actions minutes per workflow and cut waste, keeping coverage)
+
+**Measured** (every run since 2026-11-12, job time rounded up per job the way GitHub bills it): 156 runs, 3,265 minutes. CI 3,046 (mutation score 781 in 37 jobs, 21 min each; browser tests 605; drift 494; checks 494; database 476; evaluation 196), Security 193, the rest 26. 1,060 minutes were spent in jobs later cancelled by a newer push. `npm ci` took 2 to 3.5 minutes in each of the six CI jobs, about 40 % of a run outside the mutation job, although the npm download cache hit: the time is unpacking 749 MB of node_modules.
+
+**Not the cause of the limit:** the repository is public and every job runs on standard GitHub-hosted runners, which GitHub does not bill, so Horario's minutes do not count toward the account's included minutes. Its jobs do count toward the account's concurrent-job limit, which every repository shares, so cutting them shortens other projects' queues.
+
+**Changed:**
+- `.github/actions/node-deps/action.yml` (new composite action): Node 22, then node_modules restored from the Actions cache on an exact key (OS, arch, `ImageOS`, exact Node version, hash of package-lock.json; no restore-keys, because npm ci, which checks the tree against the lockfile, is skipped on a hit). On a miss: the npm download cache, `npm ci`, and an immediate save (before any test writes into node_modules, and whether or not the tests pass). Used by all six CI jobs and the weekly `labor-drift.yml` / `mutation-core.yml`. `deploy.yml` keeps a clean `npm ci`: what goes to production is built from a fresh install.
+- Mutation job on pushes to main: `scripts/ci/mutationScope.js --since-last-green` measures everything since the newest earlier main commit whose CI run succeeded (GitHub runs API, `actions: read` on that job only) instead of always running. A green run means the score was measured there or unchanged from an earlier green one, so the score stays verified commit by commit; a run cancelled by the next push is not green, so its changes are still measured. Any failure (API, ancestry, git) means run. On the last 8 decidable main pushes it would have skipped 4 (about 84 minutes).
+- `timeout-minutes` on the three jobs that had none (`migrate.yml` dev / prod 30, `deploy.yml` gate 5).
+- `scripts/__tests__/workflowBudget.test.ts` (the validations): every job has a timeout of at most 90 min; no job outside deploy.yml runs npm ci / npm install itself, and node-deps comes after the checkout; every workflow on pull requests cancels superseded runs by ref; every schedule runs at most weekly; the node-deps key has every part and no restore-keys, and installs / saves only on a miss; the mutation job decides its scope on PRs and pushes. 12 of its 44 tests fail on the old workflows.
+- `scripts/__tests__/mutationScope.test.ts` +6 (pushBase, greenCommits, and an end-to-end run in a throwaway worktree: docs-only since green skips; an older green base after a cancelled run measures the script commit; a mutated module change runs; no green ancestor runs). `dependencyDrift.test.ts` reads the Node version from the action too.
+
+**Rejected:** path filters that skip CI on docs-only changes (tests read the docs: `agentDocs`, `writingTells`; and docs-only PRs do not happen here, every PR carries a CHG entry with code); skipping the push run after a merge (it is main's own green record and what deploy waits for); caching Playwright browsers (about 20 s of the 42 s step is apt packages that `--with-deps` installs anyway); dropping `cancel-in-progress` on main (cancelled main runs cost minutes but the last-green base makes them safe).
+
+**Trade-offs:** a cache hit trusts that node_modules saved for the same lockfile, Node version and image is correct; npm ci's own check is skipped. A new lockfile makes the parallel jobs install at the same time once; all but one save fails with a warning. The push scope depends on GitHub's runs API; when it fails the job runs, costing time, never coverage.
+
+**Review fix (Codex on PR 81):** the push-scope test copied the script into a worktree at HEAD and committed it. On a clean checkout the copy equals HEAD, so the commit was empty and failed; it passed locally only while the script had uncommitted edits. The fixture now appends a line to the copy, so the commit always holds a change and the older-base case still sees a configuration change. Reproduced on the committed branch (1 failed, 15 passed), then 16 of 16, both on a clean tree and with uncommitted edits.
+
 ### CHG-132 — 2026-12-11 UTC
 **Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix"; then, for the weekly core mutation run: "Yes, add it")
 
