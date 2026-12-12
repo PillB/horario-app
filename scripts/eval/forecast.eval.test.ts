@@ -15,6 +15,7 @@
  * than 10 % behind the best comparison model.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   calibrationReport,
@@ -31,6 +32,12 @@ import { seasonalNaiveScale } from '@/services/forecasting/selection';
 import bike from './data/bikeSharingDaily.json';
 
 const SEEDS = Number(process.env.EVAL_SEEDS ?? 12);
+/**
+ * First seed of the simulated rows (CHG-136). A change chosen by looking at seeds 0..11 is
+ * confirmed on seeds it was not chosen on: `EVAL_SEED_OFFSET=100 EVAL_SEEDS=24`. Such a run
+ * writes its report to the system's temp folder, not to results/forecast.json.
+ */
+const SEED_OFFSET = Number(process.env.EVAL_SEED_OFFSET ?? 0);
 const LENGTHS = [120, 365];
 const LEVEL = DEFAULT_EVAL_OPTIONS.serviceLevel;
 
@@ -115,7 +122,7 @@ test('forecast evaluation', () => {
   for (const dgp of DGPS) {
     for (const n of LENGTHS) {
       const runs = Array.from({ length: SEEDS }, (_, s) => {
-        const y = generate(dgp, n, 1000 * s + n);
+        const y = generate(dgp, n, 1000 * (SEED_OFFSET + s) + n);
         return { y, run: holdoutRun(y, DEFAULT_HOLDOUT, DEFAULT_EVAL_OPTIONS) };
       });
       rows.push({
@@ -140,16 +147,17 @@ test('forecast evaluation', () => {
       baselines: bikeBaselines,
     });
   }
-  console.log(`Forecast evaluation, ${SEEDS} seeds per simulated row, holdout ${JSON.stringify(DEFAULT_HOLDOUT)}\n${format(rows)}`);
-  const out = path.join(__dirname, 'results', 'forecast.json');
+  console.log(`Forecast evaluation, ${SEEDS} seeds per simulated row from seed ${SEED_OFFSET}, holdout ${JSON.stringify(DEFAULT_HOLDOUT)}\n${format(rows)}`);
+  const out = SEED_OFFSET === 0 ? path.join(__dirname, 'results', 'forecast.json') : path.join(os.tmpdir(), `forecast-seed${SEED_OFFSET}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `${JSON.stringify({ seeds: SEEDS, holdout: DEFAULT_HOLDOUT, options: { intervalLevel: DEFAULT_EVAL_OPTIONS.intervalLevel, serviceLevel: LEVEL }, rows }, null, 1)}\n`);
+  fs.writeFileSync(out, `${JSON.stringify({ seeds: SEEDS, ...(SEED_OFFSET ? { seedOffset: SEED_OFFSET } : {}), holdout: DEFAULT_HOLDOUT, options: { intervalLevel: DEFAULT_EVAL_OPTIONS.intervalLevel, serviceLevel: LEVEL }, rows }, null, 1)}\n`);
   // Gate: every series is forecast better than repeating last week, out of sample. The
   // calibration band itself is gated in services/forecasting/__tests__/evaluation.test.ts.
   expect(rows.filter((r) => !(r.report.skill > 0)).map((r) => `${r.name} ${r.history}: skill ${(100 * r.report.skill).toFixed(1)}%`)).toEqual([]);
   // Gate (CHG-117): the pipeline stays within 10 % of the best strong comparison model
-  // (Theta, M4 Comb, equal-weight combination) on every series. Measured worst: 4 % behind
-  // the combination on real bike demand.
+  // (Theta, M4 Comb, equal-weight combination) on every series. Measured worst: 4.3 % behind
+  // the combination on real bike demand before CHG-136; since then 3.7 % behind Theta on the
+  // 365-day level shift (bike-casual is now ahead of all three).
   const behind = rows
     .map((r) => ({ r, best: Math.min(...Object.values(r.baselines)) }))
     .filter(({ r, best }) => r.report.mase > 1.1 * best)

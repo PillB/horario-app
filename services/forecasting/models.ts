@@ -12,25 +12,47 @@
 /** Weekly season length in days. */
 export const SEASON = 7;
 
-export type ForecastModelName = 'seasonalNaive' | 'dowProfile' | 'holtWinters';
+export type ForecastModelName = 'seasonalNaive' | 'dowProfile' | 'theta' | 'holtWinters' | 'combination';
 
-/** Simplest first: model selection prefers the earlier model on a near tie. */
-export const MODEL_ORDER: readonly ForecastModelName[] = ['seasonalNaive', 'dowProfile', 'holtWinters'];
+/**
+ * The candidates model selection compares, simplest first: selection prefers the earlier model
+ * on a near tie (selection.ts, tieTolerance).
+ *
+ * Theta is fitted but is not a candidate on its own (CHG-136): as a fourth candidate it was
+ * picked on up to half of the origins and made the out-of-sample MASE worse on trend, jump,
+ * small-team and bike rows (`npm run eval:forecast`, Claude_changes.md CHG-136). It enters through
+ * the combination, the last and most complex candidate.
+ */
+export const MODEL_ORDER: readonly ForecastModelName[] = ['seasonalNaive', 'dowProfile', 'holtWinters', 'combination'];
+
+/**
+ * The models the combination averages with equal weights (CHG-136). Equal weights, not weights
+ * fitted on the backtest: with 3 to 10 origins fitted weights are mostly noise, and the simple
+ * average is hard to beat (the "forecast combination puzzle": Smith & Wallis 2009; Claeskens
+ * et al. 2016). Seasonal naive is left out: it is the noisiest of the candidates and the scale
+ * MASE is measured against.
+ */
+export const COMBINATION_MEMBERS: readonly ForecastModelName[] = ['dowProfile', 'theta', 'holtWinters'];
 
 /**
  * Days of history a model needs before it can be fitted.
  *  - seasonal naive: one week (every weekday seen once);
  *  - weekday profile: two weeks (two observations per weekday, so the
  *    recency weighting has something to weigh);
+ *  - Theta: four weeks (the weekly-seasonality test needs three, and the
+ *    seasonal indices then rest on at least three values per weekday);
  *  - Holt-Winters: four weeks (two to initialise level, trend and the seven
  *    seasonal terms, two more so the in-sample error that picks α, β, γ, φ
- *    is not just the initialisation).
+ *    is not just the initialisation);
+ *  - combination: its longest member (four weeks).
  * Model selection needs more on top: see MIN_SELECTION_HISTORY in selection.ts.
  */
 export const MIN_HISTORY: Record<ForecastModelName, number> = {
   seasonalNaive: SEASON,
   dowProfile: 2 * SEASON,
+  theta: 4 * SEASON,
   holtWinters: 4 * SEASON,
+  combination: 4 * SEASON,
 };
 
 export type FittedModel = {
@@ -39,6 +61,8 @@ export type FittedModel = {
   forecast: (h: number) => number[];
   /** Fitted parameters, for display and tests. */
   params: Record<string, number>;
+  /** The combination's member models, each fitted on the same series. */
+  members?: Partial<Record<ForecastModelName, FittedModel>>;
 };
 
 const mean = (values: ArrayLike<number>, from = 0, to = values.length): number => {
@@ -330,20 +354,199 @@ export function fitHoltWinters(series: ArrayLike<number>, options: HoltWintersOp
   };
 }
 
+// ─── Theta: SES with drift on the seasonally adjusted series (CHG-136) ──────
+
+/** Autocorrelation at lag k. */
+function acf(y: ArrayLike<number>, k: number): number {
+  const m = mean(y);
+  let num = 0;
+  let den = 0;
+  for (let t = 0; t < y.length; t += 1) {
+    den += (y[t] - m) ** 2;
+    if (t >= k) num += (y[t] - m) * (y[t - k] - m);
+  }
+  return den > 0 ? num / den : 0;
+}
+
+/**
+ * The M4 benchmarks' seasonality test: |r_7| above 1.645 × its Bartlett standard error
+ * (90 % one-sided). Needs three weeks.
+ */
+export function isSeasonal(y: ArrayLike<number>): boolean {
+  if (y.length < 3 * SEASON) return false;
+  let sum = 0;
+  for (let k = 1; k < SEASON; k += 1) sum += acf(y, k) ** 2;
+  return Math.abs(acf(y, SEASON)) > 1.645 * Math.sqrt((1 + 2 * sum) / y.length);
+}
+
+/**
+ * Additive seasonal indices from classical decomposition (centred 7-day moving average),
+ * one per phase t mod 7, summing to 0. Additive rather than the M4's multiplicative,
+ * because staff counts have closed days (zeros) that a multiplicative index cannot divide by.
+ */
+export function seasonalIndices(y: ArrayLike<number>): number[] {
+  const sums = new Array<number>(SEASON).fill(0);
+  const counts = new Array<number>(SEASON).fill(0);
+  for (let t = 3; t < y.length - 3; t += 1) {
+    let ma = 0;
+    for (let i = t - 3; i <= t + 3; i += 1) ma += y[i];
+    sums[t % SEASON] += y[t] - ma / SEASON;
+    counts[t % SEASON] += 1;
+  }
+  const raw = sums.map((s, c) => (counts[c] ? s / counts[c] : 0));
+  const m = mean(raw);
+  return raw.map((v) => v - m);
+}
+
+/**
+ * Damped-trend exponential smoothing on a non-seasonal series; β = 0 is simple exponential
+ * smoothing (SES), φ = 1 is Holt's linear trend. Level starts at y_0, trend at y_1 − y_0.
+ * Returns the SSE of the one-step errors and the h-step path.
+ */
+export function dampedSmoothing(
+  y: ArrayLike<number>,
+  alpha: number,
+  beta: number,
+  phi: number,
+  h: number,
+): { sse: number; path: number[] } {
+  let level = y[0];
+  let trend = beta !== 0 && y.length > 1 ? y[1] - y[0] : 0;
+  let sse = 0;
+  for (let t = 1; t < y.length; t += 1) {
+    const f = level + phi * trend;
+    sse += (y[t] - f) ** 2;
+    const next = alpha * y[t] + (1 - alpha) * f;
+    trend = beta * (next - level) + (1 - beta) * phi * trend;
+    level = next;
+  }
+  const path: number[] = [];
+  let damp = 0;
+  for (let k = 1; k <= h; k += 1) {
+    damp += phi ** k;
+    path.push(level + damp * trend);
+  }
+  return { sse, path };
+}
+
+/** Smoothing constants the SES inside Theta is chosen from (least one-step SSE). */
+export const SES_ALPHAS: readonly number[] = [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9];
+
+/** Least-squares slope of y against t = 0 … n − 1 (0 for fewer than two points). */
+function linearSlope(y: ArrayLike<number>): number {
+  const n = y.length;
+  const tMean = (n - 1) / 2;
+  const yMean = mean(y);
+  let num = 0;
+  let den = 0;
+  for (let t = 0; t < n; t += 1) {
+    num += (t - tMean) * (y[t] - yMean);
+    den += (t - tMean) ** 2;
+  }
+  return den > 0 ? num / den : 0;
+}
+
+export type ThetaState = {
+  /** SES level at the end of the series. */
+  level: number;
+  /** SES smoothing constant, from SES_ALPHAS. */
+  alpha: number;
+  /** Least-squares slope of the whole series per day; Theta's drift is half of it. */
+  slope: number;
+  /** Series length (the drift's start-up correction depends on it). */
+  n: number;
+};
+
+/** Theta(2) fitted on a non-seasonal series: the SES level and α with the least one-step SSE, and the slope. */
+export function fitThetaCore(y: ArrayLike<number>): ThetaState {
+  if (!y.length) return { level: 0, alpha: SES_ALPHAS[0], slope: 0, n: 0 };
+  let best = { sse: Infinity, level: y[0], alpha: SES_ALPHAS[0] };
+  for (const a of SES_ALPHAS) {
+    const run = dampedSmoothing(y, a, 0, 1, 1);
+    if (run.sse < best.sse) best = { sse: run.sse, level: run.path[0], alpha: a };
+  }
+  return { level: best.level, alpha: best.alpha, slope: linearSlope(y), n: y.length };
+}
+
+/**
+ * Theta(2) forecasts in the SES-with-drift form of Hyndman & Billah (2003):
+ * ŷ_{n+k} = ℓ_n + (b/2)(k − 1 + 1/α − (1 − α)^n / α), k = 1 … h, where b is the slope of
+ * the whole series and ℓ_n the SES level.
+ */
+export function thetaPath(state: ThetaState, h: number): number[] {
+  const { level, alpha: a, slope, n } = state;
+  const catchUp = 1 / a - (1 - a) ** n / a;
+  return Array.from({ length: h }, (_, k) => level + 0.5 * slope * (k + catchUp));
+}
+
+/**
+ * The M4 Theta benchmark (Assimakopoulos & Nikolopoulos 2000, the M3 winner): when the series
+ * passes the weekly-seasonality test it is seasonally adjusted with additive indices, Theta(2)
+ * forecasts the adjusted series, and the indices are added back.
+ *
+ * Unlike Holt-Winters' damped trend, the drift is not damped: half the slope of the whole
+ * history continues for the whole horizon (14 days in the app).
+ */
+export function fitTheta(y: ArrayLike<number>): FittedModel {
+  const seasonal = isSeasonal(y);
+  const s = seasonal ? seasonalIndices(y) : new Array<number>(SEASON).fill(0);
+  const n = y.length;
+  const state = fitThetaCore(Float64Array.from({ length: n }, (_, t) => y[t] - s[t % SEASON]));
+  return {
+    name: 'theta',
+    params: { alpha: state.alpha, drift: state.slope / 2, seasonal: seasonal ? 1 : 0 },
+    forecast: (h) => thetaPath(state, h).map((v, k) => v + s[(n + k) % SEASON]),
+  };
+}
+
 const isHwParams = (p: Record<string, number> | undefined): p is HoltWintersParams =>
   !!p && ['alpha', 'beta', 'gamma', 'phi'].every((k) => Number.isFinite(p[k]));
 
 /**
+ * Equal-weight average of COMBINATION_MEMBERS fitted on `y`. A member already fitted on the same
+ * series (`sameSeries`, the backtest's other candidates at that origin) is reused; Holt-Winters
+ * otherwise warm-starts from `previous`'s member, as on its own.
+ */
+function fitCombination(
+  y: ArrayLike<number>,
+  previous?: FittedModel,
+  sameSeries: Partial<Record<ForecastModelName, FittedModel>> = {},
+): FittedModel {
+  const members: Partial<Record<ForecastModelName, FittedModel>> = {};
+  for (const m of COMBINATION_MEMBERS) members[m] = sameSeries[m] ?? fitModel(m, y, previous?.members?.[m]);
+  const fits = COMBINATION_MEMBERS.map((m) => members[m]!);
+  return {
+    name: 'combination',
+    params: { members: fits.length },
+    members,
+    forecast: (h) => {
+      const paths = fits.map((f) => f.forecast(h));
+      return Array.from({ length: h }, (_, k) => paths.reduce((sum, path) => sum + path[k], 0) / paths.length);
+    },
+  };
+}
+
+/**
  * Fits model `name` on `y`. `previous` is the same model fitted on a shorter
  * prefix of the series (a backtest origin); Holt-Winters warm-starts from it.
+ * `sameSeries` holds models already fitted on this same `y`, which the combination reuses.
  */
-export function fitModel(name: ForecastModelName, y: ArrayLike<number>, previous?: FittedModel): FittedModel {
+export function fitModel(
+  name: ForecastModelName,
+  y: ArrayLike<number>,
+  previous?: FittedModel,
+  sameSeries?: Partial<Record<ForecastModelName, FittedModel>>,
+): FittedModel {
   switch (name) {
     case 'seasonalNaive':
       return fitSeasonalNaive(y);
     case 'dowProfile':
       return fitDowProfile(y);
+    case 'theta':
+      return fitTheta(y);
     case 'holtWinters':
       return fitHoltWinters(y, isHwParams(previous?.params) ? { warmStart: previous.params } : {});
+    case 'combination':
+      return fitCombination(y, previous, sameSeries);
   }
 }

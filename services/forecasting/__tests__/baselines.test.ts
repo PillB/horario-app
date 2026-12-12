@@ -2,7 +2,8 @@
  * Comparison forecasters of the evaluation harness (CHG-117). Oracles: series whose right
  * forecast is known by construction (a line, a constant, a pure weekly pattern).
  */
-import { comb, ensemble, isSeasonal, seasonalIndices, ses, theta, thetaCore } from '../testUtils/baselines';
+import { MODEL_ORDER } from '../models';
+import { comb, ensemble, ENSEMBLE_MODELS, isSeasonal, seasonalIndices, ses, theta, thetaCore } from '../testUtils/baselines';
 
 const weekly = [2, 2, 3, 3, 6, 8, 1];
 const pattern = (weeks: number, level = 0) => Array.from({ length: weeks * 7 }, (_, t) => level + weekly[t % 7]);
@@ -39,4 +40,11 @@ it.each([['theta', theta], ['comb', comb], ['ensemble', ensemble]] as const)('%s
   const y = pattern(8, 10);
   const out = f(y, 14);
   out.forEach((v, k) => expect(v).toBeCloseTo(y[(y.length + k) % 7], 1));
+});
+
+it('keeps the combination benchmark on the three pre-CHG-136 models, whatever the app selects from', () => {
+  // The app's candidates grew in CHG-136; a benchmark that followed MODEL_ORDER would have moved
+  // with them, and before/after numbers in forecast.json would no longer compare.
+  expect(ENSEMBLE_MODELS).toEqual(['seasonalNaive', 'dowProfile', 'holtWinters']);
+  expect(MODEL_ORDER).toContain('combination');
 });
