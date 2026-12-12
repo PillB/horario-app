@@ -6,6 +6,20 @@
 
 ---
 
+### CHG-135 — 2026-12-12 UTC
+**Type:** Docs and deploy tooling (owner: "Does each project have a runbook and deploy procedure? Give me the validated and complete and ready to paste to terminal code ... to deploy each website/app if needed")
+
+**Checked against main (b67150c):** `docs/manual-setup/DEPLOY_PRODUCTION.md` and `scripts/deploy/deploy.sh` agree with each other and with `deploy.yml`. Two statements were wrong: the doc spoke of "the existing `horario-app` project" in Vercel, and said the CSP "already expects" horario.app. No Horario deployment exists: GitHub has no Vercel deployment for any commit, the deploy job is skipped on every run (`HORARIO_DEPLOY_ENABLED` unset), `horario-app.vercel.app` serves an unrelated app, and `horario.app` serves a Brazilian salon scheduler of another company (both opened in a browser on 2026-12-12).
+
+**Changed:**
+- `scripts/deploy/deploy-interactive.sh` (new): for a deploy from one's own computer. It checks the tools first (node, git, the Supabase CLI unless migrations are skipped) and stops with install hints before asking anything; it installs nothing. Then it asks only for the deploy settings missing from the environment, in bash whatever the login shell (zsh on a Mac), reads tokens and the password without echo, strips pasted whitespace, lists every empty answer in one stop, and runs `deploy.sh` unchanged. With every setting set it needs no terminal. Prompts go to fd 2, not `/dev/stderr`, which fails when stderr is a pipe in some environments (found by the test).
+- `DEPLOY_PRODUCTION.md`: the two wrong statements fixed; "Where it stands" (what exists, what a first deploy needs, in order) and "From your Mac" (the paste block: cd, fetch, checkout main, pull --ff-only, npm ci, the wrapper; and a block that compares main with what the site serves).
+- `scripts/__tests__/deployInteractive.test.ts` (8 tests): the wrapper copied next to a fake deploy.sh that records its environment. All set: no question, settings handed over. Missing: asked in order, trimmed, secrets never printed (three "(hidden)"). Only missing ones asked. Empty answers: stop naming each, deploy not run. Missing Supabase CLI: stop before any question. `HORARIO_SKIP_MIGRATIONS=1`: no Supabase CLI or questions. No terminal: stop. The runbook's two paste blocks pass `bash -n` and run the wrapper after updating main.
+
+**Rejected:** `read -p` prompts inside the pasted block (zsh's `read -p` means something else, so the block would break on a Mac); writing the answers to a `.env` file for reuse (a token on disk outlives the deploy); having the wrapper install the Supabase CLI or Vercel CLI (installs on the owner's machine need their yes; deploy.sh already runs a pinned Vercel CLI through npx).
+
+**Trade-offs:** each deploy from the Mac asks for the tokens again; settings exported in the shell first are used without asking. The first deploy can run on Clerk development keys and the dev database with `HORARIO_ALLOW_TEST_KEYS=1`, which is a preview for the owner, not a site for real businesses.
+
 ### CHG-133 — 2026-12-12 UTC
 **Type:** CI (owner: "limit reached for ... actions in github so add them to the validations"; coordinator: measure Actions minutes per workflow and cut waste, keeping coverage)
 
