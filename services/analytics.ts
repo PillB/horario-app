@@ -5,6 +5,9 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { EVENT_NAME, sendableProps } from '@/utils/appEventRules';
+import { newUuid } from '@/utils/schedulingValidation';
+
 import { enqueue, type TransportEvent } from './analyticsTransport';
 
 export type AnalyticsEvent =
@@ -50,7 +53,9 @@ export type AnalyticsEvent =
   // Friction / reliability
   | 'retry_action'
   | 'error_displayed'
-  | 'form_step_abandoned';
+  | 'form_step_abandoned'
+  // Client crashes (CHG-137, services/errorReporting.ts)
+  | 'client_error';
 
 type BaseProps = Record<string, string | number | boolean>;
 
@@ -73,6 +78,7 @@ type EventProps = {
   publish_retry: { attempt: number };
   retry_action: { action: string; attempt: number };
   error_displayed: { code: string; screen: string };
+  client_error: { source: string; name: string; message: string; frame: string };
   form_step_abandoned: { form: string; step: string };
   share_sent: { channel: string };
   reward_issued: { reward_type: string };
@@ -83,10 +89,6 @@ type EventProps = {
 };
 
 type ConstrainedEvent = keyof EventProps;
-
-type PropsForEvent<E extends AnalyticsEvent> = E extends ConstrainedEvent
-  ? EventProps[E]
-  : BaseProps | undefined;
 
 type EventRecord = {
   event: AnalyticsEvent;
@@ -121,11 +123,31 @@ export function setBaseProps(props: Partial<BaseEventProps>): void {
   _baseProps = { ..._baseProps, ...props };
 }
 
-function generateId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+/**
+ * The event as the proxy's `logEvents` will take it, or null when it never would. Its id is a
+ * real UUID even where the runtime has no crypto.randomUUID (Hermes on phones), because the
+ * server refuses any other id and one refused event loses its whole batch.
+ */
+function toTransport(event: string, props: BaseProps, ts: number): TransportEvent | null {
+  if (!EVENT_NAME.test(event)) {
+    if (__DEV__) console.warn(`[analytics] "${event}" is not a valid event name, so it is not sent.`);
+    return null;
   }
-  return Math.random().toString(36).slice(2);
+  const clean = sendableProps(props);
+  if (__DEV__ && clean.dropped.length > 0) {
+    console.warn(`[analytics] ${event}: props not sent (the server takes lowercase_snake names and text, number or true / false values): ${clean.dropped.join(', ')}`);
+  }
+  return { id: newUuid(), event, props: clean.props, ts };
+}
+
+/**
+ * The event as the transport would send it, with the base props merged in, without queueing it.
+ * Crash reporting uses it to store a fatal crash for the next launch under a fixed id, so a
+ * report sent twice is stored once (the server ignores a repeated id).
+ */
+export function prepareEvent(event: AnalyticsEvent, props: BaseProps): TransportEvent | null {
+  const now = Date.now();
+  return toTransport(event, { ..._baseProps, platform: Platform.OS, timestamp: now, ...props }, now);
 }
 
 const STORAGE_KEY = 'horario:analytics:events';
@@ -160,13 +182,8 @@ export async function trackEvent<E extends AnalyticsEvent>(
     const next = [...existing, record].slice(-MAX_EVENTS);
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 
-    const transportEvent: TransportEvent = {
-      id: generateId(),
-      event,
-      props: mergedProps,
-      ts: now,
-    };
-    enqueue(transportEvent);
+    const transportEvent = toTransport(event, mergedProps, now);
+    if (transportEvent) enqueue(transportEvent);
 
     _provider?.track(event, mergedProps);
   } catch {

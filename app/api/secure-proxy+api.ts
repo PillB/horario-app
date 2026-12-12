@@ -53,6 +53,7 @@ import { hitSharedLimit } from '@/server/sharedRateLimit';
 import { validateOverrides } from '@/services/labor/overrides';
 import { OnboardingProgress } from '@/services/onboardingProgress';
 import { logEvents } from '@/server/appEvents';
+import { adminOpsHealth } from '@/server/opsHealth';
 import { annotateRequest, currentRequest, pseudonym, requestIdFrom, runWithRequest, serverLog } from '@/server/observability';
 import { addDaysToKey, inOneIsoWeek, isDateKey, todayKey } from '@/utils/dateKeys';
 import {
@@ -2132,7 +2133,7 @@ async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promis
 // ─── Platform admin: grant and revoke access ──────────────────────────────────
 // These act on any account, so the only check that matters is isPlatformAdmin.
 
-const ADMIN_ACTIONS = new Set(['adminListEntitlements', 'adminGrantEntitlement', 'adminRevokeEntitlement']);
+const ADMIN_ACTIONS = new Set(['adminListEntitlements', 'adminGrantEntitlement', 'adminRevokeEntitlement', 'adminOpsHealth']);
 const MAX_GRANT_DAYS = 3660;
 
 const rowToEntitlement = (row: EntitlementRow, now: Date) => ({
@@ -2302,14 +2303,30 @@ async function dispatch(client: SupabaseClient, ctx: AuthContext, p: Record<stri
       return billing.changeSubscription(client, ctx, p);
     case 'createBillingPortalSession':
       return billing.createBillingPortalSession(client, ctx);
+    default:
+      return (
+        dispatchAdmin(client, ctx, p) ??
+        dispatchRoster(client, ctx, p) ??
+        dispatchMessages(client, ctx, p) ??
+        dispatchUsage(client, ctx, p) ??
+        dispatchTeam(client, ctx, p)
+      );
+  }
+}
+
+/** Platform-admin actions (ADMIN_ACTIONS, checked before dispatch); null for any other action. */
+function dispatchAdmin(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
     case 'adminListEntitlements':
       return adminListEntitlements(client, p.accountId);
     case 'adminGrantEntitlement':
       return adminGrantEntitlement(client, ctx, p);
     case 'adminRevokeEntitlement':
       return adminRevokeEntitlement(client, ctx, p.id);
+    case 'adminOpsHealth':
+      return adminOpsHealth(client, p.days, dbFailure);
     default:
-      return dispatchRoster(client, ctx, p) ?? dispatchMessages(client, ctx, p) ?? dispatchUsage(client, ctx, p) ?? dispatchTeam(client, ctx, p);
+      return null;
   }
 }
 

@@ -107,6 +107,7 @@ const PLATFORM_ADMIN_ONLY: Record<string, Record<string, unknown>> = {
   adminListEntitlements: { accountId: 'org_other' },
   adminGrantEntitlement: { accountId: 'org_other', plan: 'pro', source: 'tester', days: 90, reason: 'friend of the house' },
   adminRevokeEntitlement: { id: W1 },
+  adminOpsHealth: { days: 7 },
 };
 
 const SCHEDULE_MESSAGE = /Only an admin of this business can change the schedule/;

@@ -6,6 +6,55 @@
 
 ---
 
+### CHG-138 — 2026-12-12 UTC
+**Type:** Observability (owner: re-score against the Frontier Scorecard; its path for observability asks for views of solver fallbacks, forecast error against actuals and time to the first published week, with alerts)
+
+**What changed**
+- Migration `20261212000126_ops_health.sql`: index `app_events (event, received_at desc)` and `public.ops_health(p_days integer default 7) returns jsonb` (stable, security invoker, empty search_path, 22023 outside 1..90 days, granted to service_role only). It reports events (total, businesses, from phones), solver (runs, real failures, rate, p95 wall ms, count per reason), forecast (checks, businesses, plan coverage, MASE, naive MASE, numeric values only), crashes (reports, the ten widest groups by name / message / frame / platform) and activation (accounts whose trial row is in the window, how many published a shift, how many within 15 minutes, median minutes).
+- `server/opsHealth.ts`: `HEALTH_RULES`, `healthAlerts`, the proxy action `adminOpsHealth` (in `ADMIN_ACTIONS`, platform admins only; 400 for a bad window).
+- `components/admin/OpsHealthCard.tsx` on `/admin`, alerts first; `adminOpsHealth` in `services/subscriptionService.ts`; en / es strings.
+- Tests: `supabase/tests/database/ops_health.test.sql` (17 pgTAP checks: grants, window check, counts per section, failures exclude `no_solver` and `greedy_better`, crash grouping, activation), `server/__tests__/opsHealth.test.ts` (each alert fires just past its threshold, not at it, not below its sample; fixed order; the action's 400s, default window, database error), `components/__tests__/OpsHealthCard.test.tsx` (real English strings, no unfilled placeholder, alert before the numbers, error and Refresh). `memberPermissions.test.ts` classifies the action as platform-admin only.
+
+**Rejected**
+- A Grafana or Metabase dashboard: another service, account and login for one screen of numbers the database already holds.
+- Alerting on any single failure: with a handful of businesses, one bad run would fire every day, and alerts that fire on noise get ignored. Each rule has a minimum sample.
+- Computing the summary in TypeScript from raw rows: it would page thousands of events through the proxy; one SQL function returns a few hundred bytes.
+
+**Trade-offs**
+- Alerts are shown when someone opens `/admin`; nothing is pushed. Sending them needs a channel (mail, Slack) and a schedule, which is Pablo's call.
+- Activation runs from the trial row to the first published shift, so time spent on the landing page before signing up is not counted, and accounts that started before the window are left out.
+- Events the server refused before CHG-137 (phone events, onboarding batches) are gone; the first weeks of numbers are thin.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npx jest --forceExit`; pgTAP file and PR 82's catalog privilege gate run against a local Postgres 16 with every migration.
+
+**Review fix (Codex on PR 84, verified):** activation used `min(roster.published_at)`, but the `roster_set_published_at` trigger moves that time when a published shift is edited and clears it on Draft, so an account's activation time could move later or vanish. The same migration now adds `account_first_publish` (one row per account, the first publish time), written only by the trigger `roster_record_first_publish` (after insert or a status update to Published, `ON CONFLICT DO NOTHING`, SECURITY DEFINER in `private`, executable by no client role), readable by its own tenant and the service role, writable by nobody else, and `ops_health` reads it. Accounts that published before the migration are backfilled from today's `roster.published_at`, the best record that exists, so an account whose first shifts were since moved, unpublished or deleted gets a later time or none. Privacy: listed under usage data (en, es). pgTAP 17 → 25: a draft records nothing, moving, unpublishing and publishing again keep the first time, no client role and not the proxy can write it, and activation counts the account unpublished since (three of these fail on the old function). PR 82's catalog privilege gate passes with the new table.
+
+---
+
+### CHG-137 — 2026-12-12 UTC
+**Type:** Bug fix and observability (owner: re-score against the Frontier Scorecard and do every fix agents can do alone; the scorecard puts production observability at 1/4)
+
+**Found while tracing the event pipeline end to end:** the server refuses a whole `logEvents` batch when one event breaks a rule, and the transport drops a batch on any 4xx. Three things made events break a rule, so their neighbours were lost too:
+- Event ids came from `Math.random().toString(36)` wherever `crypto.randomUUID` is missing, which is Hermes on phones; the server takes only UUIDs. So no event from a phone has ever been stored.
+- `worker_added` and `template_added` sent `isFirst`, and the scheduler's `auto_assign_used` sent `successCount`; the server takes lowercase_snake prop names only. Each of these refused the batch it was in, which on web is the onboarding funnel the scorecard asks to measure (adding the first person and template sit in the same 15-second batch as the first publish more often than not).
+- `useAutoAssign` (not reachable from a screen yet) sent `accountId` and `templateCount`.
+
+**Changed:**
+- `utils/appEventRules.ts` (new): the event and prop name rules, limits and identity props, shared by `server/appEvents.ts` (no rule changed) and the client; `sendableProps` keeps what the server takes and lists the rest.
+- `services/analytics.ts`: ids from `newUuid` (crypto.randomUUID, else a random v4 UUID; already used for row ids); before enqueueing, a prop the server would refuse is left out with a development warning and an event with a refused name is not sent. The device-only list is unchanged. The unused type `PropsForEvent` (the same rule as trackEvent's own signature, never referenced) is removed, because the pre-commit lint refuses its warning in a touched file.
+- Props renamed to `is_first`, `success_count`, `template_count`; `accountId` removed (the session decides the account).
+- `services/errorReporting.ts` (new): `client_error` events from `ErrorBoundary`, window `error` / `unhandledrejection` on web and React Native's global handler on phones (the previous handler still runs). Sent: error name, message cut to 120 characters with e-mail addresses and runs of 6+ digits masked, first stack frame as file:line without host or query. One per distinct error, 20 per app session. Installed in `IdentityProvider` next to the event sink.
+- Privacy page (en, es): app events include errors the app hit and what of them is kept. `observability.md`: `client_error` fields, a crash query grouped like an error tracker groups, the client-side check.
+- Tests: `services/__tests__/analyticsServerContract.test.ts` runs trackEvent's output through the server's real `checkEvents`: 50 events with no `crypto.randomUUID` all accepted and distinct; a refused prop dropped with a warning and the event accepted; a refused event name not sent; a scan of every literal prop name passed to `trackEvent` in the app. All four fail on main. `services/__tests__/errorReporting.test.tsx` (12): masking, frames from Chrome, Hermes and dev stacks, the sent event accepted by the server check with nothing dropped, once per error, the session cap, a failing report never throws, ErrorBoundary reports, the phone handler reports then calls the previous one and unhooks, the web listeners report and unhook. `useAutoAssign.test.ts` expected the refused props; it now expects the accepted names and no `accountId`.
+
+**Rejected:** making the server skip bad events instead of refusing the batch (its refusal is the loud signal that found this, and a lenient server would let new bad names in quietly; the client check and the scan test stop them first); renaming camelCase keys automatically on the client (hides the mistake and changes names under the person writing the query); a TypeScript type that forbids uppercase prop names (the overloads of `trackEvent` would get much harder to read for what the scan test already enforces); Sentry or another tracker (needs an account and Pablo's choice; stacks here are not source-mapped).
+
+**Trade-offs:** the first frame of a production web crash names the bundle file, not the source line, until source maps go to a tracker. A message is masked for e-mail addresses and long numbers only; a person's name in an error message would still be sent, cut to 120 characters. A crash storm past 20 distinct errors in one session is not counted beyond the 20th. Events dropped by the old bug are gone; counts before this change undercount phones entirely and web onboarding partly.
+
+**Review fix (Codex on PR 84, verified):** on a phone, React Native ends the app right after its fatal handler, before the queue's next flush (15 s), and nothing was kept, so a fatal crash was never reported. A fatal error now stores its report on the device (`horario:pending-crash-reports`, the newest 5) and tries to send it at once; React Native's handler waits for both, at most 1 s, as Sentry's React Native SDK waits for its flush. Every launch queues the stored reports again for 3 launches under the same event id, which the server already deduplicates. Non-fatal errors are unchanged. `prepareEvent` in `services/analytics.ts` builds the event with the base props without queueing it. Tests (+4): the fatal report is stored and sent before the previous handler runs and passes the server check; a send that never answers delays the crash by 1 s at most; later launches resend the same id and drop it after 3; at most 5 kept, a damaged store never throws. Trade-off: a fatal crash shows React Native's crash up to 1 s later, and a crash whose store also fails in that second is still lost.
+
+---
+
 ### CHG-135 — 2026-12-12 UTC
 **Type:** Docs and deploy tooling (owner: "Does each project have a runbook and deploy procedure? Give me the validated and complete and ready to paste to terminal code ... to deploy each website/app if needed")
 

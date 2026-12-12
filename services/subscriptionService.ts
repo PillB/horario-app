@@ -9,6 +9,7 @@
 import { getSessionToken } from '@/services/authToken';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import { isSubscriptionTier, type SubscriptionTier } from '@/constants/pricing';
+import type { HealthAlert, OpsHealth } from '@/server/opsHealth';
 
 const SECURE_PROXY_URL = process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
 
@@ -151,3 +152,7 @@ export const adminGrantEntitlement = (grant: {
 
 export const adminRevokeEntitlement = (id: string) =>
   attempt(() => proxyPost<object>({ action: 'adminRevokeEntitlement', id }));
+
+/** Platform health across every account for the last `days` days (CHG-138), platform admins only. */
+export const adminOpsHealth = (days = 7) =>
+  attempt(() => proxyPost<{ health: OpsHealth; alerts: HealthAlert[] }>({ action: 'adminOpsHealth', days }));

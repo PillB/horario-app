@@ -1059,7 +1059,7 @@ export function useSchedulerHandlers() {
       setAvailabilityForm((prev) => ({ ...prev, workerId: result.worker.id }));
       setShiftForm((prev) => ({ ...prev, workerId: result.worker.id }));
       const isFirst = workers.length === 0;
-      void trackEvent('worker_added', { isFirst });
+      void trackEvent('worker_added', { is_first: isFirst });
       recordTourAction('workers-section');
       if (workerSuccessTimerRef.current) clearTimeout(workerSuccessTimerRef.current);
       setWorkerSuccessMessage(t('scheduler.msg.workerAdded', { name: trimmedName }));
@@ -1097,7 +1097,7 @@ export function useSchedulerHandlers() {
       clearTemplateFormIfUnchanged(submitted, false);
       // Auto-populate shift form with the new template's ID
       setShiftForm((prev) => ({ ...prev, templateId: result.template.id }));
-      void trackEvent('template_added', { isFirst: shiftTemplates.length === 0 });
+      void trackEvent('template_added', { is_first: shiftTemplates.length === 0 });
       recordTourAction('shift-templates-section');
       if (templateSuccessTimerRef.current) clearTimeout(templateSuccessTimerRef.current);
       setTemplateSuccessMessage(t('scheduler.msg.templateSaved', { name: trimmedName }));
@@ -1126,7 +1126,7 @@ export function useSchedulerHandlers() {
         return;
       }
       const banner = playbookBanner(result.results, t);
-      if (banner.added > 0) void trackEvent('template_added', { isFirst: !hadTemplates });
+      if (banner.added > 0) void trackEvent('template_added', { is_first: !hadTemplates });
       showActionBanner(banner.text, banner.added > 0 ? 'success' : 'info');
     },
     [addShiftTemplates, shiftTemplates.length, showActionBanner, t],
@@ -1823,7 +1823,7 @@ export function useSchedulerHandlers() {
       showActionBanner(t('scheduler.shifts.autoAssignAlreadySaved', { n: String(successCount) }), 'success');
       return;
     }
-    void trackEvent('auto_assign_used', { successCount });
+    void trackEvent('auto_assign_used', { success_count: successCount });
     showActionBanner(t('scheduler.msg.applied', { n: String(successCount) }), 'success');
   }, [addShifts, autoAssignApplying, autoAssignRun, autoAssignSuggestions, refreshUsage, runAutoAssignFor, showActionBanner, t]);
 
