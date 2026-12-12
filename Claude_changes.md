@@ -26,6 +26,8 @@
 
 **Trade-offs:** a later migration that creates a table must now grant SELECT to authenticated itself (the catalog test says so when it forgets the policy, and the tenant isolation tests fail when it forgets the grant). The default-privilege change applies to objects the postgres role creates, which is how migrations run; a table created by hand as another role is still caught by checks 1 to 5.
 
+**Review fix (Codex on PR 82):** a SELECT policy created without USING has a null `qual` and allows every row; checks 4 and 5 compared `qual` with `=`, so such a policy slipped through both (confirmed: the first version reported 0 failures with one in place). Both checks now compare null-safely, and the mutants gain a policy without USING (fails check 4) and a readable table whose only policy has none (fails checks 4 and 5).
+
 ### CHG-132 — 2026-12-11 UTC
 **Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix"; then, for the weekly core mutation run: "Yes, add it")
 

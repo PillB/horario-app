@@ -50,8 +50,10 @@ select is(
 select is(
   array(select format('%s:%s', tablename, policyname) from pg_policies
         where schemaname = 'public'
-          and not (cmd = 'SELECT' and permissive = 'PERMISSIVE' and roles = '{authenticated}'
-                   and qual = '(account_id = ( SELECT private.current_account_id() AS current_account_id))')
+          -- coalesce: a policy without USING has a null qual and allows every row,
+          -- and a bare comparison with null would drop it from the list.
+          and not coalesce(cmd = 'SELECT' and permissive = 'PERMISSIVE' and roles = '{authenticated}'
+                   and qual = '(account_id = ( SELECT private.current_account_id() AS current_account_id))', false)
         order by 1),
   '{}'::text[],
   'every public policy is the tenant read policy on account_id');
@@ -63,7 +65,8 @@ select is(
         where n.nspname = 'public' and c.relkind in ('r', 'p')
           and has_table_privilege('authenticated', c.oid, 'SELECT')
           and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
-                          and p.cmd = 'SELECT' and p.roles = '{authenticated}')
+                          and p.cmd = 'SELECT' and p.roles = '{authenticated}'
+                          and p.qual is not distinct from '(account_id = ( SELECT private.current_account_id() AS current_account_id))')
         order by 1),
   '{}'::text[],
   'every table readable by authenticated has the tenant read policy');
