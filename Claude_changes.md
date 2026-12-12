@@ -6,6 +6,26 @@
 
 ---
 
+### CHG-134 — 2026-12-12 UTC
+**Type:** SECURITY (owner: "analyze the top labs report in each project and ensure we reach top marks in each dimension and fix each open or pending issue")
+
+**Finding the report:** no report called "top labs" exists for Horario. Searched: the repository (every tracked file), this channel's files, the original Horario project's 190 files, Pablo's earlier sessions and claude.ai chats, and GitHub code search over his repositories. The closest documents are the scored audits in the original project: `qa/research-audit-2026-10-28.md` (30 claims, 13 pack corrections, 11 security sources), `product/blind-pair-ratings-deploy-check-2026-11-24.md` and the red-team walkthroughs. Every pack correction in the research audit is in the code (`services/labor/__tests__/openItems.test.ts`), and the blind-pair finding (one auto-schedule filled one day) was closed in CHG-108. One item of the research audit was still open: "a CI gate that fails when any table has RLS disabled", with an anon write sweep and authorization-matrix checks.
+
+**What the catalog showed** (all 40 migrations applied to a local PostgreSQL 16 with Supabase's roles and default privileges): RLS is on for all 27 public tables, anon holds nothing, and every policy is the tenant read policy. Two leftovers from Supabase's default `grant all`: authenticated kept TRIGGER and REFERENCES on 20 tables (migrations revoked only insert, update and delete), and anon and authenticated kept USAGE, SELECT and UPDATE on six id sequences (UPDATE allows `setval`). Nothing in the app uses them; RLS does not cover either.
+
+**Change:**
+- `supabase/tests/database/catalog_privileges.test.sql`, 11 pgTAP checks over the whole catalog, each listing its offenders on failure: RLS on every public table; no anon privilege on any relation; only SELECT for authenticated; every policy is the tenant read policy; a table readable by authenticated has that policy; readable views are `security_invoker`; no SECURITY DEFINER function in public or private is executable by anon or authenticated; every one pins `search_path`; no sequence grants; a new table and a new sequence start with no grant.
+- Migration `20261212000125_least_privilege_grants.sql`: revokes TRUNCATE, REFERENCES and TRIGGER on all public tables and all privileges on public sequences from anon and authenticated, and changes the postgres role's default privileges in public so a later table or sequence starts with none. Function defaults are unchanged (every definer function already revokes EXECUTE; check 7 enforces it). Idempotent; applied twice locally.
+
+**Tests:** red first (checks 3, 9, 10, 11 failed on main's schema with the offender lists above), green after the migration. Each check was then broken on purpose with its own mutant (a table without RLS, a TRIGGER grant, an anon SELECT, an open policy, a readable table without policy, a definer view, an exposed definer function, a definer function without search_path, a sequence grant, a default table grant): each mutant failed exactly its own check, and the clean schema passed 11 of 11. All 19 pgTAP files pass locally (597 assertions), and `paddleRace.integration.test.ts` passes against the same database. The other integration suites need the full local Supabase and run in the `database` CI job.
+
+**Rejected:**
+- A Node script calling the Supabase linter: the CLI's `db lint` covers plpgsql errors, not grants, and the hosted advisor needs an account token. pgTAP runs in the existing `database` job with no new secret.
+- Revoking authenticated SELECT as well: the tenant read policies are deliberate defence in depth (CHG-091) and the tenant isolation tests rely on them.
+- Changing function default privileges: invoker functions are harmless to call, and definer functions are already checked one by one.
+
+**Trade-offs:** a later migration that creates a table must now grant SELECT to authenticated itself (the catalog test says so when it forgets the policy, and the tenant isolation tests fail when it forgets the grant). The default-privilege change applies to objects the postgres role creates, which is how migrations run; a table created by hand as another role is still caught by checks 1 to 5.
+
 ### CHG-132 — 2026-12-11 UTC
 **Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix"; then, for the weekly core mutation run: "Yes, add it")
 
