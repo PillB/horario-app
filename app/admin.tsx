@@ -4,11 +4,13 @@
  * past the proxy (403 otherwise); this screen is just the form.
  *
  * A grant is never edited: to extend, grant again; to end early, revoke.
+ * Above the form, the platform's health for the last 7 days (CHG-138).
  */
 import React, { useCallback, useState } from 'react';
 import { Redirect, Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { OpsHealthCard } from '@/components/admin/OpsHealthCard';
 import { PageTitle } from '@/components/PageTitle';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
@@ -116,6 +118,8 @@ function AdminScreen(): React.JSX.Element {
         {t('admin.title')}
       </ThemedText>
       <ThemedText style={styles.muted}>{t('admin.subtitle')}</ThemedText>
+
+      <OpsHealthCard />
 
       <ThemedView style={styles.card}>
         <ThemedText type="defaultSemiBold">{t('admin.accountLabel')}</ThemedText>

@@ -80,8 +80,22 @@ where received_at > now() - interval '30 days'
 group by 1 order by 2 desc;
 ```
 
+## Platform health on /admin (CHG-138)
+
+`public.ops_health(p_days)` (migration `20261212000126`, service role only, 1 to 90 days) returns one JSON summary across every account: event volume and phone share; solver runs, real failures (`solver_error`, `no_solution`, `timeout`, `worker_error`; `no_solver` on phones and `greedy_better` are not failures), failure rate and p95 wall time; forecast checks, plan coverage and MASE against seasonal naive; the ten widest crash groups; and activation, from an account's trial row to its first published shift. The proxy action `adminOpsHealth` (platform admins only) adds alerts from `server/opsHealth.ts` `HEALTH_RULES`, and `components/admin/OpsHealthCard.tsx` shows them first on `/admin`.
+
+| Alert | Fires when | Smallest sample |
+|---|---|---|
+| `solver_failures` | real solver failures above 5 % of runs | 20 runs |
+| `solver_slow` | p95 wall time above 5000 ms | 20 runs |
+| `forecast_coverage` | plan covered under 75 % of days | 5 checks |
+| `crash_spread` | one crash group in more than 2 businesses | none |
+| `slow_first_week` | median trial-to-first-publish above 15 minutes | 3 accounts that published |
+
+Alerts are shown when someone opens `/admin`; nothing is sent anywhere. Activation counts only accounts whose trial row is inside the window, so an account that started before it is not in the numbers.
+
 ## Not yet built
 
 - **An error tracker** (Sentry or similar) for source-mapped stacks, release tracking and alerts. Client crashes already reach `app_events` as `client_error` (CHG-137), grouped by the query above; a frame there names the bundle, not the source line, because no source maps are uploaded. A tracker needs an account; the places to report from are `serverLog('error', …)` and `services/errorReporting.ts`.
-- **Alerts.** Vercel log alerts, or a scheduled query on `app_events`. Suggested thresholds: a solver fallback rate above 5 %, `planned_hit` below 0.75 on a business with 8 weeks of history, any `config.*` line.
+- **Pushed alerts.** The thresholds above are computed and shown on `/admin` (CHG-138); sending them (mail, Slack, Vercel log alerts on `config.*` lines) needs a channel and a schedule.
 - **Scheduling `purge_app_events`.**

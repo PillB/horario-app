@@ -6,6 +6,29 @@
 
 ---
 
+### CHG-138 — 2026-12-12 UTC
+**Type:** Observability (owner: re-score against the Frontier Scorecard; its path for observability asks for views of solver fallbacks, forecast error against actuals and time to the first published week, with alerts)
+
+**What changed**
+- Migration `20261212000126_ops_health.sql`: index `app_events (event, received_at desc)` and `public.ops_health(p_days integer default 7) returns jsonb` (stable, security invoker, empty search_path, 22023 outside 1..90 days, granted to service_role only). It reports events (total, businesses, from phones), solver (runs, real failures, rate, p95 wall ms, count per reason), forecast (checks, businesses, plan coverage, MASE, naive MASE, numeric values only), crashes (reports, the ten widest groups by name / message / frame / platform) and activation (accounts whose trial row is in the window, how many published a shift, how many within 15 minutes, median minutes).
+- `server/opsHealth.ts`: `HEALTH_RULES`, `healthAlerts`, the proxy action `adminOpsHealth` (in `ADMIN_ACTIONS`, platform admins only; 400 for a bad window).
+- `components/admin/OpsHealthCard.tsx` on `/admin`, alerts first; `adminOpsHealth` in `services/subscriptionService.ts`; en / es strings.
+- Tests: `supabase/tests/database/ops_health.test.sql` (17 pgTAP checks: grants, window check, counts per section, failures exclude `no_solver` and `greedy_better`, crash grouping, activation), `server/__tests__/opsHealth.test.ts` (each alert fires just past its threshold, not at it, not below its sample; fixed order; the action's 400s, default window, database error), `components/__tests__/OpsHealthCard.test.tsx` (real English strings, no unfilled placeholder, alert before the numbers, error and Refresh). `memberPermissions.test.ts` classifies the action as platform-admin only.
+
+**Rejected**
+- A Grafana or Metabase dashboard: another service, account and login for one screen of numbers the database already holds.
+- Alerting on any single failure: with a handful of businesses, one bad run would fire every day, and alerts that fire on noise get ignored. Each rule has a minimum sample.
+- Computing the summary in TypeScript from raw rows: it would page thousands of events through the proxy; one SQL function returns a few hundred bytes.
+
+**Trade-offs**
+- Alerts are shown when someone opens `/admin`; nothing is pushed. Sending them needs a channel (mail, Slack) and a schedule, which is Pablo's call.
+- Activation runs from the trial row to the first published shift, so time spent on the landing page before signing up is not counted, and accounts that started before the window are left out.
+- Events the server refused before CHG-137 (phone events, onboarding batches) are gone; the first weeks of numbers are thin.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npx jest --forceExit`; pgTAP file and PR 82's catalog privilege gate run against a local Postgres 16 with every migration.
+
+---
+
 ### CHG-137 — 2026-12-12 UTC
 **Type:** Bug fix and observability (owner: re-score against the Frontier Scorecard and do every fix agents can do alone; the scorecard puts production observability at 1/4)
 
