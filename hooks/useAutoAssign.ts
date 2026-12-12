@@ -243,11 +243,10 @@ export const useAutoAssign = (accountId: string) => {
         }));
 
         trackEvent('auto_assign_used', {
-          accountId,
           date,
           success: false,
           error: message,
-          templateCount: templates.length,
+          template_count: templates.length,
         });
 
         return {
@@ -331,10 +330,9 @@ export const useAutoAssign = (accountId: string) => {
       });
 
       trackEvent('auto_assign_used', {
-        accountId,
         date,
         success: true,
-        templateCount: templates.length,
+        template_count: templates.length,
         assigned: persisted.length,
         gaps: coverageGaps.length,
       });

@@ -29,6 +29,7 @@
 
 import React, { createContext, useContext, useEffect } from 'react';
 import { setTokenProvider } from '@/services/authToken';
+import { installGlobalErrorReporting } from '@/services/errorReporting';
 import { startEventSink } from '@/services/eventSink';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -95,6 +96,8 @@ function ClerkIdentityProvider({ children }: { children: React.ReactNode }) {
 export function IdentityProvider({ children }: { children: React.ReactNode }) {
   // App events go to the server from here on (CHG-123); a batch waits while signed out.
   useEffect(() => startEventSink(), []);
+  // Uncaught errors and unhandled rejections become client_error events (CHG-137).
+  useEffect(() => installGlobalErrorReporting(), []);
   if (AUTH_ENABLED) {
     return <ClerkIdentityProvider>{children}</ClerkIdentityProvider>;
   }

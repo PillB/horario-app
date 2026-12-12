@@ -2267,7 +2267,7 @@ export const en = {
         },
         usage: {
           title: 'Setup and usage',
-          body: 'Which setup steps are done, how many auto-schedules were run this month, referral codes and who used them, and app events: which screens and actions are used, how long auto-schedule took and how forecasts compared with what happened. Events name the business and a code in place of the person (not your name or email), and are deleted after 13 months. To stop abuse, Horario also counts how many shift, message and billing changes each person made in the last minute, under a code in place of the person; a counter not used for a day is deleted.',
+          body: 'Which setup steps are done, how many auto-schedules were run this month, referral codes and who used them, and app events: which screens and actions are used, how long auto-schedule took, how forecasts compared with what happened, and errors the app hit (the kind of error, a short message with email addresses and long numbers hidden, and where in the app code it happened). Events name the business and a code in place of the person (not your name or email), and are deleted after 13 months. To stop abuse, Horario also counts how many shift, message and billing changes each person made in the last minute, under a code in place of the person; a counter not used for a day is deleted.',
         },
       },
       device: {

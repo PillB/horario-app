@@ -6,6 +6,26 @@
 
 ---
 
+### CHG-137 — 2026-12-12 UTC
+**Type:** Bug fix and observability (owner: re-score against the Frontier Scorecard and do every fix agents can do alone; the scorecard puts production observability at 1/4)
+
+**Found while tracing the event pipeline end to end:** the server refuses a whole `logEvents` batch when one event breaks a rule, and the transport drops a batch on any 4xx. Three things made events break a rule, so their neighbours were lost too:
+- Event ids came from `Math.random().toString(36)` wherever `crypto.randomUUID` is missing, which is Hermes on phones; the server takes only UUIDs. So no event from a phone has ever been stored.
+- `worker_added` and `template_added` sent `isFirst`, and the scheduler's `auto_assign_used` sent `successCount`; the server takes lowercase_snake prop names only. Each of these refused the batch it was in, which on web is the onboarding funnel the scorecard asks to measure (adding the first person and template sit in the same 15-second batch as the first publish more often than not).
+- `useAutoAssign` (not reachable from a screen yet) sent `accountId` and `templateCount`.
+
+**Changed:**
+- `utils/appEventRules.ts` (new): the event and prop name rules, limits and identity props, shared by `server/appEvents.ts` (no rule changed) and the client; `sendableProps` keeps what the server takes and lists the rest.
+- `services/analytics.ts`: ids from `newUuid` (crypto.randomUUID, else a random v4 UUID; already used for row ids); before enqueueing, a prop the server would refuse is left out with a development warning and an event with a refused name is not sent. The device-only list is unchanged. The unused type `PropsForEvent` (the same rule as trackEvent's own signature, never referenced) is removed, because the pre-commit lint refuses its warning in a touched file.
+- Props renamed to `is_first`, `success_count`, `template_count`; `accountId` removed (the session decides the account).
+- `services/errorReporting.ts` (new): `client_error` events from `ErrorBoundary`, window `error` / `unhandledrejection` on web and React Native's global handler on phones (the previous handler still runs). Sent: error name, message cut to 120 characters with e-mail addresses and runs of 6+ digits masked, first stack frame as file:line without host or query. One per distinct error, 20 per app session. Installed in `IdentityProvider` next to the event sink.
+- Privacy page (en, es): app events include errors the app hit and what of them is kept. `observability.md`: `client_error` fields, a crash query grouped like an error tracker groups, the client-side check.
+- Tests: `services/__tests__/analyticsServerContract.test.ts` runs trackEvent's output through the server's real `checkEvents`: 50 events with no `crypto.randomUUID` all accepted and distinct; a refused prop dropped with a warning and the event accepted; a refused event name not sent; a scan of every literal prop name passed to `trackEvent` in the app. All four fail on main. `services/__tests__/errorReporting.test.tsx` (12): masking, frames from Chrome, Hermes and dev stacks, the sent event accepted by the server check with nothing dropped, once per error, the session cap, a failing report never throws, ErrorBoundary reports, the phone handler reports then calls the previous one and unhooks, the web listeners report and unhook. `useAutoAssign.test.ts` expected the refused props; it now expects the accepted names and no `accountId`.
+
+**Rejected:** making the server skip bad events instead of refusing the batch (its refusal is the loud signal that found this, and a lenient server would let new bad names in quietly; the client check and the scan test stop them first); renaming camelCase keys automatically on the client (hides the mistake and changes names under the person writing the query); a TypeScript type that forbids uppercase prop names (the overloads of `trackEvent` would get much harder to read for what the scan test already enforces); Sentry or another tracker (needs an account and Pablo's choice; stacks here are not source-mapped).
+
+**Trade-offs:** the first frame of a production web crash names the bundle file, not the source line, until source maps go to a tracker. A message is masked for e-mail addresses and long numbers only; a person's name in an error message would still be sent, cut to 120 characters. A crash storm past 20 distinct errors in one session is not counted beyond the 20th. Events dropped by the old bug are gone; counts before this change undercount phones entirely and web onboarding partly.
+
 ### CHG-133 — 2026-12-12 UTC
 **Type:** CI (owner: "limit reached for ... actions in github so add them to the validations"; coordinator: measure Actions minutes per workflow and cut waste, keeping coverage)
 

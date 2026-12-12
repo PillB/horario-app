@@ -36,6 +36,7 @@ The app's analytics events (`services/analytics.ts`) are queued on the device an
 How the data is protected:
 
 - The account comes from the session, and the user is stored as a pseudonym. Any `account_id` or `user_id` the client sends is dropped.
+- One event the server refuses refuses its whole batch, and the device then drops the batch, so the client checks each event against the same rules first (`utils/appEventRules.ts`): a prop with a name or value the server refuses is left out with a warning in development, an event with a refused name is not sent, and ids are real UUIDs on every platform (CHG-137).
 - The event id is the primary key, so a retried batch is stored once.
 - A batch waits on the device while the user is signed out.
 - Tenant RLS lets a business read only its own events.
@@ -45,6 +46,7 @@ Events that measure quality on real use:
 
 - `solver_run`: `engine`, `fallback_reason`, `optimal`, `solve_ms`, `wall_ms`, `positions`, `coverage_bound`. Sent for every auto-schedule.
 - `forecast_checked`: one per role per forecast. Fields: `model`, `history_days`, `weeks`, `mean_abs_error`, `mase`, `naive_mase`, `planned_hit`, `coverage`, `interval_level`. These are the numbers from the 8-week check on the Demand step.
+- `client_error` (CHG-137, `services/errorReporting.ts`): `source` (`render` from `ErrorBoundary`, `uncaught` from window `error` on web or React Native's global handler on phones, `promise` from unhandled rejections on web), `name`, `message` (cut to 120 characters, e-mail addresses and runs of 6 or more digits masked), `frame` (first stack frame as file:line, no host or query). One report per distinct error and at most 20 per app session.
 - The funnel: `signup_submitted`, `onboarding_step_completed`, `first_schedule_published`, `schedule_published`, `auto_assign_used`, `upgrade_cta_tapped`, …
 
 ## Queries (Supabase SQL editor, service role)
@@ -65,6 +67,12 @@ select count(distinct account_id) as businesses,
 from (select distinct on (account_id, props->>'model', props->>'history_days') * from app_events
       where event = 'forecast_checked' order by account_id, props->>'model', props->>'history_days', received_at desc) latest;
 
+-- Client crashes, last 7 days, grouped like an error tracker groups them
+select props->>'name' as name, props->>'message' as message, props->>'frame' as frame, platform,
+       count(*) as reports, count(distinct account_id) as businesses, max(received_at) as last_seen
+from app_events where event = 'client_error' and received_at > now() - interval '7 days'
+group by 1, 2, 3, 4 order by businesses desc, reports desc limit 50;
+
 -- Activation funnel, accounts per step in the last 30 days
 select event, count(distinct account_id) from app_events
 where received_at > now() - interval '30 days'
@@ -74,6 +82,6 @@ group by 1 order by 2 desc;
 
 ## Not yet built
 
-- **An error tracker** (Sentry or similar) for client crashes and grouped server exceptions with alerts. It needs an account. Once one is chosen, the place to report from is `serverLog('error', …)` and the app's `ErrorBoundary`.
+- **An error tracker** (Sentry or similar) for source-mapped stacks, release tracking and alerts. Client crashes already reach `app_events` as `client_error` (CHG-137), grouped by the query above; a frame there names the bundle, not the source line, because no source maps are uploaded. A tracker needs an account; the places to report from are `serverLog('error', …)` and `services/errorReporting.ts`.
 - **Alerts.** Vercel log alerts, or a scheduled query on `app_events`. Suggested thresholds: a solver fallback rate above 5 %, `planned_hit` below 0.75 on a business with 8 weeks of history, any `config.*` line.
 - **Scheduling `purge_app_events`.**

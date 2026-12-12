@@ -21,6 +21,7 @@ import { ThemedView } from '@/components/ThemedView';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useOptionalT } from '@/hooks/useOptionalT';
+import { reportClientError } from '@/services/errorReporting';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -98,6 +99,7 @@ class ErrorBoundaryInner extends React.Component<Props, State> {
       error.message,
       info.componentStack,
     );
+    reportClientError(error, 'render');
   }
 
   handleRetry = (): void => {
