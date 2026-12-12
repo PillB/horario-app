@@ -1,0 +1,53 @@
+name: Node and dependencies
+description: >
+  Node 22 and node_modules. node_modules is restored from the Actions cache when package-lock.json,
+  the Node version and the runner image are unchanged; otherwise npm ci runs and the result is saved.
+  (CHG-133: npm ci took 2 to 3.5 minutes in each of six CI jobs, about 40 % of a run outside the
+  mutation job; a restore takes seconds.) Run actions/checkout first: this action reads the lockfile.
+
+runs:
+  using: composite
+  steps:
+    - id: node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    # Exact key only, no restore-keys: a node_modules built from another lockfile must never be used,
+    # because npm ci (which would check the tree against the lockfile) does not run on a hit.
+    # The exact Node version is in the key because native modules are built for one Node ABI;
+    # ImageOS (for example ubuntu24) because they also link against the image's system libraries.
+    - id: modules
+      uses: actions/cache/restore@v4
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+
+    # Only on a miss: the npm download cache, so a new lockfile installs from cache, not the registry.
+    - if: steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+        restore-keys: npm-${{ runner.os }}-
+
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+
+    # Saved straight after the install, before any test can write into node_modules, and whether or
+    # not the job's tests pass later. Parallel jobs that miss together all try to save the same key;
+    # the first wins and the others log a warning, which is expected.
+    - if: steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}
+
+    - shell: bash
+      run: |
+        if [ "${{ steps.modules.outputs.cache-hit }}" = "true" ]; then
+          echo "node_modules restored from cache (${{ steps.modules.outputs.cache-primary-key }}); npm ci skipped."
+        else
+          echo "node_modules installed with npm ci and saved as ${{ steps.modules.outputs.cache-primary-key }}."
+        fi
