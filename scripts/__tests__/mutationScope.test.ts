@@ -153,6 +153,10 @@ describe('the command', () => {
     try {
       fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
       fs.copyFileSync(SCRIPT, path.join(dir, 'scripts', 'ci', 'mutationScope.js'));
+      // On a clean checkout the copy equals HEAD, so add a line: the commit needs a
+      // real change, and the older-base case below needs a configuration change to see
+      // (Codex review on PR 81).
+      fs.appendFileSync(path.join(dir, 'scripts', 'ci', 'mutationScope.js'), '\n// fixture: a configuration change for the push-scope test\n');
       git('add', 'scripts/ci/mutationScope.js');
       commit('script under test');
       const green = git('rev-parse', 'HEAD');

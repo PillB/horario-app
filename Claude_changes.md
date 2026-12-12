@@ -24,6 +24,8 @@
 
 **Trade-offs:** a cache hit trusts that node_modules saved for the same lockfile, Node version and image is correct; npm ci's own check is skipped. A new lockfile makes the parallel jobs install at the same time once; all but one save fails with a warning. The push scope depends on GitHub's runs API; when it fails the job runs, costing time, never coverage.
 
+**Review fix (Codex on PR 81):** the push-scope test copied the script into a worktree at HEAD and committed it. On a clean checkout the copy equals HEAD, so the commit was empty and failed; it passed locally only while the script had uncommitted edits. The fixture now appends a line to the copy, so the commit always holds a change and the older-base case still sees a configuration change. Reproduced on the committed branch (1 failed, 15 passed), then 16 of 16, both on a clean tree and with uncommitted edits.
+
 ### CHG-132 — 2026-12-11 UTC
 **Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix"; then, for the weekly core mutation run: "Yes, add it")
 
