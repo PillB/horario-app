@@ -114,6 +114,7 @@ export const TABLE_PRIVACY: Record<string, { category: DataCategory } | { person
   usage_limits: { category: 'usage' },
   // App events (CHG-123): which screens and actions are used, solver and forecast results; the user as a pseudonym.
   app_events: { category: 'usage' },
+  account_first_publish: { category: 'usage' },
   // Shared request limit (CHG-126): a pseudonym of the user and a count per minute; idle rows deleted after a day.
   api_rate_limits: { category: 'usage' },
   referrals: { category: 'usage' },
