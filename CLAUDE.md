@@ -186,7 +186,7 @@ Location setup (components/locations/LocationSetupCard.tsx)
 - Validate all user inputs on both client and server.
 - Never store secrets in `EXPO_PUBLIC_*` env vars.
 - Sanitize all form data before constructing Supabase queries.
-- RLS policies must be active on all tables.
+- RLS policies must be active on all tables. `supabase/tests/database/catalog_privileges.test.sql` (CHG-134) checks the whole catalog: RLS on every public table, no privilege for anon, only SELECT for authenticated and only with the tenant read policy, views `security_invoker`, SECURITY DEFINER functions closed to anon / authenticated with a pinned `search_path`, no sequence grants. Since `20261212000125` a new public table or sequence starts with no grant to anon or authenticated: a new table's migration enables RLS, adds the tenant policy and grants SELECT to authenticated itself.
 
 ### Concurrency (CHG-100)
 - Two requests of the proxy are two database transactions. A rule that depends on other rows ("at most N", "only if unchanged", "not while X exists") is enforced in one statement or one SQL function, never by a read followed by a write.
