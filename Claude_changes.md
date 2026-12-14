@@ -6,6 +6,28 @@
 
 ---
 
+### CHG-140 — 2026-12-14 UTC
+**Type:** Bug fixes from the first daily QA run (owner: test the app on a regular schedule, find points of improvement)
+
+**Run:** local Supabase (all migrations), dev server with the local auth bypass, Playwright Chromium. The 14 default browser specs passed. The flow simulation (`HORARIO_FLOW_SIM=1`, 15 steps) failed FL-15 twice in a row and FL-11 once; FL-15 passed alone.
+
+**Found and fixed:**
+- FL-15 read Analytics before its focus reload answered: the screen keeps the old figures during a reload (CHG-109) and said nothing about it, so the flow read 96 drafts where the database had 0, and a person would see the same old numbers with no sign they were about to change. Analytics now shows "Updating these figures…" (live region, en / es) and marks the KPI row `aria-busy` while a reload runs (`UpdatingNotice` in `app/(tabs)/explore.tsx`, split out to stay under the complexity ceiling). `readAnalytics` in `e2e/flows.spec.ts` waits for it to go. Test: `explore.test.tsx` "says the figures are being updated while a reload runs" (failed before).
+- FL-11 read the Scheduler after a reload before its lists and plan answered (templates 0, roster 0). `readScheduler` waits for the first-load notice to go and for the network to settle. Test change only; the screen already shows "Loading…".
+- `leader_insights_generated` sent `tacticalCount`, `strategicCount`, `topRecommendationId`, which the server refuses since CHG-137, so the client dropped them and the event reached `app_events` empty (seen as a dev warning in the browser console). Renamed to `tactical_count`, `strategic_count`, `top_recommendation_id`. The CHG-137 scan test missed it because the call casts `trackEvent`; the scan now also reads casts and the `track` alias (`services/syncQueue.ts`). Failed before the rename.
+- CLAUDE.md said the `e2e` CI job runs the flow simulation; it does not set `HORARIO_FLOW_SIM` or `HORARIO_SWEEP`. Corrected.
+
+**Seen, not fixed (improvement points):**
+- One return to Analytics sends about 26 proxy requests (`listRoster` 9 times): `useAnalytics`, the insights panel, capacity and Hours each load the same lists. On a phone network that is the delay FL-15 tripped on. A shared per-focus cache of the four lists would cut it to 4.
+- A new browser opens the language and guide picker over every page, so a scripted visit (and a person who closes the tab before choosing) meets the modal again on the next visit.
+- The click sweep (`HORARIO_SWEEP=1`) takes well over an hour on all pages; it did not finish inside one session here.
+
+**Trade-offs:** the waits make the flow simulation read what a patient person sees; they do not test how long the reload takes. A reload that never ends would now fail at 60 s with "Analytics finished updating" instead of a wrong count.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npx jest --ci --forceExit` (2672 passed, 98 skipped); Playwright: flow simulation 15 / 15 on a fresh `sim-` tenant, default specs 14 / 14 on a fresh tenant (SC-4 fails on a tenant the flow simulation already moved to Gratis; it expects a fresh one).
+
+---
+
 ### CHG-139 — 2026-12-14 UTC
 **Type:** Labor law (owner: continue every open item; CLAUDE.md §11.19 asked to re-check Brazil around the STF plenary of 2026-12-14)
 
