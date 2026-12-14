@@ -209,7 +209,7 @@ export const tl = {
       sectionTitle: 'Pamamahala ng manggagawa',
       sectionSubtitle: 'Subaybayan ang kasanayan, angkop na tungkulin, at availability para ilagay ang tamang tao sa tamang shift.',
       emptyTitle: 'Magdagdag ng iyong unang manggagawa sa ibaba ↓',
-      emptyDesc: 'Magdagdag ng 2-3 tao para i-unlock ang auto-assign at scheduling.',
+      emptyDesc: 'Idagdag ang mga taong isinasama mo sa schedule, pagkatapos ang mga araw at oras na puwedeng magtrabaho ang bawat isa. Ginagamit ng Horario ang dalawang ito para punan ang linggo.',
       addCardTitle: 'Magdagdag ng manggagawa',
       addCardSubtitle: 'Lumikha ng profile ng manggagawa na may tungkulin at kasanayan.',
       nameLabel: 'Pangalan',

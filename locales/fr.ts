@@ -220,7 +220,7 @@ export const fr = {
       sectionTitle: 'Gestion des employés',
       sectionSubtitle: "Suivez les compétences, l'adéquation au rôle et les disponibilités pour affecter les bonnes personnes aux bonnes équipes.",
       emptyTitle: 'Ajoutez votre premier employé ci-dessous ↓',
-      emptyDesc: "Ajoutez 2 à 3 personnes pour débloquer l'affectation automatique et la planification.",
+      emptyDesc: "Ajoutez les personnes que vous planifiez, puis les jours et les heures où chacune peut travailler. Horario utilise ces deux informations pour remplir la semaine.",
       addCardTitle: 'Ajouter un employé',
       addCardSubtitle: "Créez un profil d'employé avec rôle et compétences.",
       nameLabel: 'Nom',

@@ -154,7 +154,7 @@ const readHome = async (page: Page): Promise<Seen['home']> => {
   return {
     scheduled: kpiAfter(raw, 'Shifts scheduled'),
     gaps: kpiAfter(raw, 'Roles to fill'),
-    checklist: raw.includes('Your first week, in three steps'),
+    checklist: raw.includes('Set up in three steps'),
     locationCard: (await page.getByTestId('location-setup-card').filter({ visible: true }).count()) > 0,
     upcoming: (raw.split('Upcoming shifts')[1] ?? '').split('Staffing gaps')[0].split('•').length - 1,
     raw,

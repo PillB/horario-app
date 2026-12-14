@@ -352,8 +352,8 @@ export const en = {
     },
 
     onboarding: {
-      title: 'Your first week, in three steps',
-      subtitle: 'Add your team and when they can work, save your shifts, and set how many people each day needs. Then Horario can fill the week for you.',
+      title: 'Set up in three steps',
+      subtitle: 'Add your team and when each person can work, and save your shifts with how many people each one needs. Horario can then fill each shift with the people who are available. The demand step sets how many people each day needs, so Home can show the staffing gaps.',
       addWorkers: 'Add workers',
       addWorkersDesc: 'Create worker profiles and set availability. ⏱ ~2 min',
       addWorkersAction: 'Add workers',
@@ -1768,8 +1768,9 @@ export const en = {
     checking: 'Checking the labor rules…',
     working: 'Saving…',
     published: 'Published {n} shift(s) for the week of {date}. Share the week with your team.',
-    notice_one: 'Once you share it, your team has 1 day to plan childcare, classes and second jobs around these shifts.',
-    notice_other: 'Once you share it, your team has {n} days to plan childcare, classes and second jobs around these shifts.',
+    notice: 'If you share it today, your team has {n} days to plan childcare, classes and second jobs around these shifts.',
+    daysLeft_one: 'There is 1 day left before this week starts.',
+    daysLeft_other: 'There are {n} days left before this week starts.',
     unpublish: 'Unpublish week ({n})',
     unpublishHint: 'Moves every published shift of this week back to draft. Anyone you told needs the new schedule after the next publish.',
     unpublished: 'Moved {n} shift(s) back to draft.',

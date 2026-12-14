@@ -209,7 +209,7 @@ export const sw = {
       sectionTitle: 'Usimamizi wa wafanyakazi',
       sectionSubtitle: 'Fuatilia ujuzi, ufaafu wa jukumu, na upatikanaji ili kuweka watu wanaofaa kwenye zamu zinazofaa.',
       emptyTitle: 'Ongeza mfanyakazi wako wa kwanza hapa chini ↓',
-      emptyDesc: 'Ongeza watu 2-3 ili kuwezesha ugawaji otomatiki na ratiba.',
+      emptyDesc: 'Ongeza watu unaowapangia ratiba, kisha siku na saa ambazo kila mmoja anaweza kufanya kazi. Horario hutumia taarifa hizi mbili kujaza wiki.',
       addCardTitle: 'Ongeza mfanyakazi',
       addCardSubtitle: 'Unda wasifu wa mfanyakazi na jukumu na ujuzi.',
       nameLabel: 'Jina',
