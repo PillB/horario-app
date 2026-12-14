@@ -8,18 +8,13 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { EVENT_NAME, IDENTITY_PROPS, MAX_PROPS, MAX_TEXT, PROP_NAME } from '@/utils/appEventRules';
 import { isUuid } from '@/utils/schedulingValidation';
 
 import { currentRequest, pseudonym, serverLog } from './observability';
 
 export const MAX_EVENTS_PER_BATCH = 50;
-const MAX_PROPS = 30;
-const MAX_TEXT = 200;
-const EVENT_NAME = /^[a-z][a-z0-9_]{1,63}$/;
-const PROP_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 const PLATFORMS = new Set(['ios', 'android', 'web', 'macos', 'windows']);
-/** Who sent it is the session's business, not the client's. */
-const IDENTITY_PROPS = new Set(['account_id', 'user_id']);
 const DAY_MS = 86_400_000;
 
 export type AppEventRow = {

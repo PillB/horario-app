@@ -21,11 +21,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/node-deps
       - run: npx tsc --noEmit
       - run: npm run lint
       - name: Cyclomatic complexity ceiling (ratchet, scripts/complexity/gate.js)
@@ -39,11 +35,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/node-deps
       # scripts/testing/drift.js: Lima, Kiritimati (UTC+14), clock +30 and +400 days, a US fall-back night.
       - run: npm run test:drift
 
@@ -53,11 +45,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/node-deps
       # scripts/eval: nested rolling-origin evaluation on simulated businesses and UCI Bike Sharing (CHG-113).
       - run: npm run eval:forecast
       # scripts/benchmark: greedy vs ILP at 10 and 50 workers; fails when the ILP is worse, exceeds its proven bound or its time.
@@ -78,27 +66,28 @@ jobs:
     name: Mutation score (Stryker, forecasting and metrics)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # the scope step lists earlier CI runs to find the last green main commit
     steps:
       - uses: actions/checkout@v4
         with:
           # The PR's base commit must be present to list the PR's changed files.
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # Stryker holds a runner for 30 to 45 minutes. On a PR it runs only when the PR can change the
-      # score (a file the mutated modules' tests load, or a file that configures the run); pushes to
-      # main always run it. Undecidable means run (scripts/ci/mutationScope.js, CHG-130).
-      - name: Does this PR reach the mutated modules?
+      - uses: ./.github/actions/node-deps
+      # Stryker holds a runner for 20 to 45 minutes. It runs only when the change can move the score
+      # (a file the mutated modules' tests load, or a file that configures the run): on a PR, the PR's
+      # changes; on a push, everything since the last main commit whose CI run succeeded (CHG-133).
+      # Undecidable means run (scripts/ci/mutationScope.js, CHG-130).
+      - name: Does this change reach the mutated modules?
         id: scope
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             node scripts/ci/mutationScope.js "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
           else
-            echo "Mutation job: runs. push to ${{ github.ref_name }}"
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            node scripts/ci/mutationScope.js --since-last-green
           fi
       # stryker.config.json: mutates the pure forecasting, evaluation and metric modules, fails below
       # the "break" score (CHG-115). Surviving mutants are listed in the report.
@@ -119,14 +108,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - uses: ./.github/actions/node-deps
       - uses: supabase/setup-cli@v1
         with:
           version: 2.121.0
-      - run: npm ci
       - name: Start Supabase (database, REST and gateway only)
         run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,storage-api,realtime,supavisor,postgres-meta
       - name: RLS and SQL tests (pgTAP)
@@ -143,14 +128,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - uses: ./.github/actions/node-deps
       - uses: supabase/setup-cli@v1
         with:
           version: 2.121.0
-      - run: npm ci
       - name: Start Supabase (database, REST and gateway only)
         run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,storage-api,realtime,supavisor,postgres-meta
       - name: Point the app at the local stack, with the local-only auth bypass

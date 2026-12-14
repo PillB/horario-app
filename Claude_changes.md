@@ -6,6 +6,55 @@
 
 ---
 
+### CHG-138 — 2026-12-12 UTC
+**Type:** Observability (owner: re-score against the Frontier Scorecard; its path for observability asks for views of solver fallbacks, forecast error against actuals and time to the first published week, with alerts)
+
+**What changed**
+- Migration `20261212000126_ops_health.sql`: index `app_events (event, received_at desc)` and `public.ops_health(p_days integer default 7) returns jsonb` (stable, security invoker, empty search_path, 22023 outside 1..90 days, granted to service_role only). It reports events (total, businesses, from phones), solver (runs, real failures, rate, p95 wall ms, count per reason), forecast (checks, businesses, plan coverage, MASE, naive MASE, numeric values only), crashes (reports, the ten widest groups by name / message / frame / platform) and activation (accounts whose trial row is in the window, how many published a shift, how many within 15 minutes, median minutes).
+- `server/opsHealth.ts`: `HEALTH_RULES`, `healthAlerts`, the proxy action `adminOpsHealth` (in `ADMIN_ACTIONS`, platform admins only; 400 for a bad window).
+- `components/admin/OpsHealthCard.tsx` on `/admin`, alerts first; `adminOpsHealth` in `services/subscriptionService.ts`; en / es strings.
+- Tests: `supabase/tests/database/ops_health.test.sql` (17 pgTAP checks: grants, window check, counts per section, failures exclude `no_solver` and `greedy_better`, crash grouping, activation), `server/__tests__/opsHealth.test.ts` (each alert fires just past its threshold, not at it, not below its sample; fixed order; the action's 400s, default window, database error), `components/__tests__/OpsHealthCard.test.tsx` (real English strings, no unfilled placeholder, alert before the numbers, error and Refresh). `memberPermissions.test.ts` classifies the action as platform-admin only.
+
+**Rejected**
+- A Grafana or Metabase dashboard: another service, account and login for one screen of numbers the database already holds.
+- Alerting on any single failure: with a handful of businesses, one bad run would fire every day, and alerts that fire on noise get ignored. Each rule has a minimum sample.
+- Computing the summary in TypeScript from raw rows: it would page thousands of events through the proxy; one SQL function returns a few hundred bytes.
+
+**Trade-offs**
+- Alerts are shown when someone opens `/admin`; nothing is pushed. Sending them needs a channel (mail, Slack) and a schedule, which is Pablo's call.
+- Activation runs from the trial row to the first published shift, so time spent on the landing page before signing up is not counted, and accounts that started before the window are left out.
+- Events the server refused before CHG-137 (phone events, onboarding batches) are gone; the first weeks of numbers are thin.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npx jest --forceExit`; pgTAP file and PR 82's catalog privilege gate run against a local Postgres 16 with every migration.
+
+**Review fix (Codex on PR 84, verified):** activation used `min(roster.published_at)`, but the `roster_set_published_at` trigger moves that time when a published shift is edited and clears it on Draft, so an account's activation time could move later or vanish. The same migration now adds `account_first_publish` (one row per account, the first publish time), written only by the trigger `roster_record_first_publish` (after insert or a status update to Published, `ON CONFLICT DO NOTHING`, SECURITY DEFINER in `private`, executable by no client role), readable by its own tenant and the service role, writable by nobody else, and `ops_health` reads it. Accounts that published before the migration are backfilled from today's `roster.published_at`, the best record that exists, so an account whose first shifts were since moved, unpublished or deleted gets a later time or none. Privacy: listed under usage data (en, es). pgTAP 17 → 25: a draft records nothing, moving, unpublishing and publishing again keep the first time, no client role and not the proxy can write it, and activation counts the account unpublished since (three of these fail on the old function). PR 82's catalog privilege gate passes with the new table.
+
+---
+
+### CHG-137 — 2026-12-12 UTC
+**Type:** Bug fix and observability (owner: re-score against the Frontier Scorecard and do every fix agents can do alone; the scorecard puts production observability at 1/4)
+
+**Found while tracing the event pipeline end to end:** the server refuses a whole `logEvents` batch when one event breaks a rule, and the transport drops a batch on any 4xx. Three things made events break a rule, so their neighbours were lost too:
+- Event ids came from `Math.random().toString(36)` wherever `crypto.randomUUID` is missing, which is Hermes on phones; the server takes only UUIDs. So no event from a phone has ever been stored.
+- `worker_added` and `template_added` sent `isFirst`, and the scheduler's `auto_assign_used` sent `successCount`; the server takes lowercase_snake prop names only. Each of these refused the batch it was in, which on web is the onboarding funnel the scorecard asks to measure (adding the first person and template sit in the same 15-second batch as the first publish more often than not).
+- `useAutoAssign` (not reachable from a screen yet) sent `accountId` and `templateCount`.
+
+**Changed:**
+- `utils/appEventRules.ts` (new): the event and prop name rules, limits and identity props, shared by `server/appEvents.ts` (no rule changed) and the client; `sendableProps` keeps what the server takes and lists the rest.
+- `services/analytics.ts`: ids from `newUuid` (crypto.randomUUID, else a random v4 UUID; already used for row ids); before enqueueing, a prop the server would refuse is left out with a development warning and an event with a refused name is not sent. The device-only list is unchanged. The unused type `PropsForEvent` (the same rule as trackEvent's own signature, never referenced) is removed, because the pre-commit lint refuses its warning in a touched file.
+- Props renamed to `is_first`, `success_count`, `template_count`; `accountId` removed (the session decides the account).
+- `services/errorReporting.ts` (new): `client_error` events from `ErrorBoundary`, window `error` / `unhandledrejection` on web and React Native's global handler on phones (the previous handler still runs). Sent: error name, message cut to 120 characters with e-mail addresses and runs of 6+ digits masked, first stack frame as file:line without host or query. One per distinct error, 20 per app session. Installed in `IdentityProvider` next to the event sink.
+- Privacy page (en, es): app events include errors the app hit and what of them is kept. `observability.md`: `client_error` fields, a crash query grouped like an error tracker groups, the client-side check.
+- Tests: `services/__tests__/analyticsServerContract.test.ts` runs trackEvent's output through the server's real `checkEvents`: 50 events with no `crypto.randomUUID` all accepted and distinct; a refused prop dropped with a warning and the event accepted; a refused event name not sent; a scan of every literal prop name passed to `trackEvent` in the app. All four fail on main. `services/__tests__/errorReporting.test.tsx` (12): masking, frames from Chrome, Hermes and dev stacks, the sent event accepted by the server check with nothing dropped, once per error, the session cap, a failing report never throws, ErrorBoundary reports, the phone handler reports then calls the previous one and unhooks, the web listeners report and unhook. `useAutoAssign.test.ts` expected the refused props; it now expects the accepted names and no `accountId`.
+
+**Rejected:** making the server skip bad events instead of refusing the batch (its refusal is the loud signal that found this, and a lenient server would let new bad names in quietly; the client check and the scan test stop them first); renaming camelCase keys automatically on the client (hides the mistake and changes names under the person writing the query); a TypeScript type that forbids uppercase prop names (the overloads of `trackEvent` would get much harder to read for what the scan test already enforces); Sentry or another tracker (needs an account and Pablo's choice; stacks here are not source-mapped).
+
+**Trade-offs:** the first frame of a production web crash names the bundle file, not the source line, until source maps go to a tracker. A message is masked for e-mail addresses and long numbers only; a person's name in an error message would still be sent, cut to 120 characters. A crash storm past 20 distinct errors in one session is not counted beyond the 20th. Events dropped by the old bug are gone; counts before this change undercount phones entirely and web onboarding partly.
+
+**Review fix (Codex on PR 84, verified):** on a phone, React Native ends the app right after its fatal handler, before the queue's next flush (15 s), and nothing was kept, so a fatal crash was never reported. A fatal error now stores its report on the device (`horario:pending-crash-reports`, the newest 5) and tries to send it at once; React Native's handler waits for both, at most 1 s, as Sentry's React Native SDK waits for its flush. Every launch queues the stored reports again for 3 launches under the same event id, which the server already deduplicates. Non-fatal errors are unchanged. `prepareEvent` in `services/analytics.ts` builds the event with the base props without queueing it. Tests (+4): the fatal report is stored and sent before the previous handler runs and passes the server check; a send that never answers delays the crash by 1 s at most; later launches resend the same id and drop it after 3; at most 5 kept, a damaged store never throws. Trade-off: a fatal crash shows React Native's crash up to 1 s later, and a crash whose store also fails in that second is still lost.
+
+---
+
 ### CHG-136 — 2026-12-12 UTC
 **Type:** FEATURE (forecast scorecard, "Forecast accuracy and baselines" 3/4; its path: "Try Theta as a fourth candidate")
 
@@ -50,6 +99,68 @@ Mean MASE change −0.50 % (seeds 0–11), −0.65 % (seeds 100–135). No row's
 - The scorecard's other gap (no gradient-boosting or foundation-model baseline) is untouched: huggingface.co is refused by this environment's network settings, so no zero-shot model could be run offline here.
 
 **Tests:** `models.test.ts` (+10): Theta on a flat series forecasts the level with no drift or season; on a trending weekly series it drifts at half the slope and keeps the weekly shape; weekday alignment off a week boundary; no seasonal adjustment under 3 weeks; empty series; the combination is the last candidate and Theta is not one; it forecasts a pure weekly pattern exactly; it reuses a member fitted on the same series (fails if it refits); it warm-starts its Holt-Winters member from the previous combination (fails without the warm start); minimum history. `selection.test.ts`: the combination takes part from 56 days, not 55; at every origin its error is the mean of its members' and its members are the very fits the backtest made (fails without the reuse). `baselines.test.ts`: the combination benchmark keeps the three original models. `statisticalForecast.test.ts`: four scores per role.
+
+---
+
+### CHG-135 — 2026-12-12 UTC
+**Type:** Docs and deploy tooling (owner: "Does each project have a runbook and deploy procedure? Give me the validated and complete and ready to paste to terminal code ... to deploy each website/app if needed")
+
+**Checked against main (b67150c):** `docs/manual-setup/DEPLOY_PRODUCTION.md` and `scripts/deploy/deploy.sh` agree with each other and with `deploy.yml`. Two statements were wrong: the doc spoke of "the existing `horario-app` project" in Vercel, and said the CSP "already expects" horario.app. No Horario deployment exists: GitHub has no Vercel deployment for any commit, the deploy job is skipped on every run (`HORARIO_DEPLOY_ENABLED` unset), `horario-app.vercel.app` serves an unrelated app, and `horario.app` serves a Brazilian salon scheduler of another company (both opened in a browser on 2026-12-12).
+
+**Changed:**
+- `scripts/deploy/deploy-interactive.sh` (new): for a deploy from one's own computer. It checks the tools first (node, git, the Supabase CLI unless migrations are skipped) and stops with install hints before asking anything; it installs nothing. Then it asks only for the deploy settings missing from the environment, in bash whatever the login shell (zsh on a Mac), reads tokens and the password without echo, strips pasted whitespace, lists every empty answer in one stop, and runs `deploy.sh` unchanged. With every setting set it needs no terminal. Prompts go to fd 2, not `/dev/stderr`, which fails when stderr is a pipe in some environments (found by the test).
+- `DEPLOY_PRODUCTION.md`: the two wrong statements fixed; "Where it stands" (what exists, what a first deploy needs, in order) and "From your Mac" (the paste block: cd, fetch, checkout main, pull --ff-only, npm ci, the wrapper; and a block that compares main with what the site serves).
+- `scripts/__tests__/deployInteractive.test.ts` (8 tests): the wrapper copied next to a fake deploy.sh that records its environment. All set: no question, settings handed over. Missing: asked in order, trimmed, secrets never printed (three "(hidden)"). Only missing ones asked. Empty answers: stop naming each, deploy not run. Missing Supabase CLI: stop before any question. `HORARIO_SKIP_MIGRATIONS=1`: no Supabase CLI or questions. No terminal: stop. The runbook's two paste blocks pass `bash -n` and run the wrapper after updating main.
+
+**Rejected:** `read -p` prompts inside the pasted block (zsh's `read -p` means something else, so the block would break on a Mac); writing the answers to a `.env` file for reuse (a token on disk outlives the deploy); having the wrapper install the Supabase CLI or Vercel CLI (installs on the owner's machine need their yes; deploy.sh already runs a pinned Vercel CLI through npx).
+
+**Trade-offs:** each deploy from the Mac asks for the tokens again; settings exported in the shell first are used without asking. The first deploy can run on Clerk development keys and the dev database with `HORARIO_ALLOW_TEST_KEYS=1`, which is a preview for the owner, not a site for real businesses.
+
+**Review fix (Codex on PR 83, verified):** the wrapper removed every space from every answer, so a database password with spaces reached Supabase changed. Tokens, ids and the address now lose only spaces at their edges; the database password is kept exactly as typed apart from a pasted line ending. Test: a password ' correct horse battery staple ' arrives unchanged (fails on the old code).
+
+---
+
+### CHG-134 — 2026-12-12 UTC
+**Type:** SECURITY (owner: "analyze the top labs report in each project and ensure we reach top marks in each dimension and fix each open or pending issue")
+
+**Finding the report:** no report called "top labs" exists for Horario. Searched: the repository (every tracked file), this channel's files, the original Horario project's 190 files, Pablo's earlier sessions and claude.ai chats, and GitHub code search over his repositories. The closest documents are the scored audits in the original project: `qa/research-audit-2026-10-28.md` (30 claims, 13 pack corrections, 11 security sources), `product/blind-pair-ratings-deploy-check-2026-11-24.md` and the red-team walkthroughs. Every pack correction in the research audit is in the code (`services/labor/__tests__/openItems.test.ts`), and the blind-pair finding (one auto-schedule filled one day) was closed in CHG-108. One item of the research audit was still open: "a CI gate that fails when any table has RLS disabled", with an anon write sweep and authorization-matrix checks.
+
+**What the catalog showed** (all 40 migrations applied to a local PostgreSQL 16 with Supabase's roles and default privileges): RLS is on for all 27 public tables, anon holds nothing, and every policy is the tenant read policy. Two leftovers from Supabase's default `grant all`: authenticated kept TRIGGER and REFERENCES on 20 tables (migrations revoked only insert, update and delete), and anon and authenticated kept USAGE, SELECT and UPDATE on six id sequences (UPDATE allows `setval`). Nothing in the app uses them; RLS does not cover either.
+
+**Change:**
+- `supabase/tests/database/catalog_privileges.test.sql`, 11 pgTAP checks over the whole catalog, each listing its offenders on failure: RLS on every public table; no anon privilege on any relation; only SELECT for authenticated; every policy is the tenant read policy; a table readable by authenticated has that policy; readable views are `security_invoker`; no SECURITY DEFINER function in public or private is executable by anon or authenticated; every one pins `search_path`; no sequence grants; a new table and a new sequence start with no grant.
+- Migration `20261212000125_least_privilege_grants.sql`: revokes TRUNCATE, REFERENCES and TRIGGER on all public tables and all privileges on public sequences from anon and authenticated, and changes the postgres role's default privileges in public so a later table or sequence starts with none. Function defaults are unchanged (every definer function already revokes EXECUTE; check 7 enforces it). Idempotent; applied twice locally.
+
+**Tests:** red first (checks 3, 9, 10, 11 failed on main's schema with the offender lists above), green after the migration. Each check was then broken on purpose with its own mutant (a table without RLS, a TRIGGER grant, an anon SELECT, an open policy, a readable table without policy, a definer view, an exposed definer function, a definer function without search_path, a sequence grant, a default table grant): each mutant failed exactly its own check, and the clean schema passed 11 of 11. All 19 pgTAP files pass locally (597 assertions), and `paddleRace.integration.test.ts` passes against the same database. The other integration suites need the full local Supabase and run in the `database` CI job.
+
+**Rejected:**
+- A Node script calling the Supabase linter: the CLI's `db lint` covers plpgsql errors, not grants, and the hosted advisor needs an account token. pgTAP runs in the existing `database` job with no new secret.
+- Revoking authenticated SELECT as well: the tenant read policies are deliberate defence in depth (CHG-091) and the tenant isolation tests rely on them.
+- Changing function default privileges: invoker functions are harmless to call, and definer functions are already checked one by one.
+
+**Trade-offs:** a later migration that creates a table must now grant SELECT to authenticated itself (the catalog test says so when it forgets the policy, and the tenant isolation tests fail when it forgets the grant). The default-privilege change applies to objects the postgres role creates, which is how migrations run; a table created by hand as another role is still caught by checks 1 to 5.
+
+**Review fix (Codex on PR 82):** a SELECT policy created without USING has a null `qual` and allows every row; checks 4 and 5 compared `qual` with `=`, so such a policy slipped through both (confirmed: the first version reported 0 failures with one in place). Both checks now compare null-safely, and the mutants gain a policy without USING (fails check 4) and a readable table whose only policy has none (fails checks 4 and 5).
+
+### CHG-133 — 2026-12-12 UTC
+**Type:** CI (owner: "limit reached for ... actions in github so add them to the validations"; coordinator: measure Actions minutes per workflow and cut waste, keeping coverage)
+
+**Measured** (every run since 2026-11-12, job time rounded up per job the way GitHub bills it): 156 runs, 3,265 minutes. CI 3,046 (mutation score 781 in 37 jobs, 21 min each; browser tests 605; drift 494; checks 494; database 476; evaluation 196), Security 193, the rest 26. 1,060 minutes were spent in jobs later cancelled by a newer push. `npm ci` took 2 to 3.5 minutes in each of the six CI jobs, about 40 % of a run outside the mutation job, although the npm download cache hit: the time is unpacking 749 MB of node_modules.
+
+**Not the cause of the limit:** the repository is public and every job runs on standard GitHub-hosted runners, which GitHub does not bill, so Horario's minutes do not count toward the account's included minutes. Its jobs do count toward the account's concurrent-job limit, which every repository shares, so cutting them shortens other projects' queues.
+
+**Changed:**
+- `.github/actions/node-deps/action.yml` (new composite action): Node 22, then node_modules restored from the Actions cache on an exact key (OS, arch, `ImageOS`, exact Node version, hash of package-lock.json; no restore-keys, because npm ci, which checks the tree against the lockfile, is skipped on a hit). On a miss: the npm download cache, `npm ci`, and an immediate save (before any test writes into node_modules, and whether or not the tests pass). Used by all six CI jobs and the weekly `labor-drift.yml` / `mutation-core.yml`. `deploy.yml` keeps a clean `npm ci`: what goes to production is built from a fresh install.
+- Mutation job on pushes to main: `scripts/ci/mutationScope.js --since-last-green` measures everything since the newest earlier main commit whose CI run succeeded (GitHub runs API, `actions: read` on that job only) instead of always running. A green run means the score was measured there or unchanged from an earlier green one, so the score stays verified commit by commit; a run cancelled by the next push is not green, so its changes are still measured. Any failure (API, ancestry, git) means run. On the last 8 decidable main pushes it would have skipped 4 (about 84 minutes).
+- `timeout-minutes` on the three jobs that had none (`migrate.yml` dev / prod 30, `deploy.yml` gate 5).
+- `scripts/__tests__/workflowBudget.test.ts` (the validations): every job has a timeout of at most 90 min; no job outside deploy.yml runs npm ci / npm install itself, and node-deps comes after the checkout; every workflow on pull requests cancels superseded runs by ref; every schedule runs at most weekly; the node-deps key has every part and no restore-keys, and installs / saves only on a miss; the mutation job decides its scope on PRs and pushes. 12 of its 44 tests fail on the old workflows.
+- `scripts/__tests__/mutationScope.test.ts` +6 (pushBase, greenCommits, and an end-to-end run in a throwaway worktree: docs-only since green skips; an older green base after a cancelled run measures the script commit; a mutated module change runs; no green ancestor runs). `dependencyDrift.test.ts` reads the Node version from the action too.
+
+**Rejected:** path filters that skip CI on docs-only changes (tests read the docs: `agentDocs`, `writingTells`; and docs-only PRs do not happen here, every PR carries a CHG entry with code); skipping the push run after a merge (it is main's own green record and what deploy waits for); caching Playwright browsers (about 20 s of the 42 s step is apt packages that `--with-deps` installs anyway); dropping `cancel-in-progress` on main (cancelled main runs cost minutes but the last-green base makes them safe).
+
+**Trade-offs:** a cache hit trusts that node_modules saved for the same lockfile, Node version and image is correct; npm ci's own check is skipped. A new lockfile makes the parallel jobs install at the same time once; all but one save fails with a warning. The push scope depends on GitHub's runs API; when it fails the job runs, costing time, never coverage.
+
+**Review fix (Codex on PR 81):** the push-scope test copied the script into a worktree at HEAD and committed it. On a clean checkout the copy equals HEAD, so the commit was empty and failed; it passed locally only while the script had uncommitted edits. The fixture now appends a line to the copy, so the commit always holds a change and the older-base case still sees a configuration change. Reproduced on the committed branch (1 failed, 15 passed), then 16 of 16, both on a clean tree and with uncommitted edits.
 
 ### CHG-132 — 2026-12-11 UTC
 **Type:** FEATURE (owner, asked whether a failed weekly law check should also open a GitHub issue in a public repository: "Do, and fix"; then, for the weekly core mutation run: "Yes, add it")

@@ -233,8 +233,8 @@ describe('useAutoAssign', () => {
     expect(ref.current.error).toBe('Algorithm exploded');
 
     expect(mockTrackEvent).toHaveBeenCalledWith('auto_assign_used', expect.objectContaining({
-      accountId: ACCOUNT_ID,
       date: DATE,
+      template_count: 1,
       success: false,
       error: 'Algorithm exploded',
     }));
@@ -416,8 +416,8 @@ describe('useAutoAssign', () => {
     expect(mockTrackEvent).toHaveBeenCalledTimes(1);
     expect(mockTrackEvent).toHaveBeenCalledWith('auto_assign_used', expect.objectContaining({
       success: false,
-      accountId: ACCOUNT_ID,
       date: DATE,
+      template_count: 1,
     }));
 
     jest.clearAllMocks();
@@ -438,10 +438,12 @@ describe('useAutoAssign', () => {
     expect(mockTrackEvent.mock.calls.filter(([name]: [string]) => name === 'solver_run')).toHaveLength(1);
     expect(mockTrackEvent).toHaveBeenCalledWith('auto_assign_used', expect.objectContaining({
       success: true,
-      accountId: ACCOUNT_ID,
       date: DATE,
+      template_count: 1,
       assigned: 1,
     }));
+    // Identity is the session's business; a camelCase prop made the server refuse the batch (CHG-137).
+    expect(usedCalls[0][1]).not.toHaveProperty('accountId');
   });
 
   // ── Test 8b: log.info is called on success ─────────────────────────────────
