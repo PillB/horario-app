@@ -484,7 +484,21 @@ export const AMERICAS: Record<string, RulePack> = {
     code: 'BR',
     currency: 'BRL',
     restBetweenShifts: { minHours: 11, cite: { source: 'CLT art. 66', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
-    dailyOrdinaryMax: { hours: 8, excess: 'overtime', cite: { source: 'CLT art. 58', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm', confidence: 'high' } },
+    // CLT art. 58: 8 h. During the 42-hour phase (2026-12-16 to 2027-12-15) the STF injunction
+    // in ADIs 8041 / 8042 (Dino, 2026-11-12, referendum session from 2026-11-13) lets the 42 hours
+    // be spread over five days of up to 8 h 24 min, the 24 minutes not being overtime, with or
+    // without a collective agreement. With two rest days a week there are at most five working
+    // days, so the daily limit is 8.4 h in that phase. Plenary judgment of ADIs 8041, 8042, 8051
+    // and 8052 from 2026-12-14 (virtual session ends 2026-12-15 23:59 BRT): re-check after it.
+    dailyOrdinaryMax: {
+      hours: [
+        { from: '1943-11-10', value: 8 },
+        { from: '2026-12-16', value: 8.4 },
+        { from: '2027-12-16', value: 8 },
+      ],
+      excess: 'overtime',
+      cite: { source: 'CLT art. 58; STF ADI 8041 / 8042 injunction (2026-11-12): up to 8 h 24 min a day over five days until 2027-12-15', url: 'https://noticias.stf.jus.br/?p=167784', confidence: 'high' },
+    },
     // EC 141/2026 (DOU 2026-10-16) art. 6: 42 h two months after publication,
     // 40 h one year later. Dates counted from publication day to day.
     weeklyOrdinaryMax: {

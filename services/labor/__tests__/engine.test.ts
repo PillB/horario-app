@@ -59,6 +59,17 @@ describe('engine', () => {
     expect(resolveDated(['22:00', '06:00'], '2026-01-01')).toEqual(['22:00', '06:00']);
   });
 
+  // Oracle: STF injunction in ADIs 8041 / 8042 (2026-11-12): from 2026-12-16 to 2027-12-15 a day
+  // of up to 8 h 24 min is ordinary time; outside that phase CLT art. 58's 8 h applies. Day shifts
+  // (no night hours, no break), 08:00-16:24 is 8 h 24 min.
+  it("Brazil: 8 h 24 min is ordinary time only in the 42-hour phase", () => {
+    const tz = 'America/Sao_Paulo';
+    const daily = (date: string) => evaluateShifts({ jurisdiction: 'BR', timeZone: tz }, { id: 'w' }, [shift(date, '08:00', '16:24', tz)])
+      .findings.filter((f) => f.rule === 'daily.overtime').map((f) => [date, f.hours]);
+    expect(['2026-12-15', '2026-12-16', '2027-12-15', '2027-12-16'].flatMap(daily))
+      .toEqual([['2026-12-15', 0.4], ['2027-12-16', 0.4]]);
+  });
+
   it('adds up split shifts on the same day for daily limits', () => {
     const r = evaluateShifts({ jurisdiction: 'ES', timeZone: TZ }, { id: 'w' }, [
       shift('2026-10-19', '08:00', '13:00'),

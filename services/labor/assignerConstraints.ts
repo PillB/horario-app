@@ -8,7 +8,7 @@ import type { OvertimeLimits } from '@/services/overtimeLimits';
 import type { LaborConstraints, WeeklyRestDays } from '@/services/shiftAssigner';
 import { DAILY_REST_CAP_HOURS, DEFAULT_SPLIT_SHIFT_GAP_HOURS, resolveDated, resolvePack } from './engine';
 import { applyOverrides } from './overrides';
-import type { DateKey, LocationOverride, RulePack } from './types';
+import type { DailyOrdinaryRule, DateKey, LocationOverride, RulePack, ShiftKindLimits } from './types';
 
 const minDefined = (...values: (number | undefined)[]): number | undefined => {
   const defined = values.filter((v): v is number => v !== undefined);
@@ -64,12 +64,28 @@ const datedSteps = (value: number | { from: DateKey; value: number }[]): number 
   typeof value === 'number' ? value : value.map((step) => ({ from: step.from, value: step.value }));
 
 /**
+ * The daily ordinary limit for the overtime check: numeric dated values travel as steps, so each
+ * working day resolves its own (Brazil 8.4 h from 2026-12-16); per-kind limits (Mexico) are not
+ * dated and resolve on the run's date (a test fails if a pack dates them).
+ */
+const dailyOrdinarySteps = (
+  hours: DailyOrdinaryRule['hours'], date: DateKey,
+): number | { from: DateKey; value: number }[] | ShiftKindLimits => {
+  if (typeof hours === 'number' || !Array.isArray(hours)) return hours;
+  if (hours.every((step) => typeof step.value === 'number')) {
+    return hours.map((step) => ({ from: step.from, value: step.value as number }));
+  }
+  return resolveDated(hours, date);
+};
+
+/**
  * Overtime caps, where scheduled hours can turn into overtime (the daily limit's excess is
  * overtime) and some cap on that overtime is a violation: Mexico (LFT 66) and Brazil (CLT 59).
  * The weekly cap stops at LFT 66's value. LFT 68 allows up to 4 more hours a week at 3×, but
  * the worker is not obliged to work them, so auto-assign never plans them.
- * Daily values and the night window are resolved on the run's date: a test fails when a pack
- * makes them dated, so that this resolves them per day first.
+ * The numeric daily limit travels dated and is resolved per working day; per-kind limits, the
+ * night window and rest are resolved on the run's date, and a test fails when a pack dates them,
+ * so that this resolves them per day first.
  */
 const overtimeLimits = (pack: RulePack, date: DateKey): OvertimeLimits | undefined => {
   const ordinary = pack.dailyOrdinaryMax;
@@ -83,7 +99,7 @@ const overtimeLimits = (pack: RulePack, date: DateKey): OvertimeLimits | undefin
   const night = pack.night;
   const rest = pack.restBetweenShifts ? resolveDated(pack.restBetweenShifts.minHours, date) : DAILY_REST_CAP_HOURS;
   return {
-    dailyOrdinary: resolveDated(ordinary.hours, date),
+    dailyOrdinary: dailyOrdinarySteps(ordinary.hours, date),
     classification: pack.shiftClassification,
     nightHour: night?.hourMinutes ? { window: resolveDated(night.window, date), minutes: night.hourMinutes } : undefined,
     ...caps,
