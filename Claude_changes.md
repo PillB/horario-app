@@ -100,6 +100,8 @@ Mean MASE change −0.50 % (seeds 0–11), −0.65 % (seeds 100–135). No row's
 
 **Tests:** `models.test.ts` (+10): Theta on a flat series forecasts the level with no drift or season; on a trending weekly series it drifts at half the slope and keeps the weekly shape; weekday alignment off a week boundary; no seasonal adjustment under 3 weeks; empty series; the combination is the last candidate and Theta is not one; it forecasts a pure weekly pattern exactly; it reuses a member fitted on the same series (fails if it refits); it warm-starts its Holt-Winters member from the previous combination (fails without the warm start); minimum history. `selection.test.ts`: the combination takes part from 56 days, not 55; at every origin its error is the mean of its members' and its members are the very fits the backtest made (fails without the reuse). `baselines.test.ts`: the combination benchmark keeps the three original models. `statisticalForecast.test.ts`: four scores per role.
 
+**Review fix (CodeQL on PR 85, high, insecure temporary file):** a confirmation run wrote its report to a fixed name in the shared temp folder, where another user of the machine could plant a link in advance and have the run overwrite a file of theirs. It now writes into a new private folder made by `mkdtemp` (mode 0700) and prints the report's path. The CI run (seed offset 0) writes to `scripts/eval/results/forecast.json` as before and is unaffected. Checked by running a confirmation run with 1 seed and finding the report in the printed folder.
+
 ---
 
 ### CHG-135 — 2026-12-12 UTC

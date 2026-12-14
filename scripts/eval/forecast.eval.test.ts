@@ -148,8 +148,13 @@ test('forecast evaluation', () => {
     });
   }
   console.log(`Forecast evaluation, ${SEEDS} seeds per simulated row from seed ${SEED_OFFSET}, holdout ${JSON.stringify(DEFAULT_HOLDOUT)}\n${format(rows)}`);
-  const out = SEED_OFFSET === 0 ? path.join(__dirname, 'results', 'forecast.json') : path.join(os.tmpdir(), `forecast-seed${SEED_OFFSET}.json`);
+  // A confirmation run writes into a fresh private folder (mkdtemp, mode 0700), never a fixed
+  // name in the shared temp folder, where another user could plant a link (CodeQL, PR 85).
+  const out = SEED_OFFSET === 0
+    ? path.join(__dirname, 'results', 'forecast.json')
+    : path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'horario-forecast-eval-')), `forecast-seed${SEED_OFFSET}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
+  if (SEED_OFFSET !== 0) console.log(`Confirmation report: ${out}`);
   fs.writeFileSync(out, `${JSON.stringify({ seeds: SEEDS, ...(SEED_OFFSET ? { seedOffset: SEED_OFFSET } : {}), holdout: DEFAULT_HOLDOUT, options: { intervalLevel: DEFAULT_EVAL_OPTIONS.intervalLevel, serviceLevel: LEVEL }, rows }, null, 1)}\n`);
   // Gate: every series is forecast better than repeating last week, out of sample. The
   // calibration band itself is gated in services/forecasting/__tests__/evaluation.test.ts.
