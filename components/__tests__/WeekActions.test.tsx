@@ -20,7 +20,7 @@ import { Linking, Platform } from 'react-native';
 import renderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import { RosterSection } from '@/components/scheduler/RosterSection';
-import { WeekActions } from '@/components/scheduler/WeekActions';
+import { WeekActions, noticeDaysBefore } from '@/components/scheduler/WeekActions';
 import { evaluateCompliance, type ComplianceShift } from '@/hooks/useCompliance';
 import type { BusinessLocation } from '@/utils/locationValidation';
 
@@ -114,6 +114,86 @@ describe('WeekActions: Publish week (CHG-110)', () => {
     expect(onSetWeekStatus).not.toHaveBeenCalled();
     await press(tree, 'week-confirm-yes');
     expect(onSetWeekStatus.mock.calls).toEqual([[['s-fri'], 'Draft', WEEK]]);
+  });
+});
+
+describe('WeekActions: the notice the team gets after a publish (CHG-141)', () => {
+  // WEEK is Monday 2026-11-02. Counted on a calendar: from Monday 2026-10-26 the
+  // team has 7 days, from Sunday 2026-11-01 one day, and on 2026-11-02 the week
+  // has started, so there is no notice to name.
+  const renderOn = (today: string, onSetWeekStatus = jest.fn(async () => ({ success: true }))) => {
+    const compliance = evaluateCompliance({ shifts: rested, locations: [MADRID], locationsLoaded: true, weekStart: WEEK });
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today={today} />,
+      );
+    });
+    return { tree, compliance, onSetWeekStatus };
+  };
+  const notices = (tree: ReactTestRenderer) => tree.root.findAll((n) => n.props.testID === 'week-notice');
+
+  it('names the days left before the week starts, in plural', async () => {
+    const { tree } = renderOn('2026-10-26');
+    expect(notices(tree)).toEqual([]);
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('Once you share it, your team has 7 days to plan childcare, classes and second jobs around these shifts.');
+  });
+
+  it('says "1 day" the day before the week starts', async () => {
+    const { tree } = renderOn('2026-11-01');
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('Once you share it, your team has 1 day to plan childcare, classes and second jobs around these shifts.');
+  });
+
+  it('says nothing once the week has started', async () => {
+    const { tree, onSetWeekStatus } = renderOn('2026-11-02');
+    await press(tree, 'week-publish');
+    expect(onSetWeekStatus).toHaveBeenCalledTimes(1);
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it('says nothing when the publish failed', async () => {
+    const { tree } = renderOn('2026-10-26', jest.fn(async () => ({ success: false, error: 'Nothing was changed: Not found' })));
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-error')).toBe('Nothing was changed: Not found');
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it('goes away after an unpublish, and is not shown on another week', async () => {
+    const { tree, compliance, onSetWeekStatus } = renderOn('2026-10-26');
+    await press(tree, 'week-publish');
+    expect(notices(tree).length).toBeGreaterThan(0);
+
+    act(() => {
+      tree.update(
+        <WeekActions weekStart="2026-11-09" shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today="2026-10-26" />,
+      );
+    });
+    expect(notices(tree)).toEqual([]);
+
+    act(() => {
+      tree.update(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today="2026-10-26" />,
+      );
+    });
+    expect(notices(tree).length).toBeGreaterThan(0);
+    await press(tree, 'week-unpublish');
+    await press(tree, 'week-confirm-yes');
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it.each([
+    ['2026-10-26', '2026-11-02', 7],
+    ['2026-11-01', '2026-11-02', 1],
+    ['2026-11-02', '2026-11-02', null],
+    ['2026-11-03', '2026-11-02', null],
+    // Across the year end and a US clock change (keys are calendar days, not hours).
+    ['2026-12-25', '2026-12-28', 3],
+    ['2026-10-31', '2026-11-02', 2],
+    ['2028-02-28', '2028-03-06', 7],
+  ] as const)('noticeDaysBefore: today %s, week of %s -> %s', (today, weekStart, expected) => {
+    expect(noticeDaysBefore(weekStart, today)).toBe(expected);
   });
 });
 

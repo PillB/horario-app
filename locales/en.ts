@@ -352,8 +352,8 @@ export const en = {
     },
 
     onboarding: {
-      title: 'Get started fast',
-      subtitle: 'Complete the essentials to unlock forecasting.',
+      title: 'Your first week, in three steps',
+      subtitle: 'Add your team and when they can work, save your shifts, and set how many people each day needs. Then Horario can fill the week for you.',
       addWorkers: 'Add workers',
       addWorkersDesc: 'Create worker profiles and set availability. ⏱ ~2 min',
       addWorkersAction: 'Add workers',
@@ -371,7 +371,7 @@ export const en = {
       sectionTitle: 'Worker management',
       sectionSubtitle: 'Track skills, role fit, and availability to place the right people in the right shifts.',
       emptyTitle: 'Add your first worker below ↓',
-      emptyDesc: 'Add 2–3 people to unlock auto-assign and scheduling.',
+      emptyDesc: 'Add the people you schedule, then the days and hours each one can work. Horario uses both to fill the week.',
       addCardTitle: 'Add worker',
       addCardSubtitle: 'Create a worker profile with role and skills.',
       nameLabel: 'Name',
@@ -1753,6 +1753,7 @@ export const en = {
     },
     final: {
       title: 'Try it with next week\'s schedule.',
+      body: 'Add your people and your shifts, let Horario fill the week and check it against the labor rules where you work, then send it to your team from your WhatsApp.',
     },
     footer: 'Prices are per location. In Peru they include IGV.',
   },
@@ -1767,6 +1768,8 @@ export const en = {
     checking: 'Checking the labor rules…',
     working: 'Saving…',
     published: 'Published {n} shift(s) for the week of {date}. Share the week with your team.',
+    notice_one: 'Once you share it, your team has 1 day to plan childcare, classes and second jobs around these shifts.',
+    notice_other: 'Once you share it, your team has {n} days to plan childcare, classes and second jobs around these shifts.',
     unpublish: 'Unpublish week ({n})',
     unpublishHint: 'Moves every published shift of this week back to draft. Anyone you told needs the new schedule after the next publish.',
     unpublished: 'Moved {n} shift(s) back to draft.',

@@ -51,6 +51,8 @@ describe('welcome (public landing page)', () => {
     expect(text).toContain('Up to 10 people');
     expect(text).toContain('US$19 a month per location');
     expect(text).toContain(en.landing.notYet.title);
+    // CHG-141: the last call to action says what the visitor ends up with.
+    expect(text).toContain(en.landing.final.body);
   });
 
   it('shows soles to a visitor in Peru once mounted', () => {
@@ -152,6 +154,18 @@ describe('in-app copy makes no unbacked claims', () => {
     const all = strings(locale).filter((text) => promise.test(text));
     expect(all.length).toBeGreaterThan(0);
     expect(all.filter((text) => !limit.test(text))).toEqual([]);
+  });
+
+  // CHG-141: the first-run checklist names the outcome (a first week), and the empty
+  // Team step no longer says auto-assign needs "2–3 people": no such minimum exists
+  // in services/shiftAssigner.ts, which fills a slot with any one eligible person.
+  it.each([['en', en, /week/i], ['es', es, /semana/i]] as const)('%s: first-run copy names the first week and no headcount minimum', (_code, locale, week) => {
+    expect(locale.scheduler.onboarding.title).toMatch(week);
+    expect(locale.scheduler.onboarding.subtitle).toMatch(week);
+    const minimums = [locale.scheduler.onboarding.subtitle, locale.scheduler.workers.emptyDesc].filter((text) =>
+      /\d\s*[–-]\s*\d\s*(people|personas)|(unlock|desbloque)/i.test(text),
+    );
+    expect(minimums).toEqual([]);
   });
 
   it('the tour has no unrendered "why" / "action" fields and no unreachable guides', () => {

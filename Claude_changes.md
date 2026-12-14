@@ -6,6 +6,31 @@
 
 ---
 
+### CHG-141 — 2026-12-14 UTC
+**Type:** Copy and first-run UI (owner: apply Rory Sutherland's "optimize for surprise" and Alex Hormozi's offer ideas to the app; plan in the project files, `growth-plan-2026-12-14/horario.md`)
+
+**What changed**
+- `components/scheduler/WeekActions.tsx`: after a week is published, a line under the buttons says how many days the team has before the week starts and what that time is for: "Once you share it, your team has 7 days to plan childcare, classes and second jobs around these shifts." The days are calendar days between today in the business zone (first location, as the Home posting habit uses) and the week's Monday (`noticeDaysBefore`); nothing is shown once the week has started, after a failed publish, after an unpublish, or on another week. The wording of the reason comes from the existing posting-habit milestone text. New keys `weekActions.notice_one` / `notice_other` (en, es). Optional `today` prop for tests.
+- First-run checklist on Home (`scheduler.onboarding.title` / `subtitle`): "Get started fast / Complete the essentials to unlock forecasting." becomes "Your first week, in three steps" and names what the three steps lead to (Horario fills the week). The empty Team step (`scheduler.workers.emptyDesc`) no longer says auto-assign needs "2–3 people" (the assigner has no such minimum); it says availability is needed, which is true (`checkEligibility`).
+- Landing (`app/welcome.tsx`, `landing.final.body`, en and es): the last call to action says what the visitor ends up with: the week filled, checked against the labor rules where they work, and sent to the team from their WhatsApp. Every part exists today (auto-assign, compliance check, Share week).
+- `scripts/__tests__/writingTells.test.ts`: "unlock" baseline 5 → 3 (en), "desbloquear" 4 → 2 (es), since two of each were rewritten.
+- `e2e/flows.spec.ts`: Home checklist detection reads the new title.
+- Tests: `components/__tests__/WeekActions.test.tsx` (7 days from Monday 2026-10-26 and 1 day from Sunday 2026-11-01, counted on a calendar; nothing on the week's own Monday, after a failure, after an unpublish or on another week; `noticeDaysBefore` across a year end, a US clock change and a leap day); `app/__tests__/welcome.test.tsx` (the landing renders `final.body`; first-run copy names the week and states no headcount minimum or "unlock").
+
+**Rejected**
+- Confetti or a badge for the first publish on web: `ConfettiBurst` is native-only and an announced reward is the expected pattern; a sentence about the staff's time is the unexpected, specific part (Sutherland: "dare to be trivial", "the nature of our attention affects the nature of our experience").
+- Comparing the days with the habit goal ("this week counts"): the habit counts a week when 90 % of its shifts are out by the deadline and uses the strictest location's notice; a sentence that is only usually true is not shipped.
+- A time claim on the landing ("your first week in 10 minutes"): not measured.
+
+**Trade-offs**
+- The other seven locales (de, fr, it, zh, sw, tl, hi) keep their older translations of the checklist title, subtitle and empty-state text, which still describe the same screen in the older words; the new `weekActions` and `landing` keys exist only in en and es, as the rest of those sections (English fallback by design, `locales/index.ts`).
+- With several locations in different zones, "today" is taken in the first location's zone, as the Home habit does; the count can differ by one day near midnight.
+- The line says what the time is for in general words (childcare, classes, second jobs); it does not know a given team's situation.
+
+**Gates:** not run in this session: there is no `node_modules` in the clone and installing needs Pablo's yes. Run instead: TypeScript `transpileModule` syntax check of every changed file (all ok); en / es key parity and placeholders over all 2102 keys (no missing, extra or different); landing banned-phrase list (no hits); writing-tell counts (en unlock 3, em dash 27; es desbloquear 2, em dash 16); a TypeScript-AST estimate of cyclomatic complexity (`WeekActions` 14 before and after, `run` 8). CI runs the full gate on the PR.
+
+---
+
 ### CHG-138 — 2026-12-12 UTC
 **Type:** Observability (owner: re-score against the Frontier Scorecard; its path for observability asks for views of solver fallbacks, forecast error against actuals and time to the first published week, with alerts)
 
