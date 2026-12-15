@@ -48,8 +48,8 @@ type Props = {
 };
 
 type Pending = { status: Status; ids: string[]; message: string } | null;
-/** The publish the line is about: its week and the days left then. Translated when shown. */
-type PublishNote = { weekStart: string; days: number | null } | null;
+/** The week published from this screen. Its days are counted on each render, so a screen left open past midnight counts from the new day; translated when shown. */
+type PublishNote = { weekStart: string } | null;
 type Delivery = 'shared' | 'copied' | 'copyFailed' | 'cancelled';
 
 type WebNavigator = { share?: (data: { text: string }) => Promise<void>; clipboard?: { writeText: (text: string) => Promise<void> } };
@@ -128,8 +128,13 @@ const noticeText = (t: T, days: number | null, goalDays: number): string => {
   return days === 1 ? t('weekActions.daysLeft_one') : t('weekActions.daysLeft_other', { n: String(days) });
 };
 
+/** The fixed day of a test, or today in the first location's business zone, as the Home habit counts it. */
+const todayIn = (today: string | undefined, locations: readonly BusinessLocation[]): string =>
+  today ?? todayKey(getBusinessTimeZone(locations[0] ?? null));
+
 /** The note of the visible week only: another week was published at another time. */
-const noteFor = (note: PublishNote, weekStart: string): number | null => (note && note.weekStart === weekStart ? note.days : null);
+const noteFor = (note: PublishNote, weekStart: string, today: string): number | null =>
+  (note && note.weekStart === weekStart ? noticeDaysBefore(weekStart, today) : null);
 
 const PublishNoteLine = ({ text, style }: { text: string; style: StyleProp<TextStyle> }) =>
   text ? <ThemedText style={style} testID="week-notice">{text}</ThemedText> : null;
@@ -213,8 +218,7 @@ export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWee
     setBusy(false);
     setError(result.success ? '' : result.error ?? '');
     if (!result.success || status !== 'Published') { setNote(null); return; }
-    const day = today ?? todayKey(getBusinessTimeZone(locations[0] ?? null));
-    setNote({ weekStart, days: noticeDaysBefore(weekStart, day) });
+    setNote({ weekStart });
   };
 
   const askPublish = () => {
@@ -290,7 +294,7 @@ export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWee
           testID="week-confirm"
         />
       ) : null}
-      <PublishNoteLine text={noticeText(t, noteFor(note, weekStart), goalDays)} style={styles.note} />
+      <PublishNoteLine text={noticeText(t, noteFor(note, weekStart, todayIn(today, locations)), goalDays)} style={styles.note} />
       {error ? <ThemedText accessibilityRole="alert" style={styles.error} testID="week-error">{error}</ThemedText> : null}
       {share ? <SharePanel share={share.share} notice={share.notice} onClose={closeShare} styles={styles} t={t} /> : null}
     </View>

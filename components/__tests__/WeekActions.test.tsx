@@ -163,6 +163,21 @@ describe('WeekActions: the notice the team gets after a publish (CHG-141)', () =
     expect(textOf(tree, 'week-notice')).not.toMatch(/plan|childcare/i);
   });
 
+  it('counts from the day on screen: left open past midnight, the line follows the new day and goes once the week starts', async () => {
+    const { tree, compliance, onSetWeekStatus } = renderOn('2026-10-30');
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('There are 3 days left before this week starts.');
+    const renderOnDay = (day: string) => act(() => {
+      tree.update(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today={day} />,
+      );
+    });
+    renderOnDay('2026-10-31');
+    expect(textOf(tree, 'week-notice')).toBe('There are 2 days left before this week starts.');
+    renderOnDay('2026-11-02');
+    expect(notices(tree)).toEqual([]);
+  });
+
   it('is translated when shown: a language change after the publish changes the line', async () => {
     const { tree, compliance, onSetWeekStatus } = renderOn('2026-10-30');
     await press(tree, 'week-publish');

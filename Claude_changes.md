@@ -18,6 +18,8 @@
 - `e2e/flows.spec.ts`: Home checklist detection reads the new title.
 - Tests: `components/__tests__/WeekActions.test.tsx` (7 days from Monday 2026-10-26 named as time to plan; 6, 3 and 1 days only as days left, with no "plan" or "childcare"; the line follows a language change after the publish; the Spanish line; nothing on the week's own Monday, after a failure, after an unpublish or on another week; `noticeDaysBefore` across a year end, a US clock change and a leap day; `planningNoticeDays` for Spain, NYC retail, Seattle food service and no location); `app/__tests__/welcome.test.tsx` (the landing renders `final.body`; the checklist title names no first week, the subtitle says the fill is per shift and names the Home staffing-gaps card; no locale's empty Team step states a headcount range).
 
+- Follow-up (review note on PR 87): the publish keeps only which week was shared; the days left are counted on each render from today in the business zone, so a screen left open past midnight shows the new count and drops the line once the week starts. Test: `WeekActions.test.tsx` publishes on 2026-10-30 (3 days), re-renders on 2026-10-31 (2 days) and 2026-11-02 (no line).
+
 **Rejected**
 - Confetti or a badge for the first publish on web: `ConfettiBurst` is native-only and an announced reward is the expected pattern; a sentence about the staff's time is the unexpected, specific part (Sutherland: "dare to be trivial", "the nature of our attention affects the nature of our experience").
 - Telling the manager the week "counts" for the habit: the habit counts a week when 90 % of its shifts are out by the deadline; the goal is used only to choose between the two wordings.
