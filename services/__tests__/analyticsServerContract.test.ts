@@ -78,7 +78,9 @@ test('every literal prop name passed to trackEvent in the app is one the server 
   let calls = 0;
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/trackEvent\(\s*'[a-z0-9_]+'\s*,\s*\{([^}]*)\}/g)) {
+    // Direct calls, aliased imports (`trackEvent as track`) and casts
+    // (`(trackEvent as (e: string, …) => …)(`), which the first scan missed (CHG-140).
+    for (const m of text.matchAll(/\b(?:trackEvent|track)\b(?:[^;\n]{0,100}?\))?\(\s*'[a-z0-9_]+'\s*,\s*\{([^}]*)\}/g)) {
       calls += 1;
       for (const key of m[1].matchAll(/(?:^|,)\s*([A-Za-z_$][\w$]*)\s*(?::|,|$)/g)) {
         if (!PROP_NAME.test(key[1])) bad.push(`${path.relative(root, file)}: ${key[1]}`);

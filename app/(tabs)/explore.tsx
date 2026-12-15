@@ -12,7 +12,7 @@
  */
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { InfoTooltip } from '@/components/InfoTooltip';
@@ -158,6 +158,16 @@ function ManagersHoursReport({ accountId, reloadSignal }: { accountId: string; r
   );
 }
 
+/** A reload keeps the old figures on screen; this says so until the new ones arrive (CHG-140). */
+function UpdatingNotice({ visible, text, style }: { visible: boolean; text: string; style: StyleProp<TextStyle> }) {
+  if (!visible) return null;
+  return (
+    <ThemedText style={style} accessibilityLiveRegion="polite" testID="analytics-updating">
+      {text}
+    </ThemedText>
+  );
+}
+
 export default function AnalyticsScreen() {
   const { t } = useT();
   const { accountId: ACCOUNT_ID } = useIdentity();
@@ -178,6 +188,7 @@ export default function AnalyticsScreen() {
     workerHours,
     fairnessScore,
     uncoveredRevenue,
+    loading,
     loaded,
     error,
     truncated,
@@ -257,9 +268,10 @@ export default function AnalyticsScreen() {
         ) : (
           <>
             <TruncatedNotice visible={truncated} style={styles.mutedText} />
+            <UpdatingNotice visible={loading} text={t('analytics.updating')} style={styles.mutedText} />
             {/* ── KPI row ────────────────────────────────────────────────── */}
             <TourStep target="analytics-kpis">
-              <View style={styles.kpiRow}>
+              <View style={styles.kpiRow} aria-busy={loading}>
                 <MetricCard
                   label={t('analytics.coverageLabel')}
                   value={hasDemand ? `${coverageRate}%` : '—'}

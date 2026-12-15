@@ -131,7 +131,8 @@ describe('legalConstraintsFor: overtime caps', () => {
 
   it('Brazil: 8 h a day, 2 h of overtime, a night hour of 52.5 minutes', () => {
     const ot = legalConstraintsFor('BR', '2026-12-07').overtime;
-    expect(ot).toMatchObject({ dailyOrdinary: 8, dailyMax: 2, nightHour: { window: ['22:00', '05:00'], minutes: 52.5 } });
+    expect(hoursOn(ot!.dailyOrdinary as never, '2026-12-07')).toBe(8);
+    expect(ot).toMatchObject({ dailyMax: 2, nightHour: { window: ['22:00', '05:00'], minutes: 52.5 } });
     expect(ot?.daysPerWeekMax).toBeUndefined();
     expect(ot?.weeklyMax).toBeUndefined();
   });
@@ -141,15 +142,35 @@ describe('legalConstraintsFor: overtime caps', () => {
     for (const code of ['ES', 'CL', 'CO', 'PE', 'DE', 'US-CA']) expect([code, legalConstraintsFor(code, '2026-12-07').overtime]).toEqual([code, undefined]);
   });
 
-  // Source drift: daily values are resolved on the run's date. If a pack ever dates them, a run
-  // across the change would use the wrong value; this fails first, so the code resolves them per day.
-  it('no pack with overtime caps dates its daily limit, night window or rest', () => {
+  // Source drift: per-kind daily limits, the night window and rest are resolved on the run's
+  // date. If a pack ever dates them, a run across the change would use the wrong value; this
+  // fails first, so the code resolves them per day. Numeric daily limits travel dated (below).
+  it('no pack with overtime caps dates its per-kind daily limit, night window or rest', () => {
     const dated = (v: unknown) => Array.isArray(v) && v.length > 0 && typeof v[0] === 'object' && v[0] !== null && 'from' in v[0];
+    const datedKinds = (v: unknown) => dated(v) && (v as { value: unknown }[]).some((step) => typeof step.value !== 'number');
     for (const j of JURISDICTIONS) {
       if (!legalConstraintsFor(j.code, '2026-12-07').overtime) continue;
       const pack = resolvePack(j.code);
-      expect([j.code, dated(pack.dailyOrdinaryMax?.hours), dated(pack.night?.window), dated(pack.restBetweenShifts?.minHours)]).toEqual([j.code, false, false, false]);
+      expect([j.code, datedKinds(pack.dailyOrdinaryMax?.hours), dated(pack.night?.window), dated(pack.restBetweenShifts?.minHours)]).toEqual([j.code, false, false, false]);
     }
+  });
+
+  // Brazil, STF ADI 8041 / 8042 injunction (2026-11-12): from 2026-12-16 to 2027-12-15 the 42 h
+  // may be worked as five days of up to 8 h 24 min, the 24 minutes not overtime. A run of the
+  // week of Monday 2026-12-14 must use 8 h on Mon-Tue and 8.4 h from Wednesday.
+  it("resolves Brazil's daily ordinary limit on each working day, across the 2026-12-16 change", () => {
+    const ot = legalConstraintsFor('BR', '2026-12-14').overtime!;
+    expect(['2026-12-15', '2026-12-16', '2027-12-15', '2027-12-16'].map((d) => [d, hoursOn(ot.dailyOrdinary as never, d)]))
+      .toEqual([['2026-12-15', 8], ['2026-12-16', 8.4], ['2027-12-15', 8.4], ['2027-12-16', 8]]);
+    // A day shift of 10 h 24 min: 2 h 24 min of overtime on Tuesday (over CLT 59's 2 h cap),
+    // exactly 2 h on Wednesday (at the cap, allowed). Minutes from an arbitrary origin, no night hours.
+    const at = (day: string, minutes: number) => (Date.parse(`${day}T00:00:00Z`) / 60000) + minutes;
+    const shift = (date: string) => ({ date, start: at(date, 8 * 60), end: at(date, 8 * 60 + 624) });
+    const day = (date: string) => overtimeLoads([shift(date)], ot, at).days.get(date)!;
+    expect([day('2026-12-15').limit, Math.round(day('2026-12-15').overtime * 60)]).toEqual([8, 144]);
+    expect([day('2026-12-16').limit, Math.round(day('2026-12-16').overtime * 60)]).toEqual([8.4, 120]);
+    expect(breaksOvertimeCap([], shift('2026-12-15'), ot, at)).toBe(true);
+    expect(breaksOvertimeCap([], shift('2026-12-16'), ot, at)).toBe(false);
   });
 });
 
