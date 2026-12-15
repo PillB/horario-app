@@ -1,15 +1,19 @@
 name: Mutation score (labor rules and assigner)
 
 # Weekly mutation run on the labor-rule engine, location overrides, the assigner's
-# legal constraints and the greedy assigner (CHG-121). It takes about 25 minutes, too
-# long for every pull request; the forecasting modules keep their per-PR gate in ci.yml.
-# stryker.core.config.json fails the run below its "break" score; the surviving
-# mutants are in the kept report: each one is a change to the rules no test noticed.
+# legal constraints and the greedy assigner (CHG-121). It grew to about 2,800 mutants,
+# about 3.7 hours on one runner, so it runs in shards (CHG-144): engine.ts in three line
+# ranges and each other file on its own (scripts/ci/mutationShards.js), at most three at a
+# time, each under the 90-minute job limit. The `score` job scores every shard's report
+# together against the "break" score of stryker.core.config.json; the surviving mutants are
+# in the kept reports: each one is a change to the rules no test noticed.
 #
 # A failed run opens an issue labelled `scheduled-check` (or updates the one already open)
-# with the end of Stryker's output, and the first passing run closes it
-# (scripts/ci/checkIssue.js, CHG-132). The repository is public; the issue holds only that
-# output (scores and mutated lines of this public code) and the run link.
+# with the score job's output, and the first passing run closes it (scripts/ci/checkIssue.js,
+# CHG-132). A shard stopped at its time limit leaves its report missing, which the score job
+# reports as a failure: before CHG-144 a stopped job opened no issue at all. The repository is
+# public; the issue holds only that output (scores and file names of this public code) and the
+# run link.
 
 on:
   schedule:
@@ -25,26 +29,64 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  mutation-core:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.matrix.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        run: echo "shards=$(node scripts/ci/mutationShards.js matrix)" >> "$GITHUB_OUTPUT"
+
+  shard:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - name: Mutation run, shard ${{ matrix.shard }}
+        run: |
+          echo "Mutating: $(node scripts/ci/mutationShards.js describe ${{ matrix.shard }})"
+          npx stryker run stryker.core.shard.config.mjs
+        env:
+          MUTATION_SHARD: ${{ matrix.shard }}
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-core-shard-${{ matrix.shard }}
+          path: reports/mutation-core/
+          retention-days: 90
+
+  score:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/node-deps
-      - name: Mutation run
-        # shell: bash adds pipefail, so the step still fails when the run does.
-        shell: bash
-        run: npm run test:mutation:core 2>&1 | tee mutation-core-report.txt
-      - name: Keep the report
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: mutation-core-report
-          path: reports/mutation-core/
-          retention-days: 90
+          pattern: mutation-core-shard-*
+          path: reports/mutation-core
+      - name: Score all shards together
+        # shell: bash adds pipefail, so the step fails when the score does.
+        shell: bash
+        run: node scripts/ci/mutationShards.js score reports/mutation-core 2>&1 | tee mutation-core-report.txt
       - name: Open, update or close the issue for this check
         if: always()
         env:
