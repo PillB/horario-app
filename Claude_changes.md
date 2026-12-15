@@ -39,6 +39,8 @@ Gate: a component is dead weight, and fails the run, when removing it lowers poo
 
 **Tests:** `evaluation.test.ts` +4 (constant values give a zero-width interval; strata keep a constant stratum from moving the pooled mean, unstratified it opens; same seed same result; 300 normal samples of 40: coverage 89–99 %). `selection.test.ts` +4 (defaults change nothing; models restrict the choice; weekday intervals off widen a quiet day; an infinite half-life gives the hand-worked equal-weight conformal median 4).
 
+**Docs:** CLAUDE.md rows for demand forecasting, labor cost, Analytics and §7 / §11.22 updated for CHG-142 and CHG-143.
+
 **Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npm run eval:forecast` (both gates pass, about 20 s), `npx jest --ci --forceExit` (2696 passed, 98 skipped).
 
 ---
