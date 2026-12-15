@@ -518,6 +518,15 @@ export const es = {
       RATE_DECIMALS: 'El pago por hora admite hasta 2 decimales.',
     },
   },
+  demandFit: {
+    title: 'Personal frente a la demanda, semana del {date}',
+    above: 'Turnos por encima de la demanda: {n} (al menos {h} h de trabajo)',
+    below: 'Puestos de la demanda aún sin cubrir: {n}',
+    match: 'El horario coincide con la demanda en cada día y puesto que tiene demanda guardada.',
+    withoutDemand: 'Turnos en un día y puesto sin demanda guardada, por eso no se comparan: {n}',
+    noDemand: 'No hay demanda guardada para esta semana. Agrégala en el paso Demanda para comparar el horario con ella.',
+    scope: 'Cuenta los turnos en borrador y publicados frente a la demanda que guardaste. Las horas de más son las de los turnos extra más cortos, así que son lo mínimo que la semana podría ahorrar.',
+  },
   laborCost: {
     title: 'Costo laboral, semana del {date}',
     noRates: 'Agrega el pago por hora de cada persona en el paso Equipo para ver cuánto cuesta esta semana.',

@@ -13,6 +13,7 @@
  * "could not load". The older `list*` functions keep returning [] on failure.
  */
 
+import { coalesceRead } from '@/services/readCoalescer';
 import { getSessionToken } from '@/services/authToken';
 import { reportPlanRefusal } from '@/services/planSignal';
 import { proxyErrorText } from '@/services/serverErrorLocale';
@@ -202,11 +203,21 @@ const withoutRepeats = <T>(rows: T[]): T[] => {
   });
 };
 
-/** Reads pages 0, 1, … of a list action until `hasMore` is false or LIST_MAX_PAGES is reached. */
-const fetchAllPages = async <T>(
+/**
+ * Reads pages 0, 1, … of a list action until `hasMore` is false or LIST_MAX_PAGES is reached.
+ * Hooks that ask for the same list in the same turn share one read (CHG-142).
+ */
+const fetchAllPages = <T>(
   action: string,
   key: string,
   extra: Record<string, unknown> = {},
+): Promise<ListResult<T>> =>
+  coalesceRead(`${action}:${JSON.stringify(extra)}`, () => readAllPages<T>(action, key, extra));
+
+const readAllPages = async <T>(
+  action: string,
+  key: string,
+  extra: Record<string, unknown>,
 ): Promise<ListResult<T>> => {
   const rows: T[] = [];
   try {

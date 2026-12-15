@@ -6,6 +6,27 @@
 
 ---
 
+### CHG-142 — 2026-12-15 UTC
+**Type:** Performance and business value (Pablo: "Merge then Reeval from the top labs perspectives and fix gaps"; re-score of the 12 December Frontier Scorecard. Gaps: the daily QA run's "one return to Analytics sends about 26 proxy requests", and the scorecard queue's "an hours-above-demand line on the roster step beside the labor cost")
+
+**Analytics request fan-out.** Measured first: `hooks/__tests__/analyticsRequestFanout.test.tsx` mounts the data hooks the Analytics tab mounts (the screen's `useAnalytics`; the insights panel's `useLeaderInsights`, `useCapacityForecast`, `useDemandAnalysis`; the Hours card's `useHoursReport`) against a proxy that answers on a later task. On main it sent 26 requests on mount (roster 8, workers 5, templates 6, overrides 5) and 22 on a focus reload, the same 26 the QA run saw; 10 of them are distinct lists. `useLeaderInsights` runs its own `useAnalytics` and `useCapacityForecast` beside the panel's, so whole loads ran twice.
+- `services/readCoalescer.ts` (new): `coalesceRead(key, load)` shares a read between callers that ask for the same key in the same synchronous run (the effects of one React commit) while it is still in flight. The window closes on a promise callback, not a timer, so test fake timers cannot keep it open. Each caller gets its own copy of the outer arrays.
+- Used by `fetchAllPages` (every `fetch*` list of `services/rosterService.ts`, keyed by action and filters), `fetchOverrideTargets` and `listLocations`.
+- Result: 10 requests on mount and 10 on reload, one per distinct list; the test asserts the exact counts per action and failed on main (26). `services/__tests__/readCoalescer.test.ts`: one load for two same-run callers, a fresh load for a read that starts after an earlier one was in flight across a save (the stale case), keys apart, callers' arrays independent, a failure reaches every joined caller.
+
+**Staffing against demand on the roster step.**
+- `utils/demandFit.ts` (new): for the visible Monday–Sunday week and each date and role with a stored override, people above and below the demand, and the worked hours of the shortest extra shifts (unpaid breaks out, paid in, overnight by wall clock). Draft and published rows count, as in the labor cost beside it; rows on a date and role with no stored demand are counted apart, never as extra people.
+- `components/scheduler/DemandFitCard.tsx` (new), managers only, under the labor cost: "Shifts above the demand: N (at least H h of work)", "Positions of the demand still open: N", a match line, the rows not compared, and a line asking for demand when the week has shifts and none is stored. Strings in en and es. The scheduler passes `demandTargets` and `shiftTemplates` to `RosterSection`.
+- Tests: `utils/__tests__/demandFit.test.ts` (hand-worked week: shortest extra shifts, a gap on another day not hidden, roles apart, paid break on a night shift, other weeks / model rows / missing template left out, two overrides for one slot), `components/__tests__/DemandFitCard.test.tsx` (the English a manager reads, hidden for members and empty weeks).
+
+**Rejected:** a time-window cache as in SWR (2 s) or React Query: Horario's writes go through several service modules, so a window would serve a list read before another module's save unless every module invalidated it; joining only same-run in-flight reads needs no invalidation. Merging the hooks into one Analytics data provider: removes the duplicates at the source but rewrites five hooks and their tests; the coalescer gets the same request count with no change to them. For the demand line, an average shift length per slot (would claim a saving that depends on which person is removed) and a money figure (needs a rate per extra shift; the labor cost card already prices the week).
+
+**Trade-offs:** reads that start in different commits are not shared (a panel that mounts after its parent's data arrives still asks again); 4 roster reads remain because the hooks ask for four different date windows, and one read of every date would page more rows on a long history. Hours above demand use wall-clock length, so a night shift across a DST change is off by an hour. Demand is a headcount per day, so a shop that is over-staffed in the morning and short in the evening of the same day reads as matched.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity` (RosterSection stays at its baseline), `npx jest --ci --forceExit` (2688 passed, 98 skipped).
+
+---
+
 ### CHG-140 — 2026-12-14 UTC
 **Type:** Bug fixes from the first daily QA run (owner: test the app on a regular schedule, find points of improvement)
 
