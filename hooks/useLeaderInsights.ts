@@ -329,7 +329,7 @@ export function useLeaderInsights(reloadSignal?: number, range?: AnalyticsRange)
     lastEventRef.current = topId;
     void (trackEvent as (e: string, p: Record<string, unknown>) => Promise<void>)(
       'leader_insights_generated',
-      { tacticalCount: tactical.length, strategicCount: strategic.length, topRecommendationId: topId },
+      { tactical_count: tactical.length, strategic_count: strategic.length, top_recommendation_id: topId },
     );
   }, [loading, tactical, strategic]);
 

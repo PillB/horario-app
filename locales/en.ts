@@ -852,6 +852,7 @@ export const en = {
     coverageSub: 'of demand filled',
     draftsPending: 'Drafts pending',
     draftsAwaiting: 'awaiting approval',
+    updating: 'Updating these figures…',
     revenueAtRisk: 'Revenue at risk',
     revenueDesc: 'Estimated exposure from uncovered demand targets ({n} published shifts).',
     workerHours: 'Worker hours',

@@ -169,6 +169,9 @@ const stepCount = async (page: Page, step: string) => {
 
 const readScheduler = async (page: Page): Promise<Seen['scheduler']> => {
   await goStep(page, 'shifts');
+  // After a reload the lists and the plan load separately: read once every load has answered (CHG-140).
+  await expect(page.getByTestId('sync-notice-loading').filter({ visible: true }), 'Scheduler finished loading').toHaveCount(0, { timeout: 60_000 });
+  await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.waitForTimeout(500);
   const raw = await screenText(page);
   const banner = raw.includes('Pro trial is on') ? 'trial'
@@ -188,6 +191,8 @@ const readAnalytics = async (page: Page): Promise<Seen['analytics']> => {
   await goTab(page, 'Analytics');
   await page.getByTestId('analytics-period-all').click();
   await expect(page.getByTestId('analytics-draft-shifts')).toBeVisible({ timeout: 60_000 });
+  // A focus reload keeps the old figures until its answer (CHG-140): read the new ones.
+  await expect(page.getByTestId('analytics-updating').filter({ visible: true }), 'Analytics finished updating').toHaveCount(0, { timeout: 60_000 });
   const raw = await screenText(page);
   const drafts = kpiAfter(raw, 'Drafts pending');
   const published = raw.match(/\((\d+) published shifts\)/);

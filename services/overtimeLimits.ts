@@ -26,8 +26,12 @@ export type ShiftKind = 'day' | 'night' | 'mixed';
 export type DatedHours = number | readonly { from: string; value: number }[];
 
 export type OvertimeLimits = {
-  /** Ordinary hours in one day; the rest is overtime. Mexico's depend on the kind of shift. */
-  dailyOrdinary: number | Readonly<Record<ShiftKind, number>>;
+  /**
+   * Ordinary hours in one day; the rest is overtime. Mexico's depend on the kind of shift.
+   * Dated hours are resolved on each working day's own date (Brazil: 8.4 h from 2026-12-16,
+   * so a run across the change uses each day's value).
+   */
+  dailyOrdinary: DatedHours | Readonly<Record<ShiftKind, number>>;
   /** How a shift's kind is found (Mexico, LFT 60): its hours inside the night window. */
   classification?: { night: readonly [string, string]; mixedIfNightHoursLt: number };
   /** Brazil (CLT 73 §1): an hour inside this window counts as `minutes` minutes. */
@@ -126,9 +130,16 @@ export const dutyKind = (d: Duty, limits: OvertimeLimits, at: Timeline): ShiftKi
   return night < c.mixedIfNightHoursLt ? 'mixed' : 'night';
 };
 
-/** The ordinary limit, in hours, for a shift of this kind. */
-export const ordinaryFor = (limits: OvertimeLimits, kind: ShiftKind): number =>
-  typeof limits.dailyOrdinary === 'number' ? limits.dailyOrdinary : limits.dailyOrdinary[kind];
+const isKindLimits = (v: OvertimeLimits['dailyOrdinary']): v is Readonly<Record<ShiftKind, number>> =>
+  typeof v === 'object' && !Array.isArray(v);
+
+/** The ordinary limit, in hours, for a shift of this kind on the working day `date`. */
+export const ordinaryFor = (limits: OvertimeLimits, kind: ShiftKind, date: string): number =>
+  isKindLimits(limits.dailyOrdinary) ? limits.dailyOrdinary[kind] : hoursOn(limits.dailyOrdinary as DatedHours, date);
+
+/** The most lenient ordinary limit on `date`, in hours: a day with no shift of a stricter kind. */
+export const loosestOrdinary = (limits: OvertimeLimits, date: string): number =>
+  isKindLimits(limits.dailyOrdinary) ? Math.max(...Object.values(limits.dailyOrdinary)) : hoursOn(limits.dailyOrdinary as DatedHours, date);
 
 export type DayLoad = { hours: number; limit: number; overtime: number };
 export type WeekLoad = { overtimeDays: number; overtime: number };
@@ -140,7 +151,7 @@ export const overtimeLoads = (entries: readonly DutyShift[], limits: OvertimeLim
   for (const d of buildDuties(entries, limits)) {
     const prev = days.get(d.date);
     const hours = (prev?.hours ?? 0) + countedMinutes(d, limits, at) / H;
-    const limit = Math.min(prev?.limit ?? Infinity, ordinaryFor(limits, dutyKind(d, limits, at)));
+    const limit = Math.min(prev?.limit ?? Infinity, ordinaryFor(limits, dutyKind(d, limits, at), d.date));
     days.set(d.date, { hours, limit, overtime: 0 });
   }
   const weeks = new Map<string, WeekLoad & { ordinary: number }>();
