@@ -6,7 +6,7 @@
  * Units are minutes. For a candidate c starting on day d: m[c] is its counted minutes (Brazil
  * counts night hours as 52.5 minutes) and r[c] how far its kind lowers the day's ordinary limit
  * (Mexico: a night shift's limit is 7 h, not 8 h). With E[d] the existing roster's counted
- * minutes on d and L[d] its limit (8 h when it has none that day), the day's overtime is
+ * minutes on d and L[d] its limit (the day's loosest ordinary limit when it has none that day), the day's overtime is
  *   OT[d] = max(0, E[d] + Σ m[c]·x[c] − (L[d] − Σ r[c]·x[c])).
  * Taking Σ r[c]·x[c] for the strictest kind is exact with one shift a day and stricter with two
  * shifts of different kinds; the greedy re-check then keeps what is legal (stated in CHG-127).
@@ -34,6 +34,7 @@ import {
   breaksOvertimeCap,
   countedMinutes,
   dutyKind,
+  loosestOrdinary,
   ordinaryFor,
   overtimeLoads,
   weeklyLimit,
@@ -51,10 +52,6 @@ const tag = (date: string): string => date.replace(/-/g, '');
 
 type Priced = RestCandidate & { minutes: number; lowers: number };
 
-/** The most lenient ordinary limit, in hours: a day with no existing shift starts from it. */
-const loosest = (limits: OvertimeLimits): number =>
-  typeof limits.dailyOrdinary === 'number' ? limits.dailyOrdinary : Math.max(...Object.values(limits.dailyOrdinary));
-
 type Day = { date: string; cs: Priced[]; existing: number; limit: number; fixedOvertime: number };
 
 function days(cs: RestCandidate[], fixed: Entry[], limits: OvertimeLimits, at: Timeline): { byWeek: Map<string, Day[]>; loads: ReturnType<typeof overtimeLoads> } {
@@ -62,9 +59,9 @@ function days(cs: RestCandidate[], fixed: Entry[], limits: OvertimeLimits, at: T
   const byDate = new Map<string, Day>();
   for (const c of cs) {
     const fixedDay = loads.days.get(c.date);
-    const limit = (fixedDay?.limit ?? loosest(limits)) * H;
+    const limit = (fixedDay?.limit ?? loosestOrdinary(limits, c.date)) * H;
     const duty = { date: c.date, start: c.start, end: c.end, work: subtractBreaks(c, c.breaks) };
-    const lowers = Math.max(0, limit - ordinaryFor(limits, dutyKind(duty, limits, at)) * H);
+    const lowers = Math.max(0, limit - ordinaryFor(limits, dutyKind(duty, limits, at), c.date) * H);
     const day = byDate.get(c.date) ?? { date: c.date, cs: [], existing: (fixedDay?.hours ?? 0) * H, limit, fixedOvertime: (fixedDay?.overtime ?? 0) * H };
     day.cs.push({ ...c, minutes: countedMinutes(duty, limits, at), lowers });
     byDate.set(c.date, day);

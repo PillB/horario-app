@@ -42,10 +42,13 @@ export const PACK_REVIEWS: Readonly<Record<string, PackReview>> = {
 export type PhaseConfirmation = { pack: string; path: string; from: DateKey; confirmedOn: DateKey; record: string };
 
 const PHASES_2026_12 = 'docs/labor/phase-confirmations-2026-12-11.md (CHG-130)';
+const BR_TRANSITION_DAY = 'docs/labor/phase-confirmations-2026-12-14.md (CHG-139)';
 
 export const PHASE_CONFIRMATIONS: readonly PhaseConfirmation[] = [
   // Brazil EC 141/2026: re-check after the STF plenary of 2026-12-14 (see the record).
   { pack: 'BR', path: 'weeklyOrdinaryMax.hours', from: '2026-12-16', confirmedOn: '2026-12-11', record: PHASES_2026_12 },
   { pack: 'BR', path: 'weeklyRestDays.days', from: '2026-12-16', confirmedOn: '2026-12-11', record: PHASES_2026_12 },
+  // STF injunction, ADIs 8041 / 8042: 8 h 24 min a day during the 42-hour phase. Re-check after the plenary (ends 2026-12-15).
+  { pack: 'BR', path: 'dailyOrdinaryMax.hours', from: '2026-12-16', confirmedOn: '2026-12-14', record: BR_TRANSITION_DAY },
   { pack: 'MX', path: 'weeklyOrdinaryMax.hours', from: '2027-01-01', confirmedOn: '2026-12-11', record: PHASES_2026_12 },
 ];

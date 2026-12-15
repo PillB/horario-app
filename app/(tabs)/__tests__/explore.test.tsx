@@ -268,6 +268,23 @@ describe('AnalyticsScreen', () => {
     act(() => { tree!.unmount(); });
   });
 
+  // CHG-140: the old figures stay during a reload, so the screen says they are being updated
+  // and marks the KPI row busy; once the answer is in, both go. The browser flow (FL-15) read
+  // the old counts when it did not wait for this.
+  it('says the figures are being updated while a reload runs, and stops once it ends', () => {
+    (useAnalytics as jest.Mock).mockReturnValue({ ...baseResult, loading: true, loaded: true });
+    let tree: renderer.ReactTestRenderer | null = null;
+    act(() => { tree = renderer.create(<AnalyticsScreen />); });
+    expect(findTextNodes(tree!, 'Updating these figures…')).not.toHaveLength(0);
+    const busy = () => tree!.root.findAll((n) => typeof n.type === 'string' && n.props['aria-busy'] === true);
+    expect(busy()).not.toHaveLength(0);
+    (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+    act(() => { tree!.update(<AnalyticsScreen />); });
+    expect(findTextNodes(tree!, 'Updating these figures…')).toHaveLength(0);
+    expect(busy()).toHaveLength(0);
+    act(() => { tree!.unmount(); });
+  });
+
   it('says when a list was cut short (D2)', () => {
     (useAnalytics as jest.Mock).mockReturnValue({ ...baseResult, truncated: true });
     let tree: renderer.ReactTestRenderer | null = null;
