@@ -6,6 +6,15 @@
 
 ---
 
+### CHG-145 — 2026-12-16 UTC
+**Type:** Labor source confirmation (scheduled re-check after Brazil's Supreme Court plenary)
+
+The STF virtual plenary on ADIs 8041 / 8042 / 8051 / 8052 closed on 2026-12-15 at 23:59 BRT and kept, 7 to 3, Justice Dino's injunction and the EC 141/2026 calendar: 42-hour week and two weekly rest days from 2026-12-16, days of up to 8 h 24 min without overtime and without a collective agreement until 2027-12-15. Fachin's dissent against the 8 h 24 min day lost. The BR pack already encodes all of it (CHG-130, CHG-139), so no rule value changed: the three Brazil `PHASE_CONFIRMATIONS` entries now say `confirmedOn: '2026-12-16'` with the new record `docs/labor/phase-confirmations-2026-12-16.md` (sources: NSC Total and SBT News; the STF site answers 403 to scripts). CLAUDE.md §11.19 updated.
+
+**Tests:** nothing checked the confirmation entries themselves, so a typo in `path` or `from` would have left a phase silently unconfirmed. New `services/labor/__tests__/phaseConfirmations.test.ts`: every entry names a dated value of its pack starting on that date, its record file exists, and `confirmedOn` is not after the phase starts. `npm run labor:drift` passes.
+
+---
+
 ### CHG-144 — 2026-12-15 UTC
 **Type:** Daily QA run fixes (owner: test the app on a regular schedule and fix what the runs find)
 
