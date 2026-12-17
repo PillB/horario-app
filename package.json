@@ -23,7 +23,7 @@
     "test:mutation:core": "stryker run stryker.core.config.json"
   },
   "dependencies": {
-    "@clerk/expo": "^3.1.5",
+    "@clerk/expo": "^3.7.8",
     "@expo/server": "0.6.2",
     "@expo/vector-icons": "^14.1.0",
     "@react-native-async-storage/async-storage": "^2.2.0",

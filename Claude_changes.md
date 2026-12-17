@@ -6,6 +6,42 @@
 
 ---
 
+### CHG-146 — 2026-12-17 UTC
+**Type:** Red team of the website and the release process (owner: "Red team and try to break your website and process to make it more robust")
+
+**How it was attacked:** read the API routes, the auth module, the webhook and every workflow; fuzzed all 72 proxy actions with 43 hostile payloads each (wrong types, 1e308, 20 kB strings, empty and nested containers, `__proto__` keys, 200-deep objects; 3,096 requests against a fake database that answers every query with an empty list); `npm audit --omit=dev`; the GitHub API for branch protection and rulesets.
+
+**Found and fixed (each test failed before the fix):**
+1. **The proxy read and parsed the whole request body before checking the session, with no size limit** (`/api/secure-proxy`, `/api/referrals`). An anonymous client could make the server buffer and parse any body the host accepts. Now the session is checked first (`req.bodyUsed` stays false on a 401), and `readJsonBody` (`server/http.ts`) stops reading at 1 MiB (16 KB for referrals) with 413, also for a chunked body without Content-Length. The largest real request (1000 sales rows with notes) is about 600 kB. Tests: `server/__tests__/proxyAuth.test.ts` (unread body on 401, 413 declared and streamed, a body just under the limit still reaches the handler), `app/api/__tests__/referrals.test.ts` (new).
+2. **CORS answered a refused origin with `Access-Control-Allow-Origin: null`.** Browsers send the origin `null` from sandboxed iframes and data: pages, so that answer admits them (PortSwigger "CORS vulnerability with trusted null origin"; OWASP CORS cheat sheet). Bearer tokens made it hard to exploit here; the header is now left out for any origin not on the list. Test in `proxyAuth.test.ts`.
+3. **The CSP in `vercel.json` let `https://clerk.horario.app` run script on every page.** horario.app belongs to another company (DEPLOY_PRODUCTION.md, checked 2026-12-12). The host is removed, and `deployment.js check-env` now reads the CSP from `vercel.json` and refuses a deploy when the publishable key's Clerk host is not in `script-src` and `connect-src`, when the Supabase project is not in `connect-src`, when a `clerk.` host in the CSP is not the key's own, or when the CSP is gone. Tests: `scripts/__tests__/deployChecks.test.ts` (5 new).
+4. **A Clerk key rotation would have refused every new session for up to 5 minutes, and a hung key server held every request.** The JWKS cache had no refetch on an unknown `kid`, no timeout and no shared fetch. Now it follows panva/jose `createRemoteJWKSet` defaults (read 2026-12-17 in its type definitions): keys kept 10 minutes, a fetch aborted after 5 s, an unknown `kid` refetches at most once every 30 s, and requests that arrive together share one fetch. Tests in `proxyAuth.test.ts` (rotation inside and after the cooldown, no refetch for a cached key, 20 requests one fetch, a key server that never answers).
+5. **`adminOpsHealth` threw (500 "Request failed") when `ops_health` returned anything but its object**, found by the fuzz. Now answered as a database failure. Tests: `server/__tests__/opsHealth.test.ts` (4 shapes).
+6. **A manual production migration (`migrate.yml`, target prod) ran on main's tip whether or not CI had passed on it**, unlike `deploy.yml`. It now asks the Actions API for a successful CI push run on that commit first and stops with a sentence if there is none.
+7. **The database secrets were job-level env in `migrate.yml`**, so the third-party `supabase/setup-cli` action ran with the production database password in its environment. They are now on the CLI steps only. Tests: `scripts/__tests__/releaseSafety.test.ts` (new: no `pull_request_target`, no attacker-written event text in a `run:` script, secrets only on `run` steps in jobs with an environment, the CI gate before `supabase db push`, the deploy gate's conditions).
+8. **`undici` 6.24.1 in the server runtime** (`@expo/server`) had 14 advisories (response splitting in the retry interceptor, TLS options dropped in Agent, decompression DoS). Updated inside its range to 6.29.2 (lockfile only).
+
+**Review round (Codex on PR 90):** a body stream that fails mid-read made `readJsonBody` throw, so the route rejected instead of answering; now 400 with the request id (test: a stream that errors, failed before). The repository-CSP test banned every `clerk.` host, which would have failed CI once the owner adds their own as DEPLOY_PRODUCTION.md says; it now bans only `clerk.horario.app`, and check-env checks the owner's host against the key.
+
+**Fuzz guard:** `server/__tests__/proxyFuzz.test.ts` runs the 3,096 requests on every `npm test` (about 25 s) and fails on any "Request failed" or a 429 (which would mean the case never reached the action). Before the fix it listed `adminOpsHealth / no fields`.
+
+**Round 3 (owner, 2026-12-17: "Fix all"):**
+- **Every action is pinned to a commit SHA** with its version beside it (`actions/checkout@11d5960… # v4.4.0` and so on), the same commits the major tags pointed at on 2026-12-17 (read with `git ls-remote`), so nothing that runs changed. `supabase/setup-cli@v1` was a branch, not a tag; it is now `1dedf2c… # v1.7.3`. `.github/dependabot.yml` proposes updates to the pins weekly (GitHub Actions only; npm stays manual, AGENTS.md §5). Test: `releaseSafety.test.ts` "pins every action" (failed before).
+- **Clerk 3.1.5 → 3.7.8** (`@clerk/shared` 4.54.0, `@clerk/clerk-js` 6.50.5, `@clerk/react` 6.22.2): both advisories are gone from `npm audit` (72 → 55 findings, 4 → 3 critical; the Solana wallet packages inside clerk-js went with it). React stays 19.0.0: every `@clerk/react` 6.x, including the 6.1.3 already installed, declares `~19.0.3` as its React peer, so the upgrade adds no new mismatch, and React Native 0.79's bundled renderer refuses a React of another version, which is why Expo SDK 53 pins 19.0.0. React 19.0.0's own advisory (CVE-2025-55182) is in `react-server-dom-*`, which is not installed. Checked: `tsc`, the full jest suite, `expo export -p web`, and the built site with a made-up development key: `/welcome` renders, `/sign-in` loads clerk-js 6.50 and `@clerk/ui` from the instance host (allowed by `*.clerk.accounts.dev` in the CSP). A real sign-in needs a real Clerk instance and was not run.
+
+**Still open:**
+- `main` has no branch protection and no ruleset (API: `protected: false`, rulesets `[]`): a direct or force push skips review, and `migrate.yml` migrates dev on that push before CI. Owner's setting; the exact ruleset is in DEPLOY_PRODUCTION.md "Protect `main` before turning it on".
+- A sign-in against a real Clerk instance after the Clerk upgrade (no key in this environment).
+- The rest of `npm audit --omit=dev` (55 findings) is build tooling Expo pulls in (glob, minimatch, postcss, tar, shell-quote); it does not run in the server function. Most need Expo SDK 54+.
+- `/api/health` is public and says whether billing is live or sandbox and the commit; the deploy's smoke check needs it. Kept.
+- The per-instance rate limit is still counted after authentication only; an anonymous flood is the host firewall's job (CLAUDE.md §11.10).
+
+**Rejected:** reading the body with a larger cap (4.5 MB, Vercel's own limit): the platform's cap is not this server's, and local and other hosts have none. Refetching the key set on every unknown `kid`: lets anyone with a made-up token make the server call Clerk on each request.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity` (verifyClerkToken fell from 20 to 18, baseline updated), `npx jest --ci --forceExit` (numbers in the PR).
+
+---
+
 ### CHG-145 — 2026-12-16 UTC
 **Type:** Labor source confirmation (scheduled re-check after Brazil's Supreme Court plenary)
 

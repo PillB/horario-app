@@ -23,7 +23,7 @@ Migrations run before the new app, so every migration has to keep the running ve
 | **Supabase**, a production project separate from dev | The project ref (Project Settings > General), the database password, and a personal access token (Account > Access Tokens). |
 | **Clerk**, a production instance | It needs your domain and its DNS records. Then the `pk_live_` publishable key and the Frontend API URL (the JWKS URL is that URL plus `/.well-known/jwks.json`). See SETUP_CLERK.md. |
 | **Paddle live** (only when you turn checkout on) | Paddle approves the live account first. Then run `scripts/paddle/setup.js` with the live API key for the catalog and webhook, and create a live client-side token. See SETUP_PADDLE.md. |
-| **Your domain** | Added to the Vercel project and pointed there by DNS. The CSP in `vercel.json` names `horario.app` and `clerk.horario.app`, but horario.app belongs to another company (checked 2026-12-12: it serves a Brazilian salon scheduler), so your own domain means editing that header too. |
+| **Your domain** | Added to the Vercel project and pointed there by DNS. The CSP in `vercel.json` allows Clerk's development hosts (`*.clerk.accounts.dev`) only. A production Clerk instance runs on `clerk.<your domain>`, so add `https://clerk.<your domain>` to `script-src` and `connect-src` there. The deploy refuses until you do, and refuses a `clerk.` host in the CSP that is not your publishable key's (CHG-146: the CSP used to allow `clerk.horario.app`, and horario.app belongs to another company, so that company could have run script on Horario's pages). |
 
 ## GitHub: secrets and variables
 
@@ -74,6 +74,17 @@ Secret:
 
 Must not exist in Production (the deploy refuses them): `HORARIO_INSECURE_DEV_AUTH`, `HORARIO_DEV_ACCOUNT_ID`, `HORARIO_DEV_PLATFORM_ADMIN`, `EXPO_PUBLIC_ACCOUNT_ID`, `EXPO_PUBLIC_USER_ID`.
 
+## Protect `main` before turning it on (CHG-146)
+
+On 2026-12-17 `main` had no branch protection and no ruleset (GitHub API: `protected: false`, rulesets `[]`). Anyone with write access, or an agent with a token, can push or force-push straight to `main`. The deploy still waits for CI, but a direct push skips review, `migrate.yml` migrates the dev database on that push before CI has run, and a force-push can rewrite what was reviewed. In GitHub: Settings > Rules > Rulesets > New branch ruleset, target the default branch, then turn on:
+
+- Restrict deletions, and Block force pushes.
+- Require a pull request before merging (0 approvals is fine for one person; it still means every change went through a PR and its checks).
+- Require status checks to pass: "Typecheck, lint, unit tests, web build", "Database isolation tests (local Supabase)" and "Browser tests (dev server, local Supabase)" from CI, and "CodeQL (JavaScript / TypeScript)" and "Secret scan (gitleaks, new commits)" from Security (the names GitHub lists once each has run).
+- Bypass list: only yourself, so you can still fix a broken `main` by hand.
+
+Also in Settings > Environments > `production`: Deployment branches "Selected branches: main", so no other branch can reach the production secrets. Required reviewers (yourself) is optional: it makes every production deploy and migration wait for your click, which is safer and slower.
+
 ## Turning it on
 
 1. Do the three sections above.
@@ -90,7 +101,7 @@ So the first deploy needs, in this order:
 2. **A database:** for a first look, the dev Supabase project is enough (its migrations are already applied, so the deploy's `db push` changes nothing). Before real businesses sign up, create a separate production project.
 3. **Clerk:** for a first look, the development instance's `pk_test_` key and its JWKS URL, deployed with `HORARIO_ALLOW_TEST_KEYS=1`. Before real businesses sign up, a production instance on your own domain (SETUP_CLERK.md).
 4. **The Production variables** in the Vercel project, listed above. `EXPO_PUBLIC_APP_ORIGIN` and `CLERK_AUTHORIZED_PARTIES` are the project's address, like `https://<project>.vercel.app`, until you have a domain.
-5. **A domain** is optional for a first look. With one, the CSP in `vercel.json` must name its Clerk host (it names `clerk.horario.app` today).
+5. **A domain** is optional for a first look. With one, the CSP in `vercel.json` must name its Clerk host; `deployment.js check-env` says which line to add.
 
 ## From your Mac
 

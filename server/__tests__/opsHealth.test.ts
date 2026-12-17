@@ -124,4 +124,17 @@ describe('adminOpsHealth', () => {
     expect(dbFailure).toHaveBeenCalledWith('read platform health', { message: 'permission denied for function ops_health' });
     expect(res.status).toBe(500);
   });
+
+  // CHG-146 red team: the fuzz found a 500 "Request failed" when ops_health answered an empty list.
+  it.each([
+    ['null', null],
+    ['an empty list', []],
+    ['an object without the solver part', { days: 7 }],
+    ['crashes without groups', { solver: {}, forecast: {}, activation: {}, crashes: {} }],
+  ])('answers %s from ops_health as a database failure instead of throwing', async (_label, data) => {
+    const { client } = clientWith({ data, error: null });
+    const res = await adminOpsHealth(client, 7, dbFailure);
+    expect(dbFailure).toHaveBeenCalledWith('read platform health', { message: 'ops_health returned an unexpected shape' });
+    expect(res.status).toBe(500);
+  });
 });

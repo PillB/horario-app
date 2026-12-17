@@ -10,7 +10,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomInt } from 'crypto';
 
 import { authenticate, type AuthContext } from '@/server/proxyAuth';
-import { jsonResponse, optionsResponse } from '@/server/http';
+import { jsonResponse, optionsResponse, readJsonBody } from '@/server/http';
 import { serverLog } from '@/server/observability';
 
 export const runtime = 'nodejs';
@@ -128,19 +128,17 @@ export async function POST(req: Request): Promise<Response> {
   const origin = req.headers.get('origin');
   const respond = (r: Result) => jsonResponse(r.body, r.status, origin);
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return respond(fail(400, 'Invalid JSON body'));
-  }
+  // Authentication before the body is read (CHG-146), and the body is capped.
+  const auth = await authenticate(req);
+  if (!auth.ok) return respond(fail(auth.status, auth.error));
+
+  const read = await readJsonBody(req, 16 * 1024);
+  if (!read.ok) return respond(fail(read.status, read.status === 413 ? read.error : 'Invalid JSON body'));
+  const body = read.value;
   if (typeof body !== 'object' || body === null || typeof (body as { action?: unknown }).action !== 'string') {
     return respond(fail(400, 'Missing action field'));
   }
   const { action, channel, code } = body as { action: string; channel?: unknown; code?: unknown };
-
-  const auth = await authenticate(req);
-  if (!auth.ok) return respond(fail(auth.status, auth.error));
 
   const db = getServiceClient();
   if (!db) {

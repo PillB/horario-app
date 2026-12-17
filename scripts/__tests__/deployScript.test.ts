@@ -97,6 +97,11 @@ beforeEach(() => {
     fs.copyFileSync(path.join(REPO, 'scripts', 'deploy', name), path.join(work, 'scripts', 'deploy', name));
   }
   fs.writeFileSync(path.join(work, 'README.md'), 'app\n');
+  // The repository's CSP with the fixture's production Clerk host added, as the owner will (CHG-146: check-env reads it).
+  const vercelJson = fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8')
+    .replace('script-src ', 'script-src https://clerk.horario.app ')
+    .replace('connect-src ', 'connect-src https://clerk.horario.app ');
+  fs.writeFileSync(path.join(work, 'vercel.json'), vercelJson);
   fs.writeFileSync(path.join(bin, 'vercel'), FAKE_VERCEL, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'supabase'), FAKE_SUPABASE, { mode: 0o755 });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'origin.git')], { env: { ...process.env, ...GIT_ENV } });

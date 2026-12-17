@@ -20,7 +20,7 @@ jobs:
     # 3 to 6 minutes when healthy; a hung step otherwise holds a runner for GitHub's 6-hour default.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/node-deps
       - run: npx tsc --noEmit
       - run: npm run lint
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/node-deps
       # scripts/testing/drift.js: Lima, Kiritimati (UTC+14), clock +30 and +400 days, a US fall-back night.
       - run: npm run test:drift
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/node-deps
       # scripts/eval: nested rolling-origin evaluation on simulated businesses and UCI Bike Sharing (CHG-113).
       - run: npm run eval:forecast
@@ -54,7 +54,7 @@ jobs:
           BENCH_SIZES: '10,50'
       - name: Keep the reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: evaluation-reports
           path: |
@@ -70,7 +70,7 @@ jobs:
       contents: read
       actions: read # the scope step lists earlier CI runs to find the last green main commit
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The PR's base commit must be present to list the PR's changed files.
           fetch-depth: 0
@@ -95,7 +95,7 @@ jobs:
         if: steps.scope.outputs.run != 'false'
       - name: Keep the report
         if: always() && steps.scope.outputs.run != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-report
           path: reports/mutation/
@@ -107,9 +107,9 @@ jobs:
     # 2 to 5 minutes when healthy (a stuck `supabase start` image pull would otherwise wait 6 hours).
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/node-deps
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 2.121.0
       - name: Start Supabase (database, REST and gateway only)
@@ -127,9 +127,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/node-deps
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 2.121.0
       - name: Start Supabase (database, REST and gateway only)
@@ -154,7 +154,7 @@ jobs:
       - run: npx playwright test --trace off
       - name: Keep the report when a test fails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report
           path: |

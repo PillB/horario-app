@@ -80,6 +80,12 @@ export function healthAlerts(h: OpsHealth): HealthAlert[] {
 type Result = { status: number; body: unknown };
 type DbFailure = (context: string, error: { message?: string; code?: string } | null) => Result;
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The parts healthAlerts reads are present. */
+const isHealthShape = (v: unknown): v is OpsHealth =>
+  isObject(v) && isObject(v.solver) && isObject(v.forecast) && isObject(v.activation) && isObject(v.crashes) && Array.isArray(v.crashes.groups);
+
 const isWindow = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 90;
 
 export async function adminOpsHealth(client: SupabaseClient, days: unknown, dbFailure: DbFailure): Promise<Result> {
@@ -87,6 +93,9 @@ export async function adminOpsHealth(client: SupabaseClient, days: unknown, dbFa
   if (!isWindow(window)) return { status: 400, body: { error: 'days must be a whole number from 1 to 90' } };
   const { data, error } = await client.rpc('ops_health', { p_days: window });
   if (error) return dbFailure('read platform health', error);
-  const health = data as OpsHealth;
+  // ops_health returns one jsonb object. Anything else (null after a failed migration, a list from a
+  // changed signature) is answered as a database failure instead of crashing in healthAlerts.
+  if (!isHealthShape(data)) return dbFailure('read platform health', { message: 'ops_health returned an unexpected shape' });
+  const health = data;
   return { status: 200, body: { health, alerts: healthAlerts(health) } };
 }
