@@ -56,8 +56,8 @@ const TELLS: Record<'en' | 'es', Record<string, RegExp>> = {
 
 /** Occurrences in text written before this guard (2026-12-11). Lower these as the text is rewritten. */
 const BASELINE: Record<'en' | 'es', Record<string, number>> = {
-  en: { unlock: 5, seamless: 1, gracefully: 1, 'em dash': 27 },
-  es: { desbloquear: 4, 'em dash': 16 },
+  en: { unlock: 3, seamless: 1, gracefully: 1, 'em dash': 27 },
+  es: { desbloquear: 2, 'em dash': 16 },
 };
 
 const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;

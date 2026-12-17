@@ -351,6 +351,15 @@ export type SeriesForecastOptions = {
   backtest: BacktestConfig;
   /** Check for a recent level shift and forecast from the new level (default on, CHG-116). */
   changePoint?: boolean;
+  /**
+   * The options below exist for the ablation study (CHG-142, scripts/eval): the app
+   * leaves them unset. Candidate models (default MODEL_ORDER).
+   */
+  models?: readonly ForecastModelName[];
+  /** Half-life of backtest error weights in origins (default ERROR_HALF_LIFE_ORIGINS; Infinity = equal weights). */
+  errorHalfLife?: number;
+  /** Weekday-aware interval quantiles (default on, CHG-087). */
+  weekdayIntervals?: boolean;
 };
 
 export type SeriesPoint = {
@@ -382,6 +391,17 @@ export type SeriesForecast = {
   points: SeriesPoint[];
 };
 
+/** The chosen model's error model, with the ablation options applied (CHG-142). */
+function backtestErrorModel(
+  errorsByH: number[][],
+  origins: readonly number[],
+  length: number,
+  options: Pick<SeriesForecastOptions, 'weekdayIntervals' | 'errorHalfLife'>,
+): ErrorModel {
+  const weekdays = options.weekdayIntervals === false ? undefined : { origins, length };
+  return errorModelFromBacktest(errorsByH, weekdays, options.errorHalfLife ?? ERROR_HALF_LIFE_ORIGINS);
+}
+
 export function forecastSeries(
   raw: ArrayLike<number>,
   horizons: readonly number[],
@@ -390,12 +410,12 @@ export function forecastSeries(
   // A recent lasting jump in demand: forecast from the new level (CHG-116, changePoint.ts).
   const shift = options.changePoint === false ? null : detectLevelShift(raw);
   const y = shift ? adjustForShift(raw, shift) : raw;
-  const result = backtest(raw, MODEL_ORDER, options.backtest, options.changePoint !== false);
+  const result = backtest(raw, options.models ?? MODEL_ORDER, options.backtest, options.changePoint !== false);
   let chosen: ModelScore | null = null;
   let errorModel: ErrorModel;
   if (result) {
     chosen = chooseModel(result.scores, options.backtest.tieTolerance);
-    errorModel = errorModelFromBacktest(result.errors[chosen.model] ?? [], { origins: result.origins, length: y.length });
+    errorModel = backtestErrorModel(result.errors[chosen.model] ?? [], result.origins, y.length, options);
   } else {
     errorModel = errorModelInSample(y);
   }

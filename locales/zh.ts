@@ -201,7 +201,7 @@ export const zh = {
       sectionTitle: '员工管理',
       sectionSubtitle: '追踪技能、职位匹配和可用性，将合适的人安排到合适的班次。',
       emptyTitle: '在下方添加您的第一位员工 ↓',
-      emptyDesc: '添加 2-3 人以解锁自动分配和排班功能。',
+      emptyDesc: '添加需要排班的人员，再填写每个人可以工作的日期和时间。Horario 会根据这两项信息来排满这一周。',
       addCardTitle: '添加员工',
       addCardSubtitle: '创建包含职位和技能的员工档案。',
       nameLabel: '姓名',

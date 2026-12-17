@@ -352,8 +352,8 @@ export const en = {
     },
 
     onboarding: {
-      title: 'Get started fast',
-      subtitle: 'Complete the essentials to unlock forecasting.',
+      title: 'Set up in three steps',
+      subtitle: 'Add your team and when each person can work, and save your shifts with how many people each one needs. Horario can then fill each shift with the people who are available. The demand step sets how many people each day needs, so Home can show the staffing gaps.',
       addWorkers: 'Add workers',
       addWorkersDesc: 'Create worker profiles and set availability. ⏱ ~2 min',
       addWorkersAction: 'Add workers',
@@ -371,7 +371,7 @@ export const en = {
       sectionTitle: 'Worker management',
       sectionSubtitle: 'Track skills, role fit, and availability to place the right people in the right shifts.',
       emptyTitle: 'Add your first worker below ↓',
-      emptyDesc: 'Add 2–3 people to unlock auto-assign and scheduling.',
+      emptyDesc: 'Add the people you schedule, then the days and hours each one can work. Horario uses both to fill the week.',
       addCardTitle: 'Add worker',
       addCardSubtitle: 'Create a worker profile with role and skills.',
       nameLabel: 'Name',
@@ -1567,6 +1567,15 @@ export const en = {
       RATE_DECIMALS: 'Hourly pay takes at most 2 decimals.',
     },
   },
+  demandFit: {
+    title: 'Staffing against demand, week of {date}',
+    above: 'Shifts above the demand: {n} (at least {h} h of work)',
+    below: 'Positions of the demand still open: {n}',
+    match: 'The roster matches the demand on every day and role that has demand stored.',
+    withoutDemand: 'Shifts on a day and role with no demand stored, so not compared: {n}',
+    noDemand: 'No demand is stored for this week. Add it in the Demand step to compare the roster with it.',
+    scope: 'Counts draft and published shifts against the demand you stored. The hours above are the shortest extra shifts, so they are the least the week could save.',
+  },
   laborCost: {
     title: 'Labor cost, week of {date}',
     noRates: 'Add each person\'s hourly pay in the Team step to see what this week costs.',
@@ -1757,6 +1766,7 @@ export const en = {
     },
     final: {
       title: 'Try it with next week\'s schedule.',
+      body: 'Add your people and your shifts, let Horario fill the week and check it against the labor rules where you work, then send it to your team from your WhatsApp.',
     },
     footer: 'Prices are per location. In Peru they include IGV.',
   },
@@ -1771,6 +1781,9 @@ export const en = {
     checking: 'Checking the labor rules…',
     working: 'Saving…',
     published: 'Published {n} shift(s) for the week of {date}. Share the week with your team.',
+    notice: 'If you share it today, your team has {n} days to plan childcare, classes and second jobs around these shifts.',
+    daysLeft_one: 'There is 1 day left before this week starts.',
+    daysLeft_other: 'There are {n} days left before this week starts.',
     unpublish: 'Unpublish week ({n})',
     unpublishHint: 'Moves every published shift of this week back to draft. Anyone you told needs the new schedule after the next publish.',
     unpublished: 'Moved {n} shift(s) back to draft.',

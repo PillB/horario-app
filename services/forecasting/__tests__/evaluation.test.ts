@@ -8,10 +8,12 @@
  * error quantiles gave 73–74 % on the 365-day series below (scripts/eval, 12 seeds).
  */
 import {
+  bootstrapMean,
   calibrationReport,
   holdoutRun,
   pinballLoss,
   plannedHeadcount,
+  seededRandom,
   wilsonInterval,
   winklerScore,
   DEFAULT_EVAL_OPTIONS,
@@ -239,5 +241,43 @@ describe('calibration on simulated businesses with a known truth', () => {
     const flat = { name: 'flat', description: '', meanAt: () => 6 };
     expect(trueQuantile(flat, 0, 1, 0.8)).toBe(8);
     expect(trueQuantile(flat, 0, 1, 0.7)).toBe(7);
+  });
+});
+
+describe('bootstrapMean (CHG-142)', () => {
+  it('gives a zero-width interval at the value when every value is the same', () => {
+    expect(bootstrapMean([2.5, 2.5, 2.5, 2.5])).toEqual({ mean: 2.5, ci95: [2.5, 2.5], n: 4 });
+  });
+
+  it('keeps each stratum at its own size, so a stratum of constants cannot move the pooled mean', () => {
+    // Every stratified resample has four 0s and two 10s: the mean is 20 / 6 each time.
+    const strata = ['a', 'a', 'a', 'a', 'b', 'b'];
+    const fixed = bootstrapMean([0, 0, 0, 0, 10, 10], { strata });
+    expect(fixed.ci95[0]).toBeCloseTo(20 / 6, 12);
+    expect(fixed.ci95[1]).toBeCloseTo(20 / 6, 12);
+    // Unstratified, a resample can draw more 10s or fewer: the interval opens.
+    const free = bootstrapMean([0, 0, 0, 0, 10, 10]);
+    expect(free.ci95[1] - free.ci95[0]).toBeGreaterThan(3);
+  });
+
+  it('is the same on every run for one seed', () => {
+    const values = [1, 4, 2, 8, 5, 7];
+    expect(bootstrapMean(values, { seed: 7 })).toEqual(bootstrapMean(values, { seed: 7 }));
+  });
+
+  it('covers the true mean about 95 % of the time on normal samples', () => {
+    // Box-Muller from the same seeded generator; 300 samples of 40 from N(0, 1).
+    const random = seededRandom(123);
+    const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    let covered = 0;
+    const trials = 300;
+    for (let t = 0; t < trials; t += 1) {
+      const sample = Array.from({ length: 40 }, normal);
+      const { ci95 } = bootstrapMean(sample, { resamples: 400, seed: t + 1 });
+      if (ci95[0] <= 0 && 0 <= ci95[1]) covered += 1;
+    }
+    // Percentile bootstrap at n = 40 runs slightly under 95 %; 300 trials give ± 2.5 points.
+    expect(covered / trials).toBeGreaterThan(0.89);
+    expect(covered / trials).toBeLessThan(0.99);
   });
 });

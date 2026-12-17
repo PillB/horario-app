@@ -220,7 +220,7 @@ export const it = {
       sectionTitle: 'Gestione lavoratori',
       sectionSubtitle: 'Traccia competenze, idoneità al ruolo e disponibilità per assegnare le persone giuste ai turni giusti.',
       emptyTitle: 'Aggiungi il tuo primo lavoratore qui sotto ↓',
-      emptyDesc: 'Aggiungi 2–3 persone per sbloccare l\'assegnazione automatica e la pianificazione.',
+      emptyDesc: 'Aggiungi le persone che pianifichi, poi i giorni e gli orari in cui ognuna può lavorare. Horario usa entrambi i dati per riempire la settimana.',
       addCardTitle: 'Aggiungi lavoratore',
       addCardSubtitle: 'Crea un profilo lavoratore con ruolo e competenze.',
       nameLabel: 'Nome',

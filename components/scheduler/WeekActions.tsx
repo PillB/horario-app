@@ -8,16 +8,24 @@
  * know about). Share week builds a plain-text schedule of the week's published
  * shifts: the system share sheet where there is one, else the text is copied,
  * with a WhatsApp link and Print next to it.
+ *
+ * After a publish it says how many days the team has before the week starts
+ * (CHG-141), so the first win names what it gives the staff. That time is
+ * called time to plan only when it reaches the posting habit's notice goal;
+ * shorter notice is stated as a plain count of days.
  */
-import React, { useState } from 'react';
-import { Linking, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Linking, Platform, Pressable, Share, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, type ThemeColors } from '@/constants/Colors';
 import { useT } from '@/contexts/LocaleContext';
 import type { ComplianceResult } from '@/hooks/useCompliance';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { getBusinessTimeZone } from '@/utils/businessTimeZone';
+import { daysBetweenKeys, todayKey } from '@/utils/dateKeys';
 import type { BusinessLocation } from '@/utils/locationValidation';
+import { noticeGoalFor } from '@/utils/postingHabit';
 import { needsConfirm, publishCheckMessage, weekPublishCheck } from '@/utils/weekPublish';
 import { buildWeekShareText, whatsAppLink, type ShareShift, type WeekShare } from '@/utils/weekShare';
 import { PublishConfirm } from './PublishConfirm';
@@ -35,9 +43,13 @@ type Props = {
   onSetWeekStatus?: (ids: string[], status: Status, weekStart: string) => Promise<{ success: boolean; error?: string }>;
   /** Told when the share text opens or closes: while open it is what Print prints. */
   onShareOpenChange?: (open: boolean) => void;
+  /** Fixed "today" (YYYY-MM-DD) for tests; the business zone's date otherwise. */
+  today?: string;
 };
 
 type Pending = { status: Status; ids: string[]; message: string } | null;
+/** The week published from this screen. Its days are counted on each render, so a screen left open past midnight counts from the new day; translated when shown. */
+type PublishNote = { weekStart: string } | null;
 type Delivery = 'shared' | 'copied' | 'copyFailed' | 'cancelled';
 
 type WebNavigator = { share?: (data: { text: string }) => Promise<void>; clipboard?: { writeText: (text: string) => Promise<void> } };
@@ -84,9 +96,48 @@ const makeStyles = (colors: ThemeColors) =>
     pressed: { opacity: 0.7 },
     muted: { fontSize: 13, lineHeight: 19, color: colors.textSecondary },
     error: { fontSize: 13, lineHeight: 19, color: colors.error },
+    note: { fontSize: 13, lineHeight: 19, color: colors.text },
     preview: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10 },
     previewText: { fontSize: 13, lineHeight: 19, color: colors.text, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
   });
+
+/**
+ * Whole days between today and the first day of the week, in calendar days of
+ * the business zone (CHG-141). Null once the week has started: there is no
+ * notice left to name.
+ */
+export const noticeDaysBefore = (weekStart: string, today: string): number | null => {
+  const days = daysBetweenKeys(today, weekStart);
+  return days > 0 ? days : null;
+};
+
+/**
+ * The notice the posting habit asks for (utils/postingHabit.ts noticeGoalFor):
+ * a week, or the law's notice when longer, or a fair-workweek notice that may
+ * cover the business. Below it, the days are no head start to point out.
+ */
+export const planningNoticeDays = (locations: readonly BusinessLocation[]): number => {
+  const goal = noticeGoalFor(locations);
+  return Math.max(goal.days, goal.ifCoveredDays ?? 0);
+};
+
+/** "Time to plan" at or above the notice goal; below it, only how many days are left. */
+const noticeText = (t: T, days: number | null, goalDays: number): string => {
+  if (days === null) return '';
+  if (days >= goalDays) return t('weekActions.notice', { n: String(days) });
+  return days === 1 ? t('weekActions.daysLeft_one') : t('weekActions.daysLeft_other', { n: String(days) });
+};
+
+/** The fixed day of a test, or today in the first location's business zone, as the Home habit counts it. */
+const todayIn = (today: string | undefined, locations: readonly BusinessLocation[]): string =>
+  today ?? todayKey(getBusinessTimeZone(locations[0] ?? null));
+
+/** The note of the visible week only: another week was published at another time. */
+const noteFor = (note: PublishNote, weekStart: string, today: string): number | null =>
+  (note && note.weekStart === weekStart ? noticeDaysBefore(weekStart, today) : null);
+
+const PublishNoteLine = ({ text, style }: { text: string; style: StyleProp<TextStyle> }) =>
+  text ? <ThemedText style={style} testID="week-notice">{text}</ThemedText> : null;
 
 const publishLabel = (t: T, n: number) => (n === 1 ? t('weekActions.publish_one') : t('weekActions.publish_other', { n: String(n) }));
 
@@ -145,12 +196,14 @@ const SharePanel = ({ share, notice, onClose, styles, t }: { share: WeekShare; n
   );
 };
 
-export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWeekStatus, onShareOpenChange }: Props) => {
+export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWeekStatus, onShareOpenChange, today }: Props) => {
   const { t, langCode } = useT();
   const styles = makeStyles(Colors[useColorScheme() ?? 'light']);
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState<PublishNote>(null);
+  const goalDays = useMemo(() => planningNoticeDays(locations), [locations]);
   const [share, setShare] = useState<{ share: WeekShare; notice: string } | null>(null);
 
   const draftIds = shifts.filter((s) => s.status === 'Draft').map((s) => s.id);
@@ -164,6 +217,8 @@ export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWee
     const result = await onSetWeekStatus(ids, status, weekStart);
     setBusy(false);
     setError(result.success ? '' : result.error ?? '');
+    if (!result.success || status !== 'Published') { setNote(null); return; }
+    setNote({ weekStart });
   };
 
   const askPublish = () => {
@@ -239,6 +294,7 @@ export const WeekActions = ({ weekStart, shifts, compliance, locations, onSetWee
           testID="week-confirm"
         />
       ) : null}
+      <PublishNoteLine text={noticeText(t, noteFor(note, weekStart, todayIn(today, locations)), goalDays)} style={styles.note} />
       {error ? <ThemedText accessibilityRole="alert" style={styles.error} testID="week-error">{error}</ThemedText> : null}
       {share ? <SharePanel share={share.share} notice={share.notice} onClose={closeShare} styles={styles} t={t} /> : null}
     </View>

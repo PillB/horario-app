@@ -1,18 +1,27 @@
 /* eslint-disable import/first */
 jest.mock('@/hooks/useColorScheme', () => ({ useColorScheme: () => 'light' }));
+// The language can be switched by a test (mockLanguage.code), as another tab would.
+const mockLanguage = { code: 'en' as 'en' | 'es' };
 jest.mock('@/contexts/LocaleContext', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { en } = require('@/locales/en');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { es } = require('@/locales/es');
   const resolve = (obj: unknown, path: string): unknown =>
     path.split('.').reduce<unknown>((a, k) => (a as Record<string, unknown> | undefined)?.[k], obj);
-  const t = (key: string, params?: Record<string, string>) => {
-    let out = resolve(en, key);
+  const tFor = (locale: unknown) => (key: string, params?: Record<string, string>) => {
+    let out = resolve(locale, key);
     if (typeof out !== 'string') out = key;
     let text = out as string;
     if (params) Object.entries(params).forEach(([k, v]) => { text = text.replace(`{${k}}`, v); });
     return text;
   };
-  return { useT: () => ({ t, langCode: 'en', locale: en, setLanguage: () => {}, isLoading: false }) };
+  return {
+    useT: () => {
+      const locale = mockLanguage.code === 'es' ? es : en;
+      return { t: tFor(locale), langCode: mockLanguage.code, locale, setLanguage: () => {}, isLoading: false };
+    },
+  };
 });
 
 import React from 'react';
@@ -20,7 +29,7 @@ import { Linking, Platform } from 'react-native';
 import renderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import { RosterSection } from '@/components/scheduler/RosterSection';
-import { WeekActions } from '@/components/scheduler/WeekActions';
+import { WeekActions, noticeDaysBefore, planningNoticeDays } from '@/components/scheduler/WeekActions';
 import { evaluateCompliance, type ComplianceShift } from '@/hooks/useCompliance';
 import type { BusinessLocation } from '@/utils/locationValidation';
 
@@ -114,6 +123,144 @@ describe('WeekActions: Publish week (CHG-110)', () => {
     expect(onSetWeekStatus).not.toHaveBeenCalled();
     await press(tree, 'week-confirm-yes');
     expect(onSetWeekStatus.mock.calls).toEqual([[['s-fri'], 'Draft', WEEK]]);
+  });
+});
+
+describe('WeekActions: the notice the team gets after a publish (CHG-141)', () => {
+  // WEEK is Monday 2026-11-02. Counted on a calendar: from Monday 2026-10-26 the
+  // team has 7 days, from Friday 2026-10-30 three, from Sunday 2026-11-01 one, and
+  // on 2026-11-02 the week has started, so there is no notice to name. Spain has
+  // no roster notice in its pack, so the posting habit's goal is one week (7 days):
+  // 7 days are named as time to plan, fewer only as days left.
+  afterEach(() => { mockLanguage.code = 'en'; });
+  const renderOn = (today: string, onSetWeekStatus = jest.fn(async () => ({ success: true }))) => {
+    const compliance = evaluateCompliance({ shifts: rested, locations: [MADRID], locationsLoaded: true, weekStart: WEEK });
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today={today} />,
+      );
+    });
+    return { tree, compliance, onSetWeekStatus };
+  };
+  const notices = (tree: ReactTestRenderer) => tree.root.findAll((n) => n.props.testID === 'week-notice');
+
+  it('a week ahead: names the days as time to plan, counted from a share today', async () => {
+    const { tree } = renderOn('2026-10-26');
+    expect(notices(tree)).toEqual([]);
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('If you share it today, your team has 7 days to plan childcare, classes and second jobs around these shifts.');
+  });
+
+  it.each([
+    ['2026-10-27', 'There are 6 days left before this week starts.'],
+    ['2026-10-30', 'There are 3 days left before this week starts.'],
+    ['2026-11-01', 'There is 1 day left before this week starts.'],
+  ])('less than the one-week goal (today %s): only the days left, no promise of time to plan', async (today, expected) => {
+    const { tree } = renderOn(today);
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe(expected);
+    expect(textOf(tree, 'week-notice')).not.toMatch(/plan|childcare/i);
+  });
+
+  it('counts from the day on screen: left open past midnight, the line follows the new day and goes once the week starts', async () => {
+    const { tree, compliance, onSetWeekStatus } = renderOn('2026-10-30');
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('There are 3 days left before this week starts.');
+    const renderOnDay = (day: string) => act(() => {
+      tree.update(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today={day} />,
+      );
+    });
+    renderOnDay('2026-10-31');
+    expect(textOf(tree, 'week-notice')).toBe('There are 2 days left before this week starts.');
+    renderOnDay('2026-11-02');
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it('is translated when shown: a language change after the publish changes the line', async () => {
+    const { tree, compliance, onSetWeekStatus } = renderOn('2026-10-30');
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('There are 3 days left before this week starts.');
+    mockLanguage.code = 'es';
+    act(() => {
+      tree.update(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today="2026-10-30" />,
+      );
+    });
+    expect(textOf(tree, 'week-notice')).toBe('Faltan 3 días para que empiece esta semana.');
+  });
+
+  it('in Spanish, a week ahead reads as time to plan from a share today', async () => {
+    mockLanguage.code = 'es';
+    const { tree } = renderOn('2026-10-26');
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-notice')).toBe('Si la compartes hoy, tu equipo tendrá 7 días para organizar el cuidado de sus hijos, sus estudios y otros trabajos según estos turnos.');
+  });
+
+  it('says nothing once the week has started', async () => {
+    const { tree, onSetWeekStatus } = renderOn('2026-11-02');
+    await press(tree, 'week-publish');
+    expect(onSetWeekStatus).toHaveBeenCalledTimes(1);
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it('says nothing when the publish failed', async () => {
+    const { tree } = renderOn('2026-10-26', jest.fn(async () => ({ success: false, error: 'Nothing was changed: Not found' })));
+    await press(tree, 'week-publish');
+    expect(textOf(tree, 'week-error')).toBe('Nothing was changed: Not found');
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it('goes away after an unpublish, and is not shown on another week', async () => {
+    const { tree, compliance, onSetWeekStatus } = renderOn('2026-10-26');
+    await press(tree, 'week-publish');
+    expect(notices(tree).length).toBeGreaterThan(0);
+
+    act(() => {
+      tree.update(
+        <WeekActions weekStart="2026-11-09" shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today="2026-10-26" />,
+      );
+    });
+    expect(notices(tree)).toEqual([]);
+
+    act(() => {
+      tree.update(
+        <WeekActions weekStart={WEEK} shifts={rested} compliance={compliance} locations={[MADRID]} onSetWeekStatus={onSetWeekStatus} today="2026-10-26" />,
+      );
+    });
+    expect(notices(tree).length).toBeGreaterThan(0);
+    await press(tree, 'week-unpublish');
+    await press(tree, 'week-confirm-yes');
+    expect(notices(tree)).toEqual([]);
+  });
+
+  it.each([
+    ['2026-10-26', '2026-11-02', 7],
+    ['2026-11-01', '2026-11-02', 1],
+    ['2026-11-02', '2026-11-02', null],
+    ['2026-11-03', '2026-11-02', null],
+    // Across the year end and a US clock change (keys are calendar days, not hours).
+    ['2026-12-25', '2026-12-28', 3],
+    ['2026-10-31', '2026-11-02', 2],
+    ['2028-02-28', '2028-03-06', 7],
+  ] as const)('noticeDaysBefore: today %s, week of %s -> %s', (today, weekStart, expected) => {
+    expect(noticeDaysBefore(weekStart, today)).toBe(expected);
+  });
+
+  // The goal the line is measured against comes from the labor packs (utils/postingHabit.ts):
+  // Seattle's Secure Scheduling Ordinance asks 14 days of covered food-service employers;
+  // NYC retail asks 72 hours, less than the one-week default, which stays.
+  it.each([
+    ['ES', 'retail', 7],
+    ['US-NY-NYC', 'retail', 7],
+    ['US-WA-SEATTLE', 'food_service', 14],
+  ] as const)('planningNoticeDays: %s %s -> %s', (jurisdictionCode, industry, expected) => {
+    expect(planningNoticeDays([{ ...MADRID, jurisdictionCode, industry }])).toBe(expected);
+  });
+
+  it('no location yet: the one-week default', () => {
+    expect(planningNoticeDays([])).toBe(7);
   });
 });
 

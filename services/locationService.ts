@@ -2,6 +2,7 @@
  * Business locations through the secure proxy, which scopes every call to the
  * signed-in tenant and re-validates the jurisdiction server-side.
  */
+import { coalesceRead } from '@/services/readCoalescer';
 import { getSessionToken } from '@/services/authToken';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import { reportPlanRefusal } from '@/services/planSignal';
@@ -44,10 +45,12 @@ const postToProxy = async <T>(body: Record<string, unknown>): Promise<LocationRe
   }
 };
 
-export const listLocations = async (): Promise<LocationResult<BusinessLocation[]>> => {
-  const result = await postToProxy<{ locations?: BusinessLocation[] }>({ action: 'listLocations' });
-  return result.ok ? { ok: true, data: result.data.locations ?? [] } : result;
-};
+/** Hooks that ask for the locations in the same turn share one read (CHG-142). */
+export const listLocations = (): Promise<LocationResult<BusinessLocation[]>> =>
+  coalesceRead('listLocations', async () => {
+    const result = await postToProxy<{ locations?: BusinessLocation[] }>({ action: 'listLocations' });
+    return result.ok ? { ok: true as const, data: result.data.locations ?? [] } : result;
+  });
 
 /**
  * `ifUpdatedAt` is the location's `updatedAt` as it was read: the server then

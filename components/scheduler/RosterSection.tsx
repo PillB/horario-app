@@ -15,6 +15,7 @@ import { SectionCard } from './SectionCard';
 import { WeekCalendar } from './WeekCalendar';
 import { TextActionButton } from './TextActionButton';
 import { CompliancePanel } from './CompliancePanel';
+import { DemandFitCard } from './DemandFitCard';
 import { LaborCostCard } from './LaborCostCard';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { PublishConfirm } from './PublishConfirm';
@@ -50,6 +51,9 @@ type Props = {
   onSelectShiftForNotes?: (shift: RosterShift) => void;
   upcomingShifts: RosterShift[];
   staffingGaps: StaffingGap[];
+  /** Demand targets and templates, for staffing against demand (CHG-142). */
+  demandTargets?: readonly DemandForecast[];
+  templates?: readonly ShiftTemplate[];
   /** Stored business locations, for labor-rule checks of the visible week. */
   scheduleLocations?: { locations: BusinessLocation[]; loaded: boolean };
   /** The team (with phones), for the messages to send (CHG-111). */
@@ -462,6 +466,8 @@ export const RosterSection = ({
   onSelectShiftForNotes,
   upcomingShifts,
   staffingGaps,
+  demandTargets,
+  templates,
   scheduleLocations = NO_LOCATIONS,
   onSetWeekStatus,
   renderShiftExtra,
@@ -610,6 +616,14 @@ export const RosterSection = ({
         shifts={weekShifts}
         locations={scheduleLocations.locations}
         locationsLoaded={scheduleLocations.loaded}
+        weekStart={weekStartKey}
+      />
+
+      <DemandFitCard
+        visible={canManage}
+        targets={demandTargets}
+        shifts={weekShifts}
+        templates={templates}
         weekStart={weekStartKey}
       />
 
