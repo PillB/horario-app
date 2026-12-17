@@ -22,6 +22,7 @@ import { RosterSection } from '@/components/scheduler/RosterSection';
 import { UpgradeBanner } from '@/components/UpgradeBanner';
 import { PlanLimitNotice } from '@/components/PlanLimitNotice';
 import { TimezoneBar } from '@/components/scheduler/TimezoneBar';
+import { getBusinessTimeZone } from '@/utils/businessTimeZone';
 import { ShiftNotesPanel } from '@/components/scheduler/ShiftNotesPanel';
 import { SyncNotice } from '@/components/scheduler/SyncNotice';
 import { SectionNav } from '@/components/scheduler/SectionNav';
@@ -359,7 +360,7 @@ export default function SchedulerScreen() {
     <PageTitle title={t('nav.scheduler')} />
     <ThemedView style={styles.screenContainer}>
       <ConfettiBurst running={publishCelebration.confettiBurst} disabled={reduceMotionEnabled} />
-      <TimezoneBar />
+      <TimezoneBar timeZone={getBusinessTimeZone(autoAssignLocation)} />
       <TourStep target="scheduler-sections">
       <SectionNav
         active={activeSection}
