@@ -65,4 +65,5 @@ sim-shots/
 .stryker-tmp/
 reports/mutation/
 .stryker-tmp-core/
+.stryker-tmp-core-*/
 reports/mutation-core/

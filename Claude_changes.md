@@ -6,6 +6,33 @@
 
 ---
 
+### CHG-145 — 2026-12-16 UTC
+**Type:** Labor source confirmation (scheduled re-check after Brazil's Supreme Court plenary)
+
+The STF virtual plenary on ADIs 8041 / 8042 / 8051 / 8052 closed on 2026-12-15 at 23:59 BRT and kept, 7 to 3, Justice Dino's injunction and the EC 141/2026 calendar: 42-hour week and two weekly rest days from 2026-12-16, days of up to 8 h 24 min without overtime and without a collective agreement until 2027-12-15. Fachin's dissent against the 8 h 24 min day lost. The BR pack already encodes all of it (CHG-130, CHG-139), so no rule value changed: the three Brazil `PHASE_CONFIRMATIONS` entries now say `confirmedOn: '2026-12-16'` with the new record `docs/labor/phase-confirmations-2026-12-16.md` (sources: NSC Total and SBT News; the STF site answers 403 to scripts). CLAUDE.md §11.19 updated.
+
+**Tests:** nothing checked the confirmation entries themselves, so a typo in `path` or `from` would have left a phase silently unconfirmed. New `services/labor/__tests__/phaseConfirmations.test.ts`: every entry names a dated value of its pack starting on that date, its record file exists, and `confirmedOn` is not after the phase starts. `npm run labor:drift` passes.
+
+---
+
+### CHG-144 — 2026-12-15 UTC
+**Type:** Daily QA run fixes (owner: test the app on a regular schedule and fix what the runs find)
+
+**Run (main at 62c061e):** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npx jest --ci` (2672 passed, 98 skipped), `npm run labor:drift` (nothing due) all pass. Browser walk of Home, the four Scheduler steps, Analytics, Profile and /welcome at 1280 and 390 px on a fresh local tenant: no console error, no page error, no 5xx, no sideways scroll. Main's CI failed in the browser job because the runner could not start the Supabase database container (docker networking), not a code failure; its failed job was re-run once.
+
+**Found and fixed:**
+1. **The weekly mutation run on the labor engine and the assigner could never pass, and failed silently.** It has about 2,800 mutants (engine.ts 1,650, shiftAssigner.ts 581, overrides.ts 415, assignerConstraints.ts 155, counted with `--dryRunOnly`), about 4.5 s each on a runner, roughly 3.7 h, against a 90-minute job limit (the CLAUDE.md figure of 25 minutes was out of date). The scheduled run of 2026-12-15 was stopped at 40 %. A job stopped at its time limit runs none of its later steps, so `checkIssue.js` never ran and no issue was opened. Now `scripts/ci/mutationShards.js` splits the run: engine.ts in three line ranges cut at the start of a top-level statement (Stryker keeps only mutants inside a range, so a cut inside a statement would drop the mutants spanning it: ranges cut at arbitrary lines found 1,644 of 1,650), and every other file of `stryker.core.config.json` on its own, 6 shards of 155 to 629 mutants. `stryker.core.shard.config.mjs` runs shard `MUTATION_SHARD` with its own report and no break score. `mutation-core.yml`: `plan` (the matrix from the script), `shard` (6 jobs, at most 3 at a time, 90 minutes each), `score` (always runs, downloads every shard report, scores them together against the break score, opens or closes the issue). A missing shard report (a shard stopped or failed) fails the score with a sentence saying so. Tests: `scripts/__tests__/mutationShards.test.ts` (cuts land on top-level statements and cover the file without gaps, every mutated file is in a shard, Stryker's score formula on a hand count, a missing report fails, the break score boundary, the workflow wiring).
+2. **The Scheduler's "Scheduling in" bar showed the device's zone and clock**, while the roster step and auto-assign plan in the location's zone (`getBusinessTimeZone`). On the walk, a Lima location showed "UTC (UTC+0) · 11:57" (the runner's zone) where Lima was at 06:57; a manager in another zone, or a location in another country, sees the wrong zone, and near midnight the wrong date. `TimezoneBar` takes `timeZone` (the scheduler passes the auto-assign location's zone) and shows that zone's name, offset (`utcOffsetLabel`, half-hour offsets and daylight saving by the instant), date and time; an unknown zone falls back to the device's, as `getBusinessTimeZone` does. Tests: Lima at 11:57Z shows 06:57 and "UTC-5", at 03:30Z it is still Monday 14 December; Kolkata UTC+5:30, New York UTC-4 in July and UTC-5 in December (both failed before).
+3. **The Scheduler's status bar said "Saving…", then "✓ Saved" and "Last saved 12:05" on every page load, with nothing saved.** The bar is driven only by the first load of the stored lists (`syncStatus.loading`, `lastSyncedAt` in `useSchedulerHandlers`); writes report in their own banner. Its words now say what it shows: "Loading…", "Up to date", "Last loaded 12:05" (en / es; keys `sync.loading`, `sync.loaded`, `sync.lastLoaded`; only `SyncStatusBar` used them). The status names `saving` / `saved` inside the component are unchanged. Test: `components/__tests__/SyncStatusBar.test.tsx` reads the real English strings (2 of 3 failed before).
+
+**Rejected:** raising the job timeout (workflowBudget.test.ts caps jobs at 90 minutes so a hung step cannot hold a shared runner for hours); fewer mutants by dropping mutators or files (lowers what the guard checks); `--incremental` (Stryker's incremental mode needs the previous report between runs and still pays the full run after a change to a test file, which is most weeks).
+
+**Trade-offs:** 6 shards repeat the setup and the 1-minute initial test run 6 times (about 15 runner minutes more than one job), and at most 3 run at once so the weekly run takes about 1.5 to 2 hours of wall time. The engine's cut points move with the file; a shard that outgrows 90 minutes fails the score with the sentence "split that shard further". The local `npm run test:mutation:core` still runs everything in one go.
+
+**Gates:** `npx tsc --noEmit`, `npm run lint`, `npm run lint:complexity`, `npx jest --ci --forceExit`; shard 4 (assignerConstraints.ts, 151 mutants) run locally with the shard config in 16 minutes: `score()` on its report gives 99 detected, 24 undetected, 80.49 %, the same as Stryker's own table; the `score` command on that folder alone fails with "1 of 6 shard reports found", as it should.
+
+---
+
 ### CHG-140 — 2026-12-14 UTC
 **Type:** Bug fixes from the first daily QA run (owner: test the app on a regular schedule, find points of improvement)
 

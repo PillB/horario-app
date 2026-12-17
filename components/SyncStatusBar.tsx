@@ -65,7 +65,7 @@ export function SyncStatusBar({
 
   const lastSavedLabel =
     hasLastSynced
-      ? `${t('sync.lastSaved')} ${formatTime(lastSyncedAt as number)}`
+      ? `${t('sync.lastLoaded')} ${formatTime(lastSyncedAt as number)}`
       : null;
 
   let liveRegion: 'none' | 'polite' | 'assertive' = 'none';
@@ -77,9 +77,9 @@ export function SyncStatusBar({
 
   let accessibilityLabel = '';
   if (displayStatus === 'saving') {
-    accessibilityLabel = message ?? t('sync.saving');
+    accessibilityLabel = message ?? t('sync.loading');
   } else if (displayStatus === 'saved') {
-    accessibilityLabel = message ?? t('sync.saved');
+    accessibilityLabel = message ?? t('sync.loaded');
   } else if (displayStatus === 'error') {
     accessibilityLabel = errorMessage ?? t('sync.error');
   } else if (isIdle && lastSavedLabel !== null) {
@@ -109,7 +109,7 @@ export function SyncStatusBar({
         <>
           <ActivityIndicator size="small" color="#FFFFFF" style={styles.icon} />
           <ThemedText style={styles.textLight}>
-            {message ?? t('sync.saving')}
+            {message ?? t('sync.loading')}
           </ThemedText>
         </>
       )}
@@ -118,7 +118,7 @@ export function SyncStatusBar({
         <>
           <ThemedText style={[styles.textLight, styles.icon]}>{'✓'}</ThemedText>
           <ThemedText style={styles.textLight}>
-            {message ?? t('sync.saved')}
+            {message ?? t('sync.loaded')}
           </ThemedText>
         </>
       )}
