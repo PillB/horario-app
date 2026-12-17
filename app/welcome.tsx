@@ -208,6 +208,7 @@ export default function WelcomeScreen() {
 
         <View style={styles.final}>
           <ThemedText style={styles.finalTitle} accessibilityRole="header">{t('landing.final.title')}</ThemedText>
+          <ThemedText style={styles.heroBody}>{t('landing.final.body')}</ThemedText>
           {startButton(styles.heroBtn)}
           <ThemedText style={styles.note}>{t('landing.hero.note')}</ThemedText>
         </View>

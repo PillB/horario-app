@@ -1,8 +1,17 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 
+import { de } from '@/locales/de';
 import { en } from '@/locales/en';
 import { es } from '@/locales/es';
+import { fr } from '@/locales/fr';
+import { hi } from '@/locales/hi';
+import { it as itLocale } from '@/locales/it';
+import { sw } from '@/locales/sw';
+import { tl } from '@/locales/tl';
+import { zh } from '@/locales/zh';
+
+const ALL_LOCALES: Record<string, unknown> = { en, es, de, fr, it: itLocale, zh, sw, tl, hi };
 
 jest.mock('expo-router/head', () => ({ __esModule: true, default: () => null }));
 jest.mock('expo-router', () => ({
@@ -51,6 +60,8 @@ describe('welcome (public landing page)', () => {
     expect(text).toContain('Up to 10 people');
     expect(text).toContain('US$19 a month per location');
     expect(text).toContain(en.landing.notYet.title);
+    // CHG-141: the last call to action says what the visitor ends up with.
+    expect(text).toContain(en.landing.final.body);
   });
 
   it('shows soles to a visitor in Peru once mounted', () => {
@@ -152,6 +163,33 @@ describe('in-app copy makes no unbacked claims', () => {
     const all = strings(locale).filter((text) => promise.test(text));
     expect(all.length).toBeGreaterThan(0);
     expect(all.filter((text) => !limit.test(text))).toEqual([]);
+  });
+
+  // CHG-141: the Home checklist stays until demand is set, which can be long after the
+  // first published week (app/(tabs)/index.tsx: the third step is done when targets
+  // exist), so its title names no first week. Auto-assign fills each shift template's
+  // coverage from the team (hooks/useSchedulerHandlers.ts runAutoAssignFor passes no
+  // demand targets), so the subtitle says the fill comes from the shifts and that
+  // demand is what the Home "Staffing gaps" card is measured against.
+  it.each([
+    ['en', en, /first week/i, /fill each shift/i],
+    ['es', es, /primera semana/i, /llenar cada turno/i],
+  ] as const)('%s: the checklist says what auto-assign reads and what demand is for', (_code, locale, firstWeek, fillsShifts) => {
+    const { title, subtitle } = locale.scheduler.onboarding;
+    expect(title).not.toMatch(firstWeek);
+    expect(subtitle).toMatch(fillsShifts);
+    expect(subtitle.toLowerCase()).toContain(locale.home.staffingGaps.title.toLowerCase());
+    expect(subtitle).toContain(locale.nav.home);
+    expect([title, subtitle].filter((text) => /(unlock|desbloque)/i.test(text))).toEqual([]);
+  });
+
+  // The empty Team step once said auto-assign needs "2–3 people"; no such minimum exists
+  // in services/shiftAssigner.ts, which fills a slot with any one eligible person. Every
+  // locale must drop the range ("2–3", "2-3", "2 à 3").
+  it.each(Object.entries(ALL_LOCALES))('%s: the empty Team step states no headcount minimum', (_code, locale) => {
+    const text = (locale as typeof en).scheduler.workers.emptyDesc;
+    expect(text).toEqual(expect.any(String));
+    expect(text).not.toMatch(/\d\s*(?:[–-]|à|a|to)\s*\d/);
   });
 
   it('the tour has no unrendered "why" / "action" fields and no unreachable guides', () => {
