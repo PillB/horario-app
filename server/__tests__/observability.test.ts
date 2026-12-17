@@ -108,9 +108,24 @@ describe('secure proxy route', () => {
     const res = await loadRoute().POST(post());
     const id = res.headers.get('X-Request-Id');
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    // Without auth configured the route fails closed (503), which is logged as an error line.
+    // Without auth configured the route fails closed (503), which is logged as an error line. The body
+    // is read only after authentication (CHG-146), so a refused request's line carries no action.
     const summary = [...lines(log), ...lines(error)].filter((l) => l.event === 'proxy.request');
-    expect(summary).toEqual([{ ts: expect.any(String), level: res.status >= 500 ? 'error' : 'info', event: 'proxy.request', requestId: id, action: 'listWorkers', status: res.status, durationMs: expect.any(Number) }]);
+    expect(summary).toEqual([{ ts: expect.any(String), level: res.status >= 500 ? 'error' : 'info', event: 'proxy.request', requestId: id, status: res.status, durationMs: expect.any(Number) }]);
+  });
+
+  it('names the action on the line of a signed-in request', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    process.env.HORARIO_INSECURE_DEV_AUTH = '1';
+    try {
+      await loadRoute().POST(post());
+    } finally {
+      delete process.env.HORARIO_INSECURE_DEV_AUTH;
+    }
+    const summary = [...lines(log), ...lines(error)].filter((l) => l.event === 'proxy.request');
+    expect(summary).toEqual([expect.objectContaining({ action: 'listWorkers' })]);
   });
 
   it('keeps a valid caller id, so a retried request can be followed across attempts', async () => {

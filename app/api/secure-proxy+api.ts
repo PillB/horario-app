@@ -40,7 +40,7 @@ import * as billing from '@/server/billing';
 import * as staff from '@/server/staffRequests';
 import * as outbox from '@/server/messaging/outboxActions';
 import { getServiceClient } from '@/server/serviceClient';
-import { jsonResponse, optionsResponse } from '@/server/http';
+import { jsonResponse, optionsResponse, readJsonBody } from '@/server/http';
 import {
   DemandForecast,
   ForecastFilters,
@@ -2490,12 +2490,9 @@ const withRequestId = (r: Result): unknown =>
 async function readPayload(
   request: Request,
 ): Promise<{ ok: true; payload: Record<string, unknown> & { action: string } } | { ok: false; refusal: Result }> {
-  let payload: unknown;
-  try {
-    payload = await request.json();
-  } catch {
-    return { ok: false, refusal: badRequest('Invalid request payload') };
-  }
+  const body = await readJsonBody(request);
+  if (!body.ok) return { ok: false, refusal: fail(body.status, body.error) };
+  const payload = body.value;
   if (!isRecord(payload) || typeof payload.action !== 'string') return { ok: false, refusal: badRequest('Missing action') };
   return { ok: true, payload: payload as Record<string, unknown> & { action: string } };
 }
@@ -2523,14 +2520,16 @@ async function handlePost(request: Request): Promise<Response> {
     return response;
   };
 
+  // Authentication first (CHG-146): a request without a valid session is refused before its body is
+  // read or parsed, so an anonymous client cannot make the server parse large payloads.
+  const auth = await authenticate(request);
+  if (!auth.ok) return respond(fail(auth.status, auth.error));
+  annotateRequest({ account: pseudonym(auth.ctx.accountId), user: pseudonym(auth.ctx.userId) });
+
   const read = await readPayload(request);
   if (!read.ok) return respond(read.refusal);
   const { payload } = read;
   annotateRequest({ action: payload.action.slice(0, 64) });
-
-  const auth = await authenticate(request);
-  if (!auth.ok) return respond(fail(auth.status, auth.error));
-  annotateRequest({ account: pseudonym(auth.ctx.accountId), user: pseudonym(auth.ctx.userId) });
   const refused = roleRefusal(payload.action, auth.ctx);
   if (refused) return respond(refused);
 

@@ -198,8 +198,68 @@ function checkLeaks(env, errors) {
   }
 }
 
+/** The Content-Security-Policy value vercel.json sends on every page, or null. */
+function cspFromVercelJson(config) {
+  for (const rule of (config && config.headers) || []) {
+    for (const header of rule.headers || []) {
+      if (String(header.key).toLowerCase() === 'content-security-policy') return String(header.value);
+    }
+  }
+  return null;
+}
+
+/** The sources one CSP directive lists. */
+function cspSources(csp, directive) {
+  for (const part of csp.split(';')) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name === directive) return sources;
+  }
+  return [];
+}
+
+/** True when a source list lets https://host through (exact host or a *.suffix wildcard). */
+function cspAllowsHost(sources, host) {
+  return sources.some((source) => {
+    const m = /^https:\/\/([^/:]+)(?::\*)?\/?$/.exec(source);
+    if (!m) return false;
+    const pattern = m[1];
+    return pattern.startsWith('*.') ? host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1 : host === pattern;
+  });
+}
+
+/**
+ * The page's CSP against the Production environment (CHG-146). The app loads Clerk's script from
+ * the publishable key's Frontend API host and talks to it and to Supabase; a CSP that does not name
+ * them breaks sign-in, and a CSP that names a custom host the configuration does not use lets a
+ * domain nobody here controls run script on the page (vercel.json named clerk.horario.app, a domain
+ * of another company, until CHG-146).
+ */
+function checkCsp(env, csp, errors) {
+  if (!csp) {
+    errors.push('vercel.json sends no Content-Security-Policy header. Restore it before deploying.');
+    return;
+  }
+  const script = cspSources(csp, 'script-src');
+  const connect = cspSources(csp, 'connect-src');
+  const clerk = clerkKeyHost(env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  if (clerk && !(cspAllowsHost(script, clerk.host) && cspAllowsHost(connect, clerk.host))) {
+    errors.push(`The CSP in vercel.json does not allow https://${clerk.host} (the publishable key's Clerk host) in script-src and connect-src, so sign-in would not load. Add it to both.`);
+  }
+  const supabase = httpsUrl(env.EXPO_PUBLIC_SUPABASE_URL);
+  if (supabase && !cspAllowsHost(connect, supabase.hostname)) {
+    errors.push(`The CSP in vercel.json does not allow https://${supabase.hostname} in connect-src.`);
+  }
+  // A custom Clerk host (clerk.<domain>) in the CSP must be this configuration's own.
+  for (const source of new Set([...script, ...connect])) {
+    const m = /^https:\/\/(clerk\.[^/:*]+)/.exec(source);
+    if (m && (!clerk || m[1] !== clerk.host)) {
+      errors.push(`The CSP in vercel.json lets https://${m[1]} run script or receive requests, but the publishable key's Clerk host is ${clerk ? clerk.host : 'not set'}. Remove the host you do not own.`);
+    }
+  }
+}
+
 /** Every reason the given Production environment must not be deployed, in plain words. */
-function checkProductionEnv(env, { allowTestKeys = false } = {}) {
+function checkProductionEnv(env, { allowTestKeys = false, csp } = {}) {
   const errors = [];
   checkRequired(env, errors);
   if (isSet(env.EXPO_PUBLIC_APP_ENV) && env.EXPO_PUBLIC_APP_ENV !== 'production') {
@@ -210,6 +270,7 @@ function checkProductionEnv(env, { allowTestKeys = false } = {}) {
   checkClerk(env, errors, allowTestKeys);
   checkPaddle(env, errors, allowTestKeys);
   checkLeaks(env, errors);
+  if (csp !== undefined) checkCsp(env, csp, errors);
   return errors;
 }
 
@@ -338,7 +399,11 @@ const COMMANDS = {
     return 0;
   },
   'check-env': ([file]) => {
-    const errors = checkProductionEnv(readEnvFile(file), { allowTestKeys: process.env.HORARIO_ALLOW_TEST_KEYS === '1' });
+    const vercelJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8'));
+    const errors = checkProductionEnv(readEnvFile(file), {
+      allowTestKeys: process.env.HORARIO_ALLOW_TEST_KEYS === '1',
+      csp: cspFromVercelJson(vercelJson),
+    });
     if (!errors.length) return 0;
     console.error(`REFUSED: Vercel's Production environment has ${errors.length} problem(s). Nothing was built or deployed.`);
     return fail(errors);
@@ -391,6 +456,7 @@ module.exports = {
   FORBIDDEN_IN_PRODUCTION,
   parseDotenv,
   clerkKeyHost,
+  cspFromVercelJson,
   checkProductionEnv,
   checkHealth,
   writeDeployment,

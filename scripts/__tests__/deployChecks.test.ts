@@ -16,7 +16,8 @@ const deploy = require('../deploy/deployment.js') as {
   SERVER_SECRETS: string[];
   parseDotenv: (text: string) => Record<string, string>;
   clerkKeyHost: (key: string) => { mode: string; host: string } | null;
-  checkProductionEnv: (env: Record<string, string>, opts?: { allowTestKeys?: boolean }) => string[];
+  checkProductionEnv: (env: Record<string, string>, opts?: { allowTestKeys?: boolean; csp?: string | null }) => string[];
+  cspFromVercelJson: (config: unknown) => string | null;
   checkHealth: (payload: unknown, opts: { checkoutEnabled: boolean; allowTestKeys?: boolean }) => string[];
   writeDeployment: (dir: string, env: Record<string, string>, now?: Date) => { commit: string | null };
   deploymentUrlFrom: (stdout: string) => string | null;
@@ -56,6 +57,43 @@ const CHECKOUT_ON: Record<string, string> = {
   EXPO_PUBLIC_PADDLE_CLIENT_TOKEN: fake('live', 'x'.repeat(16)),
   EXPO_PUBLIC_PADDLE_ENV: 'production',
 };
+
+describe('the CSP against the Production environment (CHG-146)', () => {
+  const repoCsp = deploy.cspFromVercelJson(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8')));
+  const withHost = (csp: string, host: string) =>
+    csp.replace('script-src ', `script-src https://${host} `).replace('connect-src ', `connect-src https://${host} `);
+
+  it('finds the CSP in vercel.json, and it names no clerk.<domain> host of its own', () => {
+    expect(repoCsp).toMatch(/^default-src 'self'/);
+    // horario.app belongs to another company (DEPLOY_PRODUCTION.md); its clerk host was in script-src.
+    expect(repoCsp!.match(/https:\/\/clerk\.[^\s;]+/g)).toBeNull();
+  });
+
+  it('refuses the repository CSP for a production Clerk host until that host is added', () => {
+    const errors = deploy.checkProductionEnv(GOOD, { csp: repoCsp });
+    expect(errors).toEqual([expect.stringContaining('does not allow https://clerk.horario.app')]);
+    expect(deploy.checkProductionEnv(GOOD, { csp: withHost(repoCsp!, 'clerk.horario.app') })).toEqual([]);
+  });
+
+  it('accepts a development Clerk instance through the *.clerk.accounts.dev wildcard', () => {
+    const dev = { ...GOOD, EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'fond-cat-12.clerk.accounts.dev'), CLERK_JWKS_URL: 'https://fond-cat-12.clerk.accounts.dev/.well-known/jwks.json' };
+    expect(deploy.checkProductionEnv(dev, { allowTestKeys: true, csp: repoCsp })).toEqual([]);
+    // The wildcard needs a label before the suffix.
+    const bare = { ...dev, EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'clerk.accounts.dev'), CLERK_JWKS_URL: 'https://clerk.accounts.dev/.well-known/jwks.json' };
+    expect(deploy.checkProductionEnv(bare, { allowTestKeys: true, csp: repoCsp }).join('\n')).toContain('does not allow https://clerk.accounts.dev');
+  });
+
+  it('refuses a Clerk host in the CSP that is not the configuration\'s own', () => {
+    const csp = withHost(withHost(repoCsp!, 'clerk.horario.app'), 'clerk.someone-else.com');
+    expect(deploy.checkProductionEnv(GOOD, { csp })).toEqual([expect.stringContaining('https://clerk.someone-else.com')]);
+  });
+
+  it('refuses a Supabase project the CSP does not allow, and a missing CSP', () => {
+    const csp = withHost(repoCsp!, 'clerk.horario.app').replace(' https://*.supabase.co', '');
+    expect(deploy.checkProductionEnv(GOOD, { csp }).join('\n')).toContain('https://abcdefghij.supabase.co in connect-src');
+    expect(deploy.checkProductionEnv(GOOD, { csp: null })).toEqual([expect.stringContaining('no Content-Security-Policy')]);
+  });
+});
 
 describe('checkProductionEnv', () => {
   it('accepts a complete production setup, with checkout off and on', () => {

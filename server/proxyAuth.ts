@@ -48,15 +48,25 @@ type TokenClaims = {
   o?: { id?: string; rol?: string };
 };
 
-const JWKS_TTL_MS = 5 * 60 * 1000;
+// JWKS cache rules follow panva/jose createRemoteJWKSet (read 2026-12-17): keys kept 10 minutes,
+// a fetch aborted after 5 s, and a token whose `kid` is not in the cached set may refetch it, but
+// at most once every 30 s. Before CHG-146 the set was kept 5 minutes with no refetch, so after a key
+// rotation every new session failed with 401 until the cache expired, and a hung JWKS endpoint
+// held every request open until the platform's own timeout.
+export const JWKS_TTL_MS = 10 * 60 * 1000;
+export const JWKS_TIMEOUT_MS = 5_000;
+export const JWKS_COOLDOWN_MS = 30_000;
 const CLOCK_SKEW_SECONDS = 5;
 const ALLOWED_JWT_ALGORITHMS = new Set(['RS256']);
 
-let jwksCache: { url: string; keys: JWKSet; expiresAt: number } | null = null;
+let jwksCache: { url: string; keys: JWKSet; fetchedAt: number } | null = null;
+/** One fetch at a time: requests that arrive during a fetch wait for it instead of starting their own. */
+let jwksInFlight: { url: string; promise: Promise<JWKSet> } | null = null;
 
 /** Test hook: clears the JWKS cache. */
 export function resetJwksCache(): void {
   jwksCache = null;
+  jwksInFlight = null;
 }
 
 const isProductionBuild = (): boolean => process.env.NODE_ENV === 'production';
@@ -92,13 +102,45 @@ const authorizedParties = (): Set<string> | null => {
   return parties.length ? new Set(parties) : null;
 };
 
-async function fetchJwks(url: string): Promise<JWKSet> {
-  if (jwksCache && jwksCache.url === url && Date.now() < jwksCache.expiresAt) return jwksCache.keys;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`JWKS fetch failed with status ${res.status}`);
-  const keys = (await res.json()) as JWKSet;
-  jwksCache = { url, keys, expiresAt: Date.now() + JWKS_TTL_MS };
-  return keys;
+function downloadJwks(url: string): Promise<JWKSet> {
+  if (jwksInFlight?.url === url) return jwksInFlight.promise;
+  const promise = (async () => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(new Error(`JWKS fetch took longer than ${JWKS_TIMEOUT_MS} ms`)), JWKS_TIMEOUT_MS);
+    let keys: JWKSet;
+    try {
+      const res = await fetch(url, { signal: abort.signal });
+      if (!res.ok) throw new Error(`JWKS fetch failed with status ${res.status}`);
+      keys = (await res.json()) as JWKSet;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!keys || !Array.isArray(keys.keys)) throw new Error('JWKS response has no keys list');
+    jwksCache = { url, keys, fetchedAt: Date.now() };
+    return keys;
+  })();
+  jwksInFlight = { url, promise };
+  // Cleared whether it worked or not, so a failed fetch is retried by the next request.
+  promise.then(
+    () => { if (jwksInFlight?.promise === promise) jwksInFlight = null; },
+    () => { if (jwksInFlight?.promise === promise) jwksInFlight = null; },
+  );
+  return promise;
+}
+
+const pickKey = (jwks: JWKSet, kid: string | undefined): JWK | undefined =>
+  // A token without `kid` is only accepted when the key set is unambiguous.
+  kid ? jwks.keys.find((k) => k.kid === kid) : jwks.keys.length === 1 ? jwks.keys[0] : undefined;
+
+/** The key that signed the token: from the cache, else from a fresh set when the cooldown allows. */
+async function findSigningKey(url: string, kid: string | undefined): Promise<JWK | undefined> {
+  const cached = jwksCache?.url === url ? jwksCache : null;
+  const now = Date.now();
+  if (cached && now - cached.fetchedAt < JWKS_TTL_MS) {
+    const hit = pickKey(cached.keys, kid);
+    if (hit || now - cached.fetchedAt < JWKS_COOLDOWN_MS) return hit;
+  }
+  return pickKey(await downloadJwks(url), kid);
 }
 
 const decodeSegment = <T>(segment: string): T =>
@@ -125,11 +167,7 @@ export async function verifyClerkToken(token: string, jwksUrl: string): Promise<
     const parties = authorizedParties();
     if (parties && claims.azp && !parties.has(claims.azp)) return null;
 
-    const jwks = await fetchJwks(jwksUrl);
-    // A token without `kid` is only accepted when the key set is unambiguous.
-    const jwk = header.kid
-      ? jwks.keys.find((k) => k.kid === header.kid)
-      : jwks.keys.length === 1 ? jwks.keys[0] : undefined;
+    const jwk = await findSigningKey(jwksUrl, header.kid);
     if (!jwk) return null;
 
     const publicKey = createPublicKey({ key: jwk as unknown as CryptoJWK, format: 'jwk' });

@@ -3,7 +3,7 @@
  *
  * Authentication matrix for the server API routes (no database needed).
  */
-import { installJwksFetch, signToken, TEST_ISSUER, TEST_JWKS_URL } from '../testUtils/testTokens';
+import { installJwksFetch, ROTATED_JWKS, signToken, TEST_ISSUER, TEST_JWKS, TEST_JWKS_URL } from '../testUtils/testTokens';
 
 type AuthModule = typeof import('../proxyAuth');
 type Route = { POST: (req: Request) => Promise<Response>; OPTIONS: (req: Request) => Response };
@@ -179,6 +179,78 @@ describe('proxy authentication', () => {
     const jwksCalls = fetchSpy.mock.calls.filter(([url]) => url === TEST_JWKS_URL);
     expect(jwksCalls).toHaveLength(1);
   });
+
+  describe('key rotation and a slow key server (CHG-146)', () => {
+    let now = 1_800_000_000_000;
+    let served: unknown = TEST_JWKS;
+    let jwksFetches = 0;
+    let nowSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      now = 1_800_000_000_000;
+      served = TEST_JWKS;
+      jwksFetches = 0;
+      nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url !== TEST_JWKS_URL) throw new Error(`unexpected fetch ${url}`);
+        jwksFetches += 1;
+        return new Response(JSON.stringify(served), { status: 200 });
+      });
+    });
+    afterEach(() => nowSpy.mockRestore());
+
+    // Tokens are signed with the real clock; Date.now is moved only for the cache.
+    const rotated = () => signToken('u', { header: { kid: 'rotated-key' }, foreignKey: true });
+
+    it('fetches the new key set for an unknown kid once the 30 s cooldown has passed', async () => {
+      const auth = loadAuth();
+      expect((await auth.authenticate(request(signToken('u')))).ok).toBe(true);
+      served = ROTATED_JWKS;
+      now += 29_000;
+      expect((await auth.authenticate(request(rotated()))).ok).toBe(false);
+      expect(jwksFetches).toBe(1);
+      now += 2_000;
+      expect((await auth.authenticate(request(rotated()))).ok).toBe(true);
+      expect(jwksFetches).toBe(2);
+    });
+
+    it('does not refetch for a token signed with a key that is in the cache', async () => {
+      const auth = loadAuth();
+      await auth.authenticate(request(signToken('u')));
+      now += 9 * 60_000;
+      expect((await auth.authenticate(request(signToken('v')))).ok).toBe(true);
+      expect(jwksFetches).toBe(1);
+      now += 2 * 60_000;
+      await auth.authenticate(request(signToken('w')));
+      expect(jwksFetches).toBe(2);
+    });
+
+    it('shares one fetch between requests that arrive together', async () => {
+      const auth = loadAuth();
+      const results = await Promise.all(Array.from({ length: 20 }, (_, i) => auth.authenticate(request(signToken(`u${i}`)))));
+      expect(results.every((r) => r.ok)).toBe(true);
+      expect(jwksFetches).toBe(1);
+    });
+
+    it('gives up on a key server that does not answer, and asks again on the next request', async () => {
+      nowSpy.mockRestore();
+      jest.useFakeTimers({ doNotFake: ['Date'] });
+      try {
+        fetchSpy.mockImplementation((_input: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }));
+        const auth = loadAuth();
+        const pending = auth.authenticate(request(signToken('u')));
+        await jest.advanceTimersByTimeAsync(auth.JWKS_TIMEOUT_MS);
+        expect(await pending).toEqual({ ok: false, status: 401, error: 'Unauthorized' });
+        fetchSpy.mockImplementation(async () => new Response(JSON.stringify(TEST_JWKS), { status: 200 }));
+        expect((await auth.authenticate(request(signToken('u')))).ok).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
 });
 
 describe('secure proxy route', () => {
@@ -236,7 +308,53 @@ describe('secure proxy route', () => {
     const allowed = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'https://horario.app' } }));
     const denied = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }));
     expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe('https://horario.app');
-    expect(denied.headers.get('Access-Control-Allow-Origin')).toBe('null');
+    // CHG-146: no Allow-Origin at all for a refused origin; "null" would admit a sandboxed iframe.
+    expect(denied.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    const nullOrigin = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'null' } }));
+    expect(nullOrigin.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(nullOrigin.headers.get('Vary')).toBe('Origin');
     delete process.env.EXPO_PUBLIC_APP_ORIGIN;
+  });
+
+  // CHG-146 red team: the body was read and parsed before the session was checked, with no size limit.
+  it('refuses an unauthenticated request without reading its body', async () => {
+    const req = request(undefined, { action: 'listWorkers' });
+    const res = await loadRoute().POST(req);
+    expect(res.status).toBe(401);
+    expect(req.bodyUsed).toBe(false);
+  });
+
+  it('refuses a body over 1 MiB with 413, declared or streamed without a length', async () => {
+    const route = loadRoute();
+    const big = JSON.stringify({ action: 'uploadPosSales', rows: [{ date: '2026-01-01', revenue: 1, notes: 'x'.repeat(1024 * 1024) }] });
+    const declared = await route.POST(request(signToken('u'), big));
+    expect(declared.status).toBe(413);
+    expect(await declared.json()).toEqual({ error: 'Request body is larger than 1024 KB' });
+
+    const chunk = new TextEncoder().encode('x'.repeat(64 * 1024));
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    const streamed = await route.POST(new Request('http://localhost/api/secure-proxy', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${signToken('u')}` },
+      body: endless,
+      duplex: 'half',
+    } as RequestInit));
+    expect(streamed.status).toBe(413);
+    // It stopped reading just past the limit instead of draining an endless stream.
+    expect(sent).toBeLessThanOrEqual(18);
+  });
+
+  it('still reads a body just under the limit', async () => {
+    const route = loadRoute();
+    const padding = 'x'.repeat(1024 * 1024 - 200);
+    const res = await route.POST(request(signToken('u'), { action: 'listWorkers', padding }));
+    // Past the body check: the next refusal is the missing database (503), not 413.
+    expect(res.status).toBe(503);
   });
 });

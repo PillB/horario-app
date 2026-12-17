@@ -65,7 +65,7 @@
     },
     "server/proxyAuth.ts": {
       "authenticate": 16,
-      "verifyClerkToken": 20
+      "verifyClerkToken": 18
     },
     "services/__tests__/shiftAssigner.fuzz.test.ts": {
       "checkInvariants": 20,

@@ -33,17 +33,17 @@ jobs:
     # About a minute when healthy; generous so a slow migration is never cut short (CHG-133).
     timeout-minutes: 30
     environment: development
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      PROJECT_REF: ${{ secrets.SUPABASE_DEV_PROJECT_REF }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
           version: 2.121.0
+      # Secrets only on the steps that use them (CHG-146), as in the prod job.
       - name: Skip when dev is not configured yet
         id: configured
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_DEV_PROJECT_REF }}
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ]; then
             echo "::notice::Dev Supabase secrets are not set; skipping migrations."
@@ -52,8 +52,15 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.configured.outputs.ok == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_DEV_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
         run: supabase link --project-ref "$PROJECT_REF"
       - if: steps.configured.outputs.ok == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
         run: supabase db push
 
   prod:
@@ -61,16 +68,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      PROJECT_REF: ${{ secrets.SUPABASE_PROD_PROJECT_REF }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+    # actions: read lets the first step ask whether CI passed on this commit.
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # CHG-146: a manual run migrated whatever main pointed at, tested or not. Production gets only
+      # a commit whose CI run on main succeeded, as deploy.yml already requires.
+      - name: Refuse a commit that has not passed CI on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=1" --jq '.total_count')"
+          if [ "$passed" = "0" ] || [ -z "$passed" ]; then
+            echo "::error::CI has not passed on $GITHUB_SHA (main's tip). Wait for CI on main to go green, then run this again. Nothing was migrated."
+            exit 1
+          fi
+          echo "CI passed on $GITHUB_SHA."
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
           version: 2.121.0
-      - run: supabase link --project-ref "$PROJECT_REF"
+      # Secrets only on the steps that run the Supabase CLI, never on the job, so the third-party
+      # setup action above never has them in its environment (CHG-146).
+      - name: Link the production project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROD_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+        run: supabase link --project-ref "$PROJECT_REF"
       - name: Show pending migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
         run: supabase migration list
-      - run: supabase db push
+      - name: Apply them
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+        run: supabase db push

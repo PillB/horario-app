@@ -14,6 +14,14 @@ export const TEST_JWKS = {
   keys: [{ ...(publicKey.export({ format: 'jwk' }) as Record<string, string>), kid: 'test-key', alg: 'RS256', use: 'sig' }],
 };
 
+/** The key set after a rotation: the old key and a new one (kid "rotated-key"). */
+export const ROTATED_JWKS = {
+  keys: [
+    ...TEST_JWKS.keys,
+    { ...(otherPair.publicKey.export({ format: 'jwk' }) as Record<string, string>), kid: 'rotated-key', alg: 'RS256', use: 'sig' },
+  ],
+};
+
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 type SignOptions = {
