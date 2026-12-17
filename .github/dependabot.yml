@@ -1,0 +1,13 @@
+# Keeps the commit-SHA pins in .github current (CHG-146). Dependabot reads the "# vX.Y.Z"
+# comment next to each pin and proposes a pull request when a newer release exists, so a pin is
+# never frozen on a version with a known flaw. npm is left out on purpose: dependencies are
+# upgraded one family at a time with the changelog read (AGENTS.md §5).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

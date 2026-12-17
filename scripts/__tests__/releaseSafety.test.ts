@@ -21,6 +21,22 @@ it('finds the workflows, including the two that hold production secrets', () => 
   expect(jobs.filter((j) => envName(j.job) === 'production').map((j) => j.label).sort()).toEqual(['deploy.yml › deploy', 'migrate.yml › prod']);
 });
 
+it('pins every action to a full commit SHA with its version beside it', () => {
+  // A tag or branch can be moved to new code by whoever controls the action's repository
+  // (tj-actions/changed-files, March 2025); a commit SHA cannot. supabase/setup-cli@v1 was a branch.
+  const actionFile = fs.readFileSync(path.join(WORKFLOW_DIR, '..', 'actions', 'node-deps', 'action.yml'), 'utf8');
+  const uses = [...Object.entries(raw), ['node-deps/action.yml', actionFile]].flatMap(([file, text]) =>
+    [...text.matchAll(/^\s*-?\s*uses:\s*(\S+)(.*)$/gm)].map((m) => ({ file, ref: m[1], rest: m[2] })));
+  expect(uses.length).toBeGreaterThan(20);
+  const unpinned = uses
+    .filter(({ ref }) => !ref.startsWith('./'))
+    .filter(({ ref, rest }) => !/@[0-9a-f]{40}$/.test(ref) || !/#\s*v\d+\.\d+\.\d+/.test(rest))
+    .map(({ file, ref }) => `${file}: ${ref}`);
+  expect(unpinned).toEqual([]);
+  // Dependabot proposes updates to the pins.
+  expect(fs.readFileSync(path.join(WORKFLOW_DIR, '..', 'dependabot.yml'), 'utf8')).toMatch(/package-ecosystem: github-actions/);
+});
+
 it('never runs pull_request_target, which runs a fork\'s code with this repository\'s secrets', () => {
   const offenders = files.filter((f) => /\bpull_request_target\b/.test(raw[f]));
   expect(offenders).toEqual([]);

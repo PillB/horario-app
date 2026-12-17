@@ -9,7 +9,7 @@ runs:
   using: composite
   steps:
     - id: node
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         node-version: 22
 
@@ -18,14 +18,14 @@ runs:
     # The exact Node version is in the key because native modules are built for one Node ABI;
     # ImageOS (for example ubuntu24) because they also link against the image's system libraries.
     - id: modules
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: node_modules
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
 
     # Only on a miss: the npm download cache, so a new lockfile installs from cache, not the registry.
     - if: steps.modules.outputs.cache-hit != 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.npm
         key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -39,7 +39,7 @@ runs:
     # not the job's tests pass later. Parallel jobs that miss together all try to save the same key;
     # the first wins and the others log a warning, which is expected.
     - if: steps.modules.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: node_modules
         key: ${{ steps.modules.outputs.cache-primary-key }}

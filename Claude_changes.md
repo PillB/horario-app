@@ -25,11 +25,14 @@
 
 **Fuzz guard:** `server/__tests__/proxyFuzz.test.ts` runs the 3,096 requests on every `npm test` (about 25 s) and fails on any "Request failed" or a 429 (which would mean the case never reached the action). Before the fix it listed `adminOpsHealth / no fields`.
 
-**Not fixed here, written down:**
+**Round 3 (owner, 2026-12-17: "Fix all"):**
+- **Every action is pinned to a commit SHA** with its version beside it (`actions/checkout@11d5960… # v4.4.0` and so on), the same commits the major tags pointed at on 2026-12-17 (read with `git ls-remote`), so nothing that runs changed. `supabase/setup-cli@v1` was a branch, not a tag; it is now `1dedf2c… # v1.7.3`. `.github/dependabot.yml` proposes updates to the pins weekly (GitHub Actions only; npm stays manual, AGENTS.md §5). Test: `releaseSafety.test.ts` "pins every action" (failed before).
+- **Clerk 3.1.5 → 3.7.8** (`@clerk/shared` 4.54.0, `@clerk/clerk-js` 6.50.5, `@clerk/react` 6.22.2): both advisories are gone from `npm audit` (72 → 55 findings, 4 → 3 critical; the Solana wallet packages inside clerk-js went with it). React stays 19.0.0: every `@clerk/react` 6.x, including the 6.1.3 already installed, declares `~19.0.3` as its React peer, so the upgrade adds no new mismatch, and React Native 0.79's bundled renderer refuses a React of another version, which is why Expo SDK 53 pins 19.0.0. React 19.0.0's own advisory (CVE-2025-55182) is in `react-server-dom-*`, which is not installed. Checked: `tsc`, the full jest suite, `expo export -p web`, and the built site with a made-up development key: `/welcome` renders, `/sign-in` loads clerk-js 6.50 and `@clerk/ui` from the instance host (allowed by `*.clerk.accounts.dev` in the CSP). A real sign-in needs a real Clerk instance and was not run.
+
+**Still open:**
 - `main` has no branch protection and no ruleset (API: `protected: false`, rulesets `[]`): a direct or force push skips review, and `migrate.yml` migrates dev on that push before CI. Owner's setting; the exact ruleset is in DEPLOY_PRODUCTION.md "Protect `main` before turning it on".
-- Third-party actions (`supabase/setup-cli@v1`) are pinned by tag, not commit SHA (GitHub's hardening guide; the tj-actions/changed-files tag rewrite of March 2025). This session's GitHub access covers only this repository, so the SHAs could not be looked up and checked; with item 7 the action no longer sees secrets.
-- `@clerk/expo` 3.1.5 is in the range of GHSA-w24r-5266-9c3c (authorization bypass combining organization / billing / reverification checks) and `@clerk/shared` 4.3.2 of GHSA-vqx2-fgx2-5wq9 (middleware route protection bypass). Horario does neither: the server verifies the session JWT itself and reads the org role from its claims (`server/proxyAuth.ts`), and the app uses no Clerk middleware and no `has()`. The fixed Clerk versions want React 19.0.3 or later (peer), and the project is on Expo SDK 53's React 19.0.0, so it is a React patch upgrade plus a Clerk minor jump with a real sign-in test, done on its own.
-- The rest of `npm audit --omit=dev` (72 findings) is build tooling Expo pulls in (glob, minimatch, postcss, tar, shell-quote, Solana wallet adapters inside clerk-js); it does not run in the server function.
+- A sign-in against a real Clerk instance after the Clerk upgrade (no key in this environment).
+- The rest of `npm audit --omit=dev` (55 findings) is build tooling Expo pulls in (glob, minimatch, postcss, tar, shell-quote); it does not run in the server function. Most need Expo SDK 54+.
 - `/api/health` is public and says whether billing is live or sandbox and the commit; the deploy's smoke check needs it. Kept.
 - The per-instance rate limit is still counted after authentication only; an anonymous flood is the host firewall's job (CLAUDE.md §11.10).
 

@@ -34,8 +34,8 @@ jobs:
     timeout-minutes: 30
     environment: development
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 2.121.0
       # Secrets only on the steps that use them (CHG-146), as in the prod job.
@@ -85,8 +85,8 @@ jobs:
             exit 1
           fi
           echo "CI passed on $GITHUB_SHA."
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 2.121.0
       # Secrets only on the steps that run the Supabase CLI, never on the job, so the third-party
