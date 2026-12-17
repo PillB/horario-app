@@ -156,9 +156,10 @@ describe('plan', () => {
 });
 
 describe.each([
-  ['labor-drift', 'npm run labor:drift', 'drift-report.txt'],
-  ['mutation-core', 'npm run test:mutation:core', 'mutation-core-report.txt'],
-])('the weekly %s workflow', (check, command, report) => {
+  // The mutation run is split into shards; its `score` job scores them together and owns the issue.
+  ['labor-drift', 'labor-drift', 'npm run labor:drift', 'drift-report.txt'],
+  ['mutation-core', 'score', 'node scripts/ci/mutationShards.js score reports/mutation-core', 'mutation-core-report.txt'],
+])('the weekly %s workflow', (check, jobId, command, report) => {
   // A piped command without pipefail passes whatever the check says, and a step without always()
   // never runs after a failure: either would bring back the silent red run this file exists for.
   const fs = jest.requireActual<typeof import('node:fs')>('node:fs');
@@ -167,7 +168,7 @@ describe.each([
   type Step = { name?: string; run?: string; shell?: string; if?: string; env?: Record<string, string> };
   type Workflow = { concurrency: unknown; jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }> };
   const workflow = yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', `${check}.yml`), 'utf8')) as Workflow;
-  const job = workflow.jobs[check];
+  const job = workflow.jobs[jobId];
 
   it('runs one at a time, queued and never cancelled, so two runs cannot both open an issue', () => {
     expect(workflow.concurrency).toEqual({ group: check, 'cancel-in-progress': false });
