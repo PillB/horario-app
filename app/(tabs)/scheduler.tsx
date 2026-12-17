@@ -345,6 +345,8 @@ export default function SchedulerScreen() {
           rosterLoaded={rosterLoaded}
           upcomingShifts={upcomingShifts}
           staffingGaps={staffingGaps}
+          demandTargets={demandTargets}
+          templates={shiftTemplates}
           onSelectShiftForNotes={handleSelectShiftForNotes}
           renderShiftExtra={renderShiftClock}
         />

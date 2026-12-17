@@ -229,3 +229,54 @@ export function calibrationReport(
     modelsChosen,
   };
 }
+
+// ─── Uncertainty of a comparison (CHG-142) ───────────────────────────────────
+
+/** Small deterministic generator (mulberry32), so a report is the same on every run. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export type MeanInterval = { mean: number; ci95: [number, number]; n: number };
+
+/**
+ * Percentile bootstrap 95 % interval of a mean (Efron & Tibshirani 1993). With `strata`
+ * (one label per value), each resample draws within each stratum as many values as it has,
+ * so every series keeps its weight in the pooled mean. Pass paired differences (variant
+ * minus reference on the same series) to get the interval of a difference.
+ *
+ * The values must be independent units: separate simulated series are; the origins of
+ * one real series overlap in time, and an interval over them is too narrow.
+ */
+export function bootstrapMean(
+  values: readonly number[],
+  options: { strata?: readonly string[]; resamples?: number; seed?: number } = {},
+): MeanInterval {
+  const n = values.length;
+  if (!n) return { mean: NaN, ci95: [NaN, NaN], n: 0 };
+  const groups = new Map<string, number[]>();
+  values.forEach((v, i) => {
+    const key = options.strata?.[i] ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), v]);
+  });
+  const random = seededRandom(options.seed ?? 1);
+  const resamples = options.resamples ?? 2000;
+  const means: number[] = [];
+  for (let b = 0; b < resamples; b += 1) {
+    let sum = 0;
+    for (const list of groups.values()) {
+      for (let i = 0; i < list.length; i += 1) sum += list[Math.floor(random() * list.length)];
+    }
+    means.push(sum / n);
+  }
+  means.sort((a, b) => a - b);
+  const at = (q: number) => means[Math.min(resamples - 1, Math.max(0, Math.floor(q * resamples)))];
+  return { mean: mean([...values]), ci95: [at(0.025), at(0.975)], n };
+}

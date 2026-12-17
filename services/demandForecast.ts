@@ -8,6 +8,7 @@
  * (`forecastHistory`, `listForecastSignals`), because hosting allows 10 ms of
  * CPU per request.
  */
+import { coalesceRead } from '@/services/readCoalescer';
 import { getSessionToken } from '@/services/authToken';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import type { ForecastModelName } from '@/services/forecasting/models';
@@ -380,7 +381,11 @@ export type OverrideTargetsResult =
  * role. Unlike loadDemandTargets, a failed request is reported, not turned
  * into an empty list.
  */
-export const fetchOverrideTargets = async (filters?: ForecastFilters): Promise<OverrideTargetsResult> => {
+/** Hooks that ask for the same overrides in the same turn share one read (CHG-142). */
+export const fetchOverrideTargets = (filters?: ForecastFilters): Promise<OverrideTargetsResult> =>
+  coalesceRead(`loadTargets:${JSON.stringify(filters ?? null)}`, () => readOverrideTargets(filters));
+
+const readOverrideTargets = async (filters?: ForecastFilters): Promise<OverrideTargetsResult> => {
   const targets: DemandForecast[] = [];
   try {
     for (let page = 0; page < MAX_OVERRIDE_PAGES; page += 1) {

@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  bootstrapMean,
   calibrationReport,
   holdoutRun,
   pinballLoss,
@@ -24,6 +25,7 @@ import {
   DEFAULT_EVAL_OPTIONS,
   type CalibrationReport,
   type HoldoutRun,
+  type MeanInterval,
 } from '@/services/forecasting/evaluation';
 import { DGPS, generate, trueQuantile, type Dgp } from '@/services/forecasting/testUtils/dgp';
 import { BASELINES } from '@/services/forecasting/testUtils/baselines';
@@ -42,25 +44,47 @@ type Row = {
   oracle?: { plannedHit: number; pinball: number; meanOverstaff: number };
   /** Out-of-sample MASE of each comparison forecaster on the same origins (CHG-117). */
   baselines: Record<string, number>;
+  /**
+   * Pipeline MASE minus the best comparison model's, with a 95 % bootstrap interval
+   * (CHG-142): over seeds (independent series) for simulated rows, over origins for a
+   * real series (overlapping, so that interval is too narrow). Below 0: the pipeline is better.
+   */
+  vsBest: { baseline: string; delta: MeanInterval };
 };
 
-/** MASE of a comparison forecaster at the run's origins: mean over origins, then over runs. */
-function baselineMase(runs: { run: HoldoutRun; y: number[] }[], horizon: number): Record<string, number> {
-  const out: Record<string, number> = {};
+const avg = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
+/** MASE of a comparison forecaster at each of the run's origins. */
+function baselinePerOrigin(forecaster: (typeof BASELINES)[string], run: HoldoutRun, y: number[], horizon: number): number[] {
+  return run.origins.map(({ origin }) => {
+    const train = y.slice(0, origin);
+    const f = forecaster(train, horizon).map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+    let abs = 0;
+    for (let h = 0; h < horizon; h += 1) abs += Math.abs(y[origin + h] - f[h]);
+    return abs / horizon / seasonalNaiveScale(train);
+  });
+}
+
+/** The pipeline's MASE at each of the run's origins. */
+const pipelinePerOrigin = (run: HoldoutRun): number[] =>
+  run.origins.map(({ origin }) => calibrationReport([{ points: run.points.filter((p) => p.origin === origin), origins: [] }]).mase);
+
+/**
+ * MASE of each comparison forecaster (mean over origins, then over runs), and the pipeline
+ * against the best of them with a bootstrap interval: units are runs, or origins for one run.
+ */
+function compareWithBaselines(runs: { run: HoldoutRun; y: number[] }[], horizon: number) {
+  const perUnit: Record<string, number[]> = {};
+  const means: Record<string, number> = {};
   for (const [name, forecaster] of Object.entries(BASELINES)) {
-    const perRun = runs.map(({ run, y }) => {
-      const perOrigin = run.origins.map(({ origin }) => {
-        const train = y.slice(0, origin);
-        const f = forecaster(train, horizon).map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
-        let abs = 0;
-        for (let h = 0; h < horizon; h += 1) abs += Math.abs(y[origin + h] - f[h]);
-        return abs / horizon / seasonalNaiveScale(train);
-      });
-      return perOrigin.reduce((a, b) => a + b, 0) / perOrigin.length;
-    });
-    out[name] = perRun.reduce((a, b) => a + b, 0) / perRun.length;
+    const perRun = runs.map(({ run, y }) => baselinePerOrigin(forecaster, run, y, horizon));
+    means[name] = avg(perRun.map(avg));
+    perUnit[name] = runs.length > 1 ? perRun.map(avg) : perRun[0];
   }
-  return out;
+  const pipeline = runs.length > 1 ? runs.map(({ run }) => avg(pipelinePerOrigin(run))) : pipelinePerOrigin(runs[0].run);
+  const best = Object.keys(means).reduce((a, b) => (means[b] < means[a] ? b : a));
+  const delta = bootstrapMean(pipeline.map((m, i) => m - perUnit[best][i]));
+  return { baselines: means, vsBest: { baseline: best, delta } };
 }
 
 /** What a forecaster that knew the true distribution would have planned on the same days. */
@@ -83,10 +107,11 @@ function oracleScores(dgp: Dgp, n: number, runs: { run: HoldoutRun; y: number[] 
 }
 
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
+const signed = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(3)}`;
 const f2 = (x: number | null) => (x === null || Number.isNaN(x) ? '—' : x.toFixed(2));
 
 function format(rows: Row[]): string {
-  const head = ['series', 'days', 'MASE', 'naive', ...Object.keys(BASELINES), 'skill', 'reported', 'cov80 [95% CI]', 'width', 'P80 hit [95% CI]', 'oracle hit', 'pinball', 'oracle', 'overstaff', 'oracle'];
+  const head = ['series', 'days', 'MASE', 'naive', ...Object.keys(BASELINES), 'vs best [95% CI]', 'skill', 'reported', 'cov80 [95% CI]', 'width', 'P80 hit [95% CI]', 'oracle hit', 'pinball', 'oracle', 'overstaff', 'oracle'];
   const lines = rows.map((r) => {
     const x = r.report;
     return [
@@ -95,6 +120,7 @@ function format(rows: Row[]): string {
       f2(x.mase),
       f2(x.naiveMase),
       ...Object.keys(BASELINES).map((b) => f2(r.baselines[b])),
+      `${signed(r.vsBest.delta.mean)} [${signed(r.vsBest.delta.ci95[0])}, ${signed(r.vsBest.delta.ci95[1])}] ${r.vsBest.baseline}`,
       pct(x.skill),
       f2(x.reportedMase),
       `${pct(x.coverage.rate)} [${pct(x.coverage.ci95[0])}–${pct(x.coverage.ci95[1])}]`,
@@ -124,20 +150,19 @@ test('forecast evaluation', () => {
         history: n,
         report: calibrationReport(runs.map((r) => r.run)),
         oracle: oracleScores(dgp, n, runs),
-        baselines: baselineMase(runs, DEFAULT_HOLDOUT.horizon),
+        ...compareWithBaselines(runs, DEFAULT_HOLDOUT.horizon),
       });
     }
   }
   for (const column of ['casual', 'cnt'] as const) {
     const y = (bike[column] as number[]).map((v) => Math.ceil(v / 150));
     const run = holdoutRun(y, { origins: 52, step: 7, horizon: 14 }, DEFAULT_EVAL_OPTIONS);
-    const bikeBaselines = baselineMase([{ run, y }], 14);
     rows.push({
       name: `bike-${column}`,
       description: `UCI Bike Sharing ${column === 'casual' ? 'casual riders (weekend peak)' : 'all rentals'}, staff = ceil(rentals / 150), 52 weekly origins over 2012`,
       history: '2 years',
       report: calibrationReport([run]),
-      baselines: bikeBaselines,
+      ...compareWithBaselines([{ run, y }], 14),
     });
   }
   console.log(`Forecast evaluation, ${SEEDS} seeds per simulated row, holdout ${JSON.stringify(DEFAULT_HOLDOUT)}\n${format(rows)}`);

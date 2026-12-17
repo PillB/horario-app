@@ -1,5 +1,6 @@
 import {
   DEFAULT_BACKTEST,
+  ERROR_HALF_LIFE_ORIGINS,
   backtest,
   chooseModel,
   errorModelFromBacktest,
@@ -8,6 +9,7 @@ import {
   quantileSorted,
   seasonalNaiveScale,
 } from '../selection';
+import { MODEL_ORDER } from '../models';
 import { seasonalRandomWalk, series } from '../testUtils/synthetic';
 
 const OPTIONS = { intervalLevel: 0.8, serviceLevel: 0.8, backtest: DEFAULT_BACKTEST };
@@ -167,5 +169,45 @@ describe('short history', () => {
       expect(p.lower ?? 0).toBeGreaterThanOrEqual(0);
       expect(p.atServiceLevel).toBeGreaterThanOrEqual(0);
     });
+  });
+});
+
+describe('ablation options (CHG-142)', () => {
+  // 20 weeks: a busy weekend and noise that is wide on Saturdays only.
+  const y = Array.from({ length: 140 }, (_, t) => {
+    const day = t % 7;
+    const base = day === 5 ? 20 : day === 6 ? 14 : 6;
+    const wiggle = ((t * 7919) % 11) - 5;
+    return base + (day === 5 ? wiggle : Math.sign(wiggle));
+  });
+  const H = Array.from({ length: 14 }, (_, i) => i + 1);
+
+  it('leaves the forecast unchanged when every option is at its default', () => {
+    const plain = forecastSeries(y, H, OPTIONS);
+    const explicit = forecastSeries(y, H, { ...OPTIONS, models: MODEL_ORDER, errorHalfLife: ERROR_HALF_LIFE_ORIGINS, weekdayIntervals: true });
+    expect(explicit).toEqual(plain);
+  });
+
+  it('chooses only among the models it is given', () => {
+    expect(forecastSeries(y, H, { ...OPTIONS, models: ['seasonalNaive'] }).model).toBe('seasonalNaive');
+    expect(forecastSeries(y, H, { ...OPTIONS, models: ['holtWinters'] }).model).toBe('holtWinters');
+  });
+
+  it('gives a quiet weekday the busy days\' spread when weekday intervals are off', () => {
+    // Day 1 after the series (index 140) is a Monday-like quiet day (140 % 7 = 0).
+    const width = (o: Partial<typeof OPTIONS>) => {
+      const p = forecastSeries(y, [1], { ...OPTIONS, ...o }).points[0];
+      return p.upper! - p.lower!;
+    };
+    expect(width({ weekdayIntervals: false })).toBeGreaterThan(width({}));
+  });
+
+  it('weighs every backtest error the same with an infinite half-life', () => {
+    // Oldest origin first; the newest errors are the small ones.
+    const errors = [[9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -1, -2]];
+    // Equal weights: the conformal median is the ceil(0.5 × 13) = 7th smallest of −2…9, which is 4.
+    expect(errorModelFromBacktest(errors, undefined, Infinity).quantile(1, 0.5, 'conformal')).toBe(4);
+    // A half-life of 4 origins pulls the median toward the newest, smaller errors.
+    expect(errorModelFromBacktest(errors, undefined, 4).quantile(1, 0.5, 'conformal')).toBeLessThan(4);
   });
 });

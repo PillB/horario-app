@@ -1565,6 +1565,15 @@ export const en = {
       RATE_DECIMALS: 'Hourly pay takes at most 2 decimals.',
     },
   },
+  demandFit: {
+    title: 'Staffing against demand, week of {date}',
+    above: 'Shifts above the demand: {n} (at least {h} h of work)',
+    below: 'Positions of the demand still open: {n}',
+    match: 'The roster matches the demand on every day and role that has demand stored.',
+    withoutDemand: 'Shifts on a day and role with no demand stored, so not compared: {n}',
+    noDemand: 'No demand is stored for this week. Add it in the Demand step to compare the roster with it.',
+    scope: 'Counts draft and published shifts against the demand you stored. The hours above are the shortest extra shifts, so they are the least the week could save.',
+  },
   laborCost: {
     title: 'Labor cost, week of {date}',
     noRates: 'Add each person\'s hourly pay in the Team step to see what this week costs.',
