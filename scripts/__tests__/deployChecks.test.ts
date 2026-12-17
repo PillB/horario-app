@@ -63,10 +63,11 @@ describe('the CSP against the Production environment (CHG-146)', () => {
   const withHost = (csp: string, host: string) =>
     csp.replace('script-src ', `script-src https://${host} `).replace('connect-src ', `connect-src https://${host} `);
 
-  it('finds the CSP in vercel.json, and it names no clerk.<domain> host of its own', () => {
+  it('finds the CSP in vercel.json, and it no longer trusts clerk.horario.app', () => {
     expect(repoCsp).toMatch(/^default-src 'self'/);
     // horario.app belongs to another company (DEPLOY_PRODUCTION.md); its clerk host was in script-src.
-    expect(repoCsp!.match(/https:\/\/clerk\.[^\s;]+/g)).toBeNull();
+    // The owner's own clerk.<domain> may be added later; check-env checks that one against the key.
+    expect(repoCsp).not.toContain('clerk.horario.app');
   });
 
   it('refuses the repository CSP for a production Clerk host until that host is added', () => {

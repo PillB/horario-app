@@ -21,6 +21,8 @@
 7. **The database secrets were job-level env in `migrate.yml`**, so the third-party `supabase/setup-cli` action ran with the production database password in its environment. They are now on the CLI steps only. Tests: `scripts/__tests__/releaseSafety.test.ts` (new: no `pull_request_target`, no attacker-written event text in a `run:` script, secrets only on `run` steps in jobs with an environment, the CI gate before `supabase db push`, the deploy gate's conditions).
 8. **`undici` 6.24.1 in the server runtime** (`@expo/server`) had 14 advisories (response splitting in the retry interceptor, TLS options dropped in Agent, decompression DoS). Updated inside its range to 6.29.2 (lockfile only).
 
+**Review round (Codex on PR 90):** a body stream that fails mid-read made `readJsonBody` throw, so the route rejected instead of answering; now 400 with the request id (test: a stream that errors, failed before). The repository-CSP test banned every `clerk.` host, which would have failed CI once the owner adds their own as DEPLOY_PRODUCTION.md says; it now bans only `clerk.horario.app`, and check-env checks the owner's host against the key.
+
 **Fuzz guard:** `server/__tests__/proxyFuzz.test.ts` runs the 3,096 requests on every `npm test` (about 25 s) and fails on any "Request failed" or a 429 (which would mean the case never reached the action). Before the fix it listed `adminOpsHealth / no fields`.
 
 **Not fixed here, written down:**

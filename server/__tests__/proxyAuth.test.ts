@@ -350,6 +350,22 @@ describe('secure proxy route', () => {
     expect(sent).toBeLessThanOrEqual(18);
   });
 
+  it('answers a body stream that fails mid-read with 400, not an exception', async () => {
+    const broken = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new Error('connection reset'));
+      },
+    });
+    const res = await loadRoute().POST(new Request('http://localhost/api/secure-proxy', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${signToken('u')}` },
+      body: broken,
+      duplex: 'half',
+    } as RequestInit));
+    expect(res.status).toBe(400);
+    expect(res.headers.get('X-Request-Id')).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('still reads a body just under the limit', async () => {
     const route = loadRoute();
     const padding = 'x'.repeat(1024 * 1024 - 200);
