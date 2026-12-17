@@ -553,6 +553,8 @@ export const en = {
       modelSeasonalNaive: 'Seasonal naive (same day last week)',
       modelDowProfile: 'Weekday profile (recent weeks count more)',
       modelHoltWinters: 'Holt-Winters (weekly pattern, damped trend)',
+      modelTheta: 'Theta (weekly pattern, steady trend)',
+      modelCombination: 'Average of weekday profile, Theta and Holt-Winters',
       modelRole: '{role}: {model}',
       modelAccuracy: 'MASE {mase} on the {n} backtests that chose it (optimistic: see the check below)',
       checkSummary: 'Checked on the last {weeks} weeks it had not seen: off by {mae} people a day on average, and the plan covered demand on {hit}% of days.',

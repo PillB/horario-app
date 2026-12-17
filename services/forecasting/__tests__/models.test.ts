@@ -1,11 +1,15 @@
 import {
+  COMBINATION_MEMBERS,
   HW_BOUNDS,
   HW_MAX_TRAIN_DAYS,
   MIN_HISTORY,
+  MODEL_ORDER,
   fitDowProfile,
   fitHoltWinters,
   fitModel,
   fitSeasonalNaive,
+  fitTheta,
+  type FittedModel,
 } from '../models';
 import { WEEKLY, series } from '../testUtils/synthetic';
 
@@ -123,6 +127,85 @@ describe('Holt-Winters (additive weekly season, damped trend)', () => {
 
 describe('minimum history', () => {
   it('is documented per model', () => {
-    expect(MIN_HISTORY).toEqual({ seasonalNaive: 7, dowProfile: 14, holtWinters: 28 });
+    expect(MIN_HISTORY).toEqual({ seasonalNaive: 7, dowProfile: 14, theta: 28, holtWinters: 28, combination: 28 });
+  });
+
+  it('the combination needs as much history as its longest member', () => {
+    expect(MIN_HISTORY.combination).toBe(Math.max(...COMBINATION_MEMBERS.map((m) => MIN_HISTORY[m])));
+  });
+});
+
+describe('Theta (SES with drift on the seasonally adjusted series, CHG-136)', () => {
+  it('forecasts the level of a flat series at every horizon, with no drift and no season', () => {
+    const model = fitTheta(new Array(42).fill(6));
+    model.forecast(14).forEach((v, k) => expect({ k, v: Number(v.toFixed(9)) }).toEqual({ k, v: 6 }));
+    expect(model.params).toMatchObject({ drift: 0, seasonal: 0 });
+  });
+
+  it('drifts at half the slope of a trending weekly series and keeps its weekly shape', () => {
+    // level 10, +0.2 a day, the WEEKLY pattern, no noise: the least-squares slope of the
+    // seasonally adjusted series is 0.2, so Theta's drift is 0.1 a day.
+    const y = series({ length: 140, level: 10, slope: 0.2, noise: 0, seed: 1 });
+    const model = fitTheta(y);
+    expect(model.params.seasonal).toBe(1);
+    expect(model.params.drift).toBeCloseTo(0.1, 2);
+    const fc = model.forecast(14);
+    // Same weekday a week apart: 7 days of drift.
+    for (let k = 0; k < 7; k += 1) expect(fc[k + 7] - fc[k]).toBeCloseTo(0.7, 2);
+    // 140 days end on a week boundary, so forecast index k is weekday position k.
+    weeklyShape(fc).forEach((v, k) => expect(v).toBeCloseTo(WEEKLY[k] + 0.1 * (k - 3), 1));
+  });
+
+  it('keeps the weekday alignment when the history does not end on a week boundary', () => {
+    const season = [2, 2, 3, 3, 6, 8, 1];
+    const y = series({ length: 61, level: 10, season, noise: 0, seed: 1 });
+    // 61 = 8·7 + 5, so the next day is position 5.
+    fitTheta(y).forecast(9).forEach((v, k) => expect(v).toBeCloseTo(10 + season[(61 + k) % 7], 6));
+  });
+
+  it('does not seasonally adjust under three weeks of history (the seasonality test needs them)', () => {
+    expect(fitTheta(series({ length: 20, noise: 0 })).params.seasonal).toBe(0);
+    expect(fitTheta(series({ length: 21, noise: 0 })).params.seasonal).toBe(1);
+  });
+
+  it('forecasts zeros for an empty series instead of NaN', () => {
+    expect(fitTheta([]).forecast(3)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('equal-weight combination (CHG-136)', () => {
+  it('is the last candidate, and Theta is a member but not a candidate on its own', () => {
+    expect(MODEL_ORDER[MODEL_ORDER.length - 1]).toBe('combination');
+    expect(MODEL_ORDER).not.toContain('theta');
+    expect(COMBINATION_MEMBERS).toEqual(['dowProfile', 'theta', 'holtWinters']);
+  });
+
+  it('forecasts a pure weekly pattern exactly, as each member does', () => {
+    const y = series({ length: 84, level: 10, noise: 0 });
+    fitModel('combination', y).forecast(14).forEach((v, k) => expect(v).toBeCloseTo(10 + WEEKLY[(84 + k) % 7], 6));
+  });
+
+  it('reuses a member already fitted on the same series instead of fitting it again', () => {
+    const y = series({ length: 84, level: 10, noise: 0 });
+    const stub: FittedModel = { name: 'holtWinters', params: {}, forecast: (h) => new Array(h).fill(40) };
+    const combo = fitModel('combination', y, undefined, { holtWinters: stub });
+    expect(combo.members?.holtWinters).toBe(stub);
+    // The other two members forecast the pattern exactly; the stub pulls the mean by (40 − pattern) / 3.
+    combo.forecast(7).forEach((v, k) => {
+      const truth = 10 + WEEKLY[(84 + k) % 7];
+      expect(v).toBeCloseTo((2 * truth + 40) / 3, 6);
+    });
+  });
+
+  it('warm-starts its Holt-Winters member from the previous combination\'s member', () => {
+    const y = series({ length: 300, slope: 0.05, noise: 1, seed: 4 });
+    const previous = fitModel('combination', y.slice(0, 293));
+    const fixed = { alpha: 0.3, beta: 0.01, gamma: 0.05, phi: 0.9 };
+    // A previous member with these parameters: a warm start begins there, so a short pattern
+    // search lands near them, while a cold search starts from its grid.
+    const prev = { ...previous, members: { ...previous.members, holtWinters: { ...previous.members!.holtWinters!, params: fixed } } };
+    const warm = fitModel('combination', y, prev).members!.holtWinters!.params;
+    const direct = fitModel('holtWinters', y, { name: 'holtWinters', params: fixed, forecast: () => [] }).params;
+    expect(warm).toEqual(direct);
   });
 });

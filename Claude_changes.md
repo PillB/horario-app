@@ -213,6 +213,57 @@ Gate: a component is dead weight, and fails the run, when removing it lowers poo
 
 ---
 
+### CHG-136 — 2026-12-12 UTC
+**Type:** FEATURE (forecast scorecard, "Forecast accuracy and baselines" 3/4; its path: "Try Theta as a fourth candidate")
+
+**Question:** the M4 benchmarks (Theta, Comb, an equal-weight combination) existed only in the evaluation and beat the app by 2 to 4 % on trend, jump and bike rows. Does Theta as a candidate of the backtest close that gap?
+
+**Answer, measured with `npm run eval:forecast` (12 seeds, the same origins as CI):**
+- **Theta as a fourth candidate: no (negative result, not kept).** The backtest picked it on up to 56 % of origins (poisson-trend 365) and on 27 to 31 % on the 120-day trend, small-team and negbin rows, and out of sample it made MASE worse where it was meant to help: poisson-trend 120 0.818 → 0.834, small-team 120 0.798 → 0.821, bike-cnt 1.192 → 1.208, level-shift 120 0.970 → 0.977; mean over the 14 rows +0.46 %. Placing it after Holt-Winters (so Holt-Winters wins near ties) gave +0.40 %. On seeds it had not been looked at on (100–135) it was +0.07 %. Selection among four close models picks by noise more often than among three.
+- **Kept: the equal-weight combination of weekday profile, Theta and Holt-Winters as a fourth, last candidate.** Theta enters only through it.
+
+| row | MASE before → after (Theta alone) | cov80 | P80 hit | extra staff / day | seeds 100–135: MASE before → after (Theta alone) |
+|---|---|---|---|---|---|
+| poisson-weekly 120 | 0.710 → 0.709 (0.711) | 87.4 → 87.6 % | 82.0 → 81.8 % | 1.93 → 1.92 | 0.766 → 0.769 (0.771) |
+| poisson-weekly 365 | 0.756 → 0.756 (0.756) | 83.6 → 83.6 % | 81.5 → 81.5 % | 2.00 → 2.00 | 0.722 → 0.722 (0.723) |
+| negbin-weekly 120 | 0.743 → 0.739 (0.744) | 87.2 → 86.5 % | 81.8 → 82.3 % | 2.61 → 2.63 | 0.794 → 0.789 (0.799) |
+| negbin-weekly 365 | 0.758 → 0.758 (0.761) | 85.3 → 85.3 % | 81.3 → 81.3 % | 2.52 → 2.53 | 0.727 → 0.727 (0.728) |
+| poisson-trend 120 | 0.818 → 0.819 (0.834) | 84.1 → 83.3 % | 81.8 → 81.8 % | 1.75 → 1.73 | 0.827 → 0.823 (0.830) |
+| poisson-trend 365 | 0.895 → 0.890 (0.894) | 85.9 → 85.8 % | 83.6 → 83.6 % | 2.52 → 2.50 | 0.880 → 0.879 (0.875) |
+| level-shift 120 | 0.970 → 0.969 (0.977) | 77.0 → 76.8 % | 75.4 → 74.9 % | 1.76 → 1.75 | 1.045 → 1.038 (1.053) |
+| level-shift 365 | 1.012 → 1.013 (1.009) | 76.1 → 76.1 % | 74.7 → 74.6 % | 1.58 → 1.58 | 1.074 → 1.075 (1.074) |
+| closed-sunday 120 | 0.737 → 0.736 (0.737) | 87.2 → 87.4 % | 83.9 → 83.9 % | 1.42 → 1.42 | 0.769 → 0.767 (0.767) |
+| closed-sunday 365 | 0.720 → 0.720 (0.721) | 87.1 → 87.1 % | 85.9 → 85.9 % | 1.41 → 1.41 | 0.736 → 0.736 (0.737) |
+| small-team 120 | 0.798 → 0.799 (0.821) | 83.6 → 83.2 % | 86.2 → 86.0 % | 1.03 → 1.03 | 0.786 → 0.775 (0.777) |
+| small-team 365 | 0.754 → 0.754 (0.756) | 87.5 → 87.6 % | 86.8 → 86.7 % | 0.98 → 0.97 | 0.729 → 0.729 (0.730) |
+| bike-casual (real) | 1.212 → 1.149 (1.199) | 85.0 → 85.2 % | 83.0 → 83.1 % | 1.91 → 1.86 | same series |
+| bike-cnt (real) | 1.192 → 1.183 (1.208) | 83.0 → 83.7 % | 78.3 → 78.4 % | 5.87 → 5.78 | same series |
+
+Mean MASE change −0.50 % (seeds 0–11), −0.65 % (seeds 100–135). No row's interval coverage fell below the CI of its value before; no row that planned for 80 % or more of days fell below 80 %. The steady rows move by at most ±0.4 %, the spread seen between the two seed sets. Against the benchmarks: bike-casual is now ahead of all three (1.149 vs the combination benchmark's 1.162); still behind Theta by 3.7 % on level-shift 365, 3.4 % on bike-cnt and 2.8 % on poisson-trend 365 (the gate allows 10 %); ahead of every benchmark on the other 11 rows.
+
+**How it was chosen (and why that is not overfitting the evaluation):** six variants were tried on seeds 0–11 (Theta alone in two positions; the combination of all four, of the original three, of weekday profile / Holt-Winters / Theta with and without Theta also alone, and of weekday profile / Holt-Winters). The pick was then run on 36 fresh seeds (`EVAL_SEED_OFFSET=100 EVAL_SEEDS=36`, a new option of the eval script; such a run writes its report to the temp folder) and held. The two bike rows have no fresh copy: the bike-casual gain is measured on the one real series it was chosen on.
+
+**Changed:**
+- `services/forecasting/models.ts`: Theta moved out of `testUtils/baselines.ts` (`isSeasonal`, `seasonalIndices`, `dampedSmoothing`, `SES_ALPHAS`, `fitThetaCore`, `thetaPath`, `fitTheta`, needs 4 weeks); `combination` model (`COMBINATION_MEMBERS`, equal weights, reuses members fitted on the same series, warm-starts its Holt-Winters member); `MODEL_ORDER` = seasonal naive, weekday profile, Holt-Winters, combination; `FittedModel.members`.
+- `services/forecasting/selection.ts`: at each backtest origin the combination reuses the candidates fitted there (same objects; no second Holt-Winters search).
+- `testUtils/baselines.ts` imports Theta and the smoothing from models.ts (same numbers as before: every baseline column of `forecast.json` is unchanged). The combination benchmark stays on the three pre-CHG-136 models (`ENSEMBLE_MODELS`) so it does not move with the app.
+- Model labels `modelTheta`, `modelCombination` (en, es; English in the other locales like the other model labels) in `DemandSection`.
+
+**Trade-offs:**
+- More compute on the client: a role's forecast takes about 10 to 15 % longer (Node, synthetic series: 2.6 → 3.0 ms at 120 days, 5.6 → 5.9 ms at 365, 8.1 → 9.3 ms at 730); on a phone proportionally more. Theta itself is cheap (seven SES runs); the combination costs only Theta, because the other members are reused.
+- More candidates mean more chances to select by noise. `tieTolerance` (2 %) is what keeps that in check: the combination is last in `MODEL_ORDER`, so it is chosen only when its backtest MASE is more than 2 % below every simpler candidate's. Theta alone could not clear that bar usefully, which is why it is not a candidate.
+- Equal weights, not weights fitted on the backtest: with 3 to 10 origins fitted weights are mostly noise (the forecast combination puzzle). Seasonal naive is not a member.
+- Theta's drift is half the slope of the whole history and is not damped. On a clean straight line Holt-Winters beats it (probe: backtest MASE 0.49–0.65 vs 0.59–0.84 over five seeds), and on a random walk with drift they tie; it helps only inside the average. The task's suggested test "Theta beats Holt-Winters on a known linear trend" is therefore false and was not written.
+- The scorecard's other gap (no gradient-boosting or foundation-model baseline) is untouched: huggingface.co is refused by this environment's network settings, so no zero-shot model could be run offline here.
+
+**Tests:** `models.test.ts` (+10): Theta on a flat series forecasts the level with no drift or season; on a trending weekly series it drifts at half the slope and keeps the weekly shape; weekday alignment off a week boundary; no seasonal adjustment under 3 weeks; empty series; the combination is the last candidate and Theta is not one; it forecasts a pure weekly pattern exactly; it reuses a member fitted on the same series (fails if it refits); it warm-starts its Holt-Winters member from the previous combination (fails without the warm start); minimum history. `selection.test.ts`: the combination takes part from 56 days, not 55; at every origin its error is the mean of its members' and its members are the very fits the backtest made (fails without the reuse). `baselines.test.ts`: the combination benchmark keeps the three original models. `statisticalForecast.test.ts`: four scores per role.
+
+**Re-measured through CHG-143's bootstrap and ablation (merge of main, 2026-12-17):** `ablation.eval.test.ts` gains a `no-combination` row (candidates seasonal naive, weekday profile, Holt-Winters). Removing the combination, over the 144 simulated series: MASE +0.001 [−0.001, +0.002], pinball −0.000 [−0.002, +0.001], over-staffing +0.004 [−0.007, +0.014], so no difference that the intervals can separate from zero; pinball gets worse without it on negbin-weekly 120, poisson-trend 365, closed-sunday 120 and both real bike series, and bike MASE rises by +0.063 (casual) and +0.009 (cnt). It passes the dead-weight gate. Against the best benchmark (`vsBest`), the two rows CHG-143 found significantly behind Theta stay behind: poisson-trend 365 +0.024 [+0.004, +0.046] (was +0.029), level-shift 365 +0.036 [+0.018, +0.056] (unchanged); bike-casual moves to −0.013 [−0.065, +0.046] (was +0.05). So the honest summary is: a gain on real bike demand, no measurable change on the simulated series, and the two trend rows still open. `forecast.json` and `ablation.json` were regenerated on the merged code, not merged by text.
+
+**Review fix (CodeQL on PR 85, high, insecure temporary file):** a confirmation run wrote its report to a fixed name in the shared temp folder, where another user of the machine could plant a link in advance and have the run overwrite a file of theirs. It now writes into a new private folder made by `mkdtemp` (mode 0700) and prints the report's path. The CI run (seed offset 0) writes to `scripts/eval/results/forecast.json` as before and is unaffected. Checked by running a confirmation run with 1 seed and finding the report in the printed folder.
+
+---
+
 ### CHG-135 — 2026-12-12 UTC
 **Type:** Docs and deploy tooling (owner: "Does each project have a runbook and deploy procedure? Give me the validated and complete and ready to paste to terminal code ... to deploy each website/app if needed")
 

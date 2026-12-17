@@ -31,6 +31,8 @@ describe('rolling-origin backtest', () => {
     expect(minSelectionHistory('seasonalNaive')).toBe(35);
     expect(minSelectionHistory('dowProfile')).toBe(42);
     expect(minSelectionHistory('holtWinters')).toBe(56);
+    expect(minSelectionHistory('combination')).toBe(56);
+    expect(backtest(series({ length: 55 }))!.scores.map((s) => s.model)).toEqual(['seasonalNaive', 'dowProfile']);
     expect(backtest(series({ length: 34 }))).toBeNull();
     expect(backtest(series({ length: 40 }))!.scores.map((s) => s.model)).toEqual(['seasonalNaive']);
     expect(backtest(series({ length: 50 }))!.scores.map((s) => s.model)).toEqual(['seasonalNaive', 'dowProfile']);
@@ -38,7 +40,26 @@ describe('rolling-origin backtest', () => {
       'seasonalNaive',
       'dowProfile',
       'holtWinters',
+      'combination',
     ]);
+  });
+
+  it('scores the combination on the very fits its members got at each origin (CHG-136)', () => {
+    // Members passed as candidates too: the combination's error is exactly the mean of theirs
+    // at every origin and horizon (equal weights, same warm-started Holt-Winters), and the
+    // members are the same objects, not a second fit (the reuse saves the client a refit).
+    const y = series({ length: 220, slope: 0.03, noise: 1.5, seed: 8 });
+    const r = backtest(y, ['dowProfile', 'theta', 'holtWinters', 'combination'])!;
+    const members = ['dowProfile', 'theta', 'holtWinters'] as const;
+    const mismatches: string[] = [];
+    r.errors.combination!.forEach((atH, h) =>
+      atH.forEach((e, k) => {
+        const mean = members.reduce((sum, m) => sum + r.errors[m]![h][k], 0) / 3;
+        if (Math.abs(e - mean) > 1e-9) mismatches.push(`h=${h + 1} origin=${r.origins[k]}: ${e} vs member mean ${mean}`);
+      }),
+    );
+    expect(mismatches).toEqual([]);
+    for (const m of members) expect({ m, same: r.lastFits.combination!.members![m] === r.lastFits[m] }).toEqual({ m, same: true });
   });
 
   it('uses the newest origins, a week apart, all candidates on the same ones', () => {

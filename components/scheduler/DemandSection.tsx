@@ -269,6 +269,8 @@ const getModelLabel = (model: ForecastModelName, t: TFunction): string => {
   const map: Record<ForecastModelName, string> = {
     seasonalNaive: t('scheduler.demand.modelSeasonalNaive'),
     dowProfile: t('scheduler.demand.modelDowProfile'),
+    theta: t('scheduler.demand.modelTheta'),
+    combination: t('scheduler.demand.modelCombination'),
     holtWinters: t('scheduler.demand.modelHoltWinters'),
   };
   return map[model];
