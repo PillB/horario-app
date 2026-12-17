@@ -125,7 +125,7 @@ describe('statisticalForecast', () => {
     }
     const m = result.models[0];
     expect(m.backtestOrigins).toBe(10);
-    expect(m.scores.map((s) => s.model)).toEqual(['seasonalNaive', 'dowProfile', 'holtWinters']);
+    expect(m.scores.map((s) => s.model)).toEqual(['seasonalNaive', 'dowProfile', 'holtWinters', 'combination']);
   });
 
   it('plans for an exact quantile without adding a worker for rounding noise', () => {

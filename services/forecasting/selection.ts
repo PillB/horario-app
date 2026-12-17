@@ -8,6 +8,8 @@
  * MAE of the weekly seasonal naive on the same training data, so 1.0 means
  * "as good as repeating last week" and below 1.0 is better. A model's score
  * is the mean MASE over the origins. All candidates use the same origins.
+ * Candidates (models.ts MODEL_ORDER): seasonal naive, weekday profile, Holt-Winters and the
+ * equal-weight combination of weekday profile, Theta and Holt-Winters (CHG-136).
  */
 import { adjustForShift, detectLevelShift, type LevelShift } from './changePoint';
 import {
@@ -43,7 +45,7 @@ export const DEFAULT_BACKTEST: BacktestConfig = {
 /**
  * Days of history a model needs to take part in selection: its fitting
  * minimum plus a full horizon for each of `minOrigins` origins. With the
- * defaults: seasonal naive 35 days, weekday profile 42, Holt-Winters 56.
+ * defaults: seasonal naive 35 days, weekday profile 42, Holt-Winters and the combination 56.
  * Below 35 days nothing can be compared and seasonal naive is used.
  */
 export const minSelectionHistory = (model: ForecastModelName, cfg: BacktestConfig = DEFAULT_BACKTEST): number =>
@@ -111,9 +113,12 @@ export function backtest(
     // The level-shift check sees only the training data of each origin, as the final fit does.
     const train = changePoint ? shiftAdjusted(series.subarray(0, o)) : series.subarray(0, o);
     const scale = seasonalNaiveScale(train);
+    const atOrigin: Partial<Record<ForecastModelName, FittedModel>> = {};
     for (const m of candidates) {
-      // Origins run oldest first, so each fit can warm-start from the previous one.
-      const fitted = fitModel(m, train, last[m]);
+      // Origins run oldest first, so each fit can warm-start from the previous one. The
+      // combination (last in MODEL_ORDER) reuses the members already fitted at this origin.
+      const fitted = fitModel(m, train, last[m], atOrigin);
+      atOrigin[m] = fitted;
       last[m] = fitted;
       const f = clampForecast(fitted.forecast(cfg.horizon));
       let abs = 0;

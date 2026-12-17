@@ -39,6 +39,7 @@ const VARIANTS: { name: string; removes: string; options: Partial<SeriesForecast
   { name: 'no-change-point', removes: 'the level-shift check (CHG-116)', options: { changePoint: false } },
   { name: 'no-recency-weights', removes: 'newer backtest errors weighing more (CHG-114)', options: { errorHalfLife: Infinity } },
   { name: 'no-weekday-intervals', removes: 'weekday-aware interval quantiles (CHG-087)', options: { weekdayIntervals: false } },
+  { name: 'no-combination', removes: 'the weekday profile / Theta / Holt-Winters combination as a candidate (CHG-136)', options: { models: ['seasonalNaive', 'dowProfile', 'holtWinters'] } },
   { name: 'weekday-profile-only', removes: 'model selection: weekday profile always', options: { models: ['dowProfile'] } },
   { name: 'holt-winters-only', removes: 'model selection: Holt-Winters always', options: { models: ['holtWinters'] } },
   { name: 'seasonal-naive-only', removes: 'every model but repeating last week', options: { models: ['seasonalNaive'] } },
