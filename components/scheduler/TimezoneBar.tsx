@@ -5,46 +5,37 @@ import { Colors, brand, type ThemeColors } from '@/constants/Colors'
 import { useColorScheme } from '@/hooks/useColorScheme'
 import { useT } from '@/contexts/LocaleContext'
 import { useHasMounted } from '@/hooks/useHasMounted'
+import { getDeviceTimeZone } from '@/utils/businessTimeZone'
+import { isValidTimeZone, offsetMinutesAt, wallClockAt } from '@/utils/zonedTime'
 
-function getUtcOffsetString(): string {
-  const offsetMinutes = new Date().getTimezoneOffset()
-  const totalMinutes = -offsetMinutes
-  const sign = totalMinutes >= 0 ? '+' : '-'
-  const absHours = Math.floor(Math.abs(totalMinutes) / 60)
-  const absMins = Math.abs(totalMinutes) % 60
-  if (absMins === 0) {
-    return `UTC${sign}${absHours}`
-  }
-  const paddedMins = absMins.toString().padStart(2, '0')
-  return `UTC${sign}${absHours}:${paddedMins}`
+/** "UTC-5", "UTC+5:30", "UTC+0" for the zone's offset at `ms`. */
+export function utcOffsetLabel(ms: number, timeZone: string): string {
+  const total = offsetMinutesAt(ms, timeZone)
+  const sign = total >= 0 ? '+' : '-'
+  const hours = Math.floor(Math.abs(total) / 60)
+  const mins = Math.abs(total) % 60
+  return mins === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${mins.toString().padStart(2, '0')}`
 }
 
-function getTimezoneName(): string {
-  try {
-    const name = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (name && name.length > 0) {
-      return name
-    }
-    return getUtcOffsetString()
-  } catch {
-    return getUtcOffsetString()
-  }
+function formatTime(ms: number, timeZone: string): string {
+  const minute = wallClockAt(ms, timeZone).minuteOfDay
+  return `${Math.floor(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}`
 }
 
-function formatTime(date: Date): string {
-  const hours = date.getHours().toString().padStart(2, '0')
-  const minutes = date.getMinutes().toString().padStart(2, '0')
-  return `${hours}:${minutes}`
-}
-
-function formatDate(date: Date): string {
-  const weekday = date.toLocaleDateString(undefined, { weekday: 'short' })
-  const day = date.getDate()
-  const month = date.toLocaleDateString(undefined, { month: 'short' })
+function formatDate(ms: number, timeZone: string): string {
+  const date = new Date(ms)
+  const weekday = date.toLocaleDateString(undefined, { weekday: 'short', timeZone })
+  const day = Number(wallClockAt(ms, timeZone).dateKey.slice(8))
+  const month = date.toLocaleDateString(undefined, { month: 'short', timeZone })
   return `${weekday} ${day} ${month}`
 }
 
-export function TimezoneBar(): React.JSX.Element {
+/**
+ * The zone the scheduler plans in, with its date and time now. `timeZone` is the business
+ * zone the roster step and auto-assign use (the chosen location's, CHG-144); without it the
+ * device's zone is shown, which is also what getBusinessTimeZone falls back to.
+ */
+export function TimezoneBar({ timeZone }: { timeZone?: string } = {}): React.JSX.Element {
   const { t } = useT()
   const colorScheme = useColorScheme()
   const scheme = colorScheme ?? 'light'
@@ -61,14 +52,16 @@ export function TimezoneBar(): React.JSX.Element {
     }
   }, [])
 
-  // The zone, date and time come from the viewer's device. The static web HTML
+  // The zone, date and time depend on the clock (and, without a location, the device). The static web HTML
   // is rendered at build time on another machine, so they are only shown after
   // mount; rendering them earlier breaks hydration (QA U3, React error #418).
   const hasMounted = useHasMounted()
-  const tzName = hasMounted ? getTimezoneName() : ''
-  const utcOffset = hasMounted ? getUtcOffsetString() : ''
-  const timeStr = hasMounted ? formatTime(now) : ''
-  const dateStr = hasMounted ? formatDate(now) : ''
+  const zone = hasMounted ? (timeZone && isValidTimeZone(timeZone) ? timeZone : getDeviceTimeZone()) : ''
+  const ms = now.getTime()
+  const tzName = zone
+  const utcOffset = hasMounted ? utcOffsetLabel(ms, zone) : ''
+  const timeStr = hasMounted ? formatTime(ms, zone) : ''
+  const dateStr = hasMounted ? formatDate(ms, zone) : ''
   const tzDisplay = hasMounted ? `${tzName} (${utcOffset})` : ''
 
   const accessibilityLabel = hasMounted

@@ -11,15 +11,15 @@ jest.mock('@/contexts/LocaleContext', () => ({
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
-import { TimezoneBar } from '@/components/scheduler/TimezoneBar';
+import { TimezoneBar, utcOffsetLabel } from '@/components/scheduler/TimezoneBar';
 import { useHasMounted } from '@/hooks/useHasMounted';
 
 const mockUseHasMounted = useHasMounted as jest.Mock;
 
-function renderJson(): string {
+function renderJson(timeZone?: string): string {
   let tree: ReactTestRenderer | undefined;
   act(() => {
-    tree = renderer.create(<TimezoneBar />);
+    tree = renderer.create(<TimezoneBar timeZone={timeZone} />);
   });
   const json = JSON.stringify(tree?.toJSON());
   act(() => tree?.unmount());
@@ -52,5 +52,32 @@ describe('TimezoneBar', () => {
     const json = renderJson();
     expect(json).toContain('16:28');
     expect(json).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  // CHG-144: the bar said "Scheduling in" the device's zone while the roster step and
+  // auto-assign plan in the location's zone. Oracle: Lima is UTC-5 all year (no DST since
+  // 1994); 2026-12-15T11:57Z is 06:57 on Tuesday 15 December there, and 2026-12-15T03:30Z
+  // is still Monday 14 December, 22:30, in Lima.
+  it("shows the business zone's name, offset, date and time, not the device's", () => {
+    jest.setSystemTime(new Date('2026-12-15T11:57:00Z'));
+    const json = renderJson('America/Lima');
+    expect(json).toContain('America/Lima (UTC-5)');
+    expect(json).toContain('06:57');
+    jest.setSystemTime(new Date('2026-12-15T03:30:00Z'));
+    const late = renderJson('America/Lima');
+    expect(late).toContain('22:30');
+    expect(late).toContain("Mon 14 Dec");
+  });
+
+  it('labels half-hour offsets and daylight saving by the instant', () => {
+    expect(utcOffsetLabel(Date.parse('2026-12-15T12:00:00Z'), 'Asia/Kolkata')).toBe('UTC+5:30');
+    expect(utcOffsetLabel(Date.parse('2026-07-01T12:00:00Z'), 'America/New_York')).toBe('UTC-4');
+    expect(utcOffsetLabel(Date.parse('2026-12-01T12:00:00Z'), 'America/New_York')).toBe('UTC-5');
+    expect(utcOffsetLabel(Date.parse('2026-12-01T12:00:00Z'), 'UTC')).toBe('UTC+0');
+  });
+
+  it('falls back to the device zone for a zone the runtime does not know', () => {
+    jest.setSystemTime(new Date(2026, 9, 20, 16, 28));
+    expect(renderJson('Not/AZone')).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 });

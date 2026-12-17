@@ -1344,11 +1344,12 @@ export const en = {
   },
 
   // ─── Sync status ───────────────────────────────────────────────────────────
+  // The scheduler's bar reports loading the stored lists, not saving: a write reports in its own banner.
   sync: {
-    lastSaved: 'Last saved',
-    saving: 'Saving…',
-    saved: 'Saved',
-    error: 'Couldn\'t save changes',
+    lastLoaded: 'Last loaded',
+    loading: 'Loading…',
+    loaded: 'Up to date',
+    error: 'Couldn\'t load your data',
     retry: 'Retry',
   },
 
