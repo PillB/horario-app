@@ -38,6 +38,7 @@ import {
 import { authenticate, type AuthContext } from '@/server/proxyAuth';
 import * as billing from '@/server/billing';
 import * as staff from '@/server/staffRequests';
+import * as accountSettings from '@/server/accountSettings';
 import * as outbox from '@/server/messaging/outboxActions';
 import { getServiceClient } from '@/server/serviceClient';
 import { jsonResponse, optionsResponse, readJsonBody } from '@/server/http';
@@ -162,6 +163,8 @@ const MANAGER_ACTIONS = new Set([
   // Who is who on the team (CHG-111). Not plan-gated: a link changes no schedule.
   'decideWorkerClaim',
   'unlinkWorker',
+  // What one open position costs the business (CHG-147). Not plan-gated: it changes no schedule.
+  'setUncoveredPositionValue',
 ]);
 
 /**
@@ -2359,6 +2362,18 @@ function dispatchStaff(client: SupabaseClient, ctx: AuthContext, p: Record<strin
       return staff.cancelSwap(client, ctx, p, dbFailure);
     case 'decideSwap':
       return staff.decideSwap(client, ctx, p, dbFailure);
+    default:
+      return dispatchSettings(client, ctx, p);
+  }
+}
+
+/** Account settings (CHG-147, server/accountSettings.ts); null for any other action. */
+function dispatchSettings(client: SupabaseClient, ctx: AuthContext, p: Record<string, unknown>): Promise<Result> | null {
+  switch (p.action) {
+    case 'getAccountSettings':
+      return accountSettings.getAccountSettings(client, ctx, dbFailure);
+    case 'setUncoveredPositionValue':
+      return accountSettings.setUncoveredPositionValue(client, ctx, p, dbFailure);
     default:
       return null;
   }

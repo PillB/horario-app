@@ -17,7 +17,7 @@ import { normaliseDateInput } from '@/utils/dateKeys';
 import { type Shift, type ShiftTemplate } from '@/utils/schedulerMetrics';
 import { SectionCard } from './SectionCard';
 import { InputField } from './InputField';
-import { LostRevenueSummary } from './LostRevenueSummary';
+import { UncoveredPositionsSummary } from './UncoveredPositionsSummary';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { ProOnlyNotice } from '@/components/ProOnlyNotice';
 import { schedulerStyles as styles } from '@/styles/scheduler.styles';
@@ -85,6 +85,8 @@ type Props = {
   onRemoveOverride?: (target: { date: string; role: string }) => void;
   roster: Shift[];
   shiftTemplates: ShiftTemplate[];
+  /** Bumps on each focus of the Scheduler tab: reloads the stored value per open position. */
+  reloadSignal?: number;
   forecastError: string | null;
   /** Model chosen per role by the last statistical forecast, with its backtest MASE. */
   forecastModels?: RoleModelSummary[];
@@ -350,6 +352,7 @@ export const DemandSection = ({
   onRemoveOverride,
   roster,
   shiftTemplates,
+  reloadSignal,
   forecastError,
   forecastModels = [],
   forecastNotices,
@@ -1087,11 +1090,12 @@ export const DemandSection = ({
         </ThemedText>
       ) : null}
 
-      <LostRevenueSummary
+      <UncoveredPositionsSummary
         baselineTargets={baselineTargetsRef.current ?? demandTargets}
         currentTargets={demandTargets}
         roster={roster}
         shiftTemplates={shiftTemplates}
+        reloadSignal={reloadSignal}
       />
 
       {/* [12] Divider uses textTertiary at 40% opacity → decorative boundary, excluded from a11y tree */}

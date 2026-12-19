@@ -351,8 +351,6 @@ export const zh = {
       runForecast: '使用今日信号运行预测',
       runForecastA11y: '使用今日信号运行预测',
       noForecastData: '未找到历史班次或外部信号。请使用快速设置填充需求目标。',
-      lostRevenue: '收入损失风险',
-      lostRevenueDesc: '预测前后未覆盖职位的预估收入风险。',
       uncovered: '未覆盖：{n}',
       ci: '置信区间：{low} – {high}',
       confidence: '{pct}% 置信度',
@@ -447,8 +445,6 @@ export const zh = {
     coverageSub: '需求满足比例',
     draftsPending: '待处理草稿',
     draftsAwaiting: '等待审批',
-    revenueAtRisk: '收入风险',
-    revenueDesc: '未覆盖需求目标的预估风险（共 {n} 个已发布班次）。',
     workerHours: '员工工时',
     workerHoursSub: '仅已发布班次',
     noPublishedShifts: '暂无已发布班次。',
@@ -648,8 +644,8 @@ export const zh = {
       desc: '覆盖率显示已填补的所需班次百分比。草稿班次等待发布。',
     },
     step2: {
-      title: '风险收入',
-      desc: '每个未覆盖的缺口都有成本。此数字估算因人手不足班次造成的潜在收入损失。',
+      title: '空缺岗位',
+      desc: '需求中尚无人发布的岗位。管理员可以输入一个空缺岗位给企业带来的成本，以显示金额。',
     },
     step3: {
       title: '工时分配',
