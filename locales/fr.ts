@@ -370,8 +370,6 @@ export const fr = {
       runForecast: "Lancer la prévision avec les signaux d'aujourd'hui",
       runForecastA11y: "Lancer la prévision avec les signaux d'aujourd'hui",
       noForecastData: "Aucune équipe historique ni signal externe trouvé. Utilisez la configuration rapide pour alimenter les objectifs de demande.",
-      lostRevenue: 'Exposition aux pertes de revenus',
-      lostRevenueDesc: 'Revenus estimés à risque liés aux rôles non couverts avant et après les prévisions.',
       uncovered: 'Non couvert : {n}',
       ci: 'IC : {low} – {high}',
       confidence: '{pct}% de confiance',
@@ -514,8 +512,6 @@ export const fr = {
     coverageSub: 'de la demande satisfaite',
     draftsPending: 'Brouillons en attente',
     draftsAwaiting: "en attente d'approbation",
-    revenueAtRisk: 'Revenus à risque',
-    revenueDesc: 'Exposition estimée liée aux objectifs de demande non couverts ({n} équipes publiées).',
     workerHours: 'Heures des employés',
     workerHoursSub: 'Équipes publiées uniquement',
     noPublishedShifts: "Aucune équipe publiée pour l'instant.",
@@ -719,8 +715,8 @@ export const fr = {
       desc: 'Le taux de couverture indique le pourcentage de quarts requis qui sont pourvus. Les quarts en brouillon attendent d\'être publiés.',
     },
     step2: {
-      title: 'Revenus à risque',
-      desc: 'Chaque lacune non couverte a un coût. Ce chiffre estime le manque à gagner potentiel dû aux quarts sous-staffés.',
+      title: 'Postes non pourvus',
+      desc: 'Postes de la demande sans personne publiée. Un administrateur peut saisir ce que coûte un poste non pourvu pour afficher un montant.',
     },
     step3: {
       title: 'Répartition des heures',

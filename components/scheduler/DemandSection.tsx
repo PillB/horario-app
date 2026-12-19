@@ -17,7 +17,7 @@ import { normaliseDateInput } from '@/utils/dateKeys';
 import { type Shift, type ShiftTemplate } from '@/utils/schedulerMetrics';
 import { SectionCard } from './SectionCard';
 import { InputField } from './InputField';
-import { LostRevenueSummary } from './LostRevenueSummary';
+import { UncoveredPositionsSummary } from './UncoveredPositionsSummary';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { ProOnlyNotice } from '@/components/ProOnlyNotice';
 import { schedulerStyles as styles } from '@/styles/scheduler.styles';
@@ -1087,7 +1087,7 @@ export const DemandSection = ({
         </ThemedText>
       ) : null}
 
-      <LostRevenueSummary
+      <UncoveredPositionsSummary
         baselineTargets={baselineTargetsRef.current ?? demandTargets}
         currentTargets={demandTargets}
         roster={roster}

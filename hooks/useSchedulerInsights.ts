@@ -44,7 +44,6 @@ export function useSchedulerInsights(accountId: string, reloadSignal?: number, r
       publishedShifts,
       workerHours,
       fairnessScore,
-      uncoveredRevenue,
     } = summary;
 
     const collected: SchedulerInsight[] = [];
@@ -57,7 +56,7 @@ export function useSchedulerInsights(accountId: string, reloadSignal?: number, r
         id: 'no-coverage',
         severity: 'critical',
         title: 'No shifts published',
-        body: 'Publish at least one shift to start tracking coverage and revenue exposure.',
+        body: 'Publish at least one shift to start tracking coverage.',
         action: {
           label: 'Publish a shift',
           href: '/(tabs)/scheduler',
@@ -81,22 +80,6 @@ export function useSchedulerInsights(accountId: string, reloadSignal?: number, r
         },
         impactEstimate: 'high',
         impactPct: 30,
-      });
-    }
-
-    // high-uncovered-revenue: uncoveredRevenue > 500
-    if (uncoveredRevenue > 500) {
-      collected.push({
-        id: 'high-uncovered-revenue',
-        severity: 'critical',
-        title: 'High uncovered revenue',
-        body: `~$${uncoveredRevenue.toLocaleString()} in uncovered revenue exposure. Add demand targets and assign shifts.`,
-        action: {
-          label: 'Review demand targets',
-          href: '/(tabs)/scheduler?section=forecast',
-        },
-        impactEstimate: 'high',
-        impactPct: 40,
       });
     }
 

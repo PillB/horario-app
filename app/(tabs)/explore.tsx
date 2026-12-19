@@ -23,7 +23,6 @@ import { TourStep } from '@/components/TourStep';
 import { ANALYTICS_PERIODS, periodRange, useAnalytics, type AnalyticsPeriod, type WorkerHoursEntry } from '@/hooks/useAnalytics';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { todayKey } from '@/utils/dateKeys';
-import { formatCurrency } from '@/utils/schedulerUtils';
 import { useT } from '@/contexts/LocaleContext';
 import { useIdentity } from '@/contexts/IdentityContext';
 import { InsightsPanel } from '@/components/analytics/InsightsPanel';
@@ -31,6 +30,8 @@ import { HoursReport } from '@/components/analytics/HoursReport';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useViewer } from '@/hooks/useViewer';
+import { useUncoveredValue } from '@/hooks/useUncoveredValue';
+import { UncoveredPositionsCard } from '@/components/analytics/UncoveredPositionsCard';
 import { PageTitle } from '@/components/PageTitle';
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -147,6 +148,23 @@ function TruncatedNotice({ visible, style }: { visible: boolean; style: object }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+/** Open positions, with money only once a manager set a value (CHG-147). */
+function UncoveredSection({ accountId, reloadSignal, positions, hasDemand, publishedShifts }: {
+  accountId: string; reloadSignal: number; positions: number; hasDemand: boolean; publishedShifts: number;
+}) {
+  const viewer = useViewer(accountId);
+  const value = useUncoveredValue(accountId, reloadSignal);
+  return (
+    <UncoveredPositionsCard
+      positions={positions}
+      hasDemand={hasDemand}
+      publishedShifts={publishedShifts}
+      value={value}
+      canManage={viewer?.canManage === true}
+    />
+  );
+}
+
 /** The Hours report lists everyone's clock-ins and exports them: managers only (CHG-111). */
 function ManagersHoursReport({ accountId, reloadSignal }: { accountId: string; reloadSignal: number }) {
   const viewer = useViewer(accountId);
@@ -187,7 +205,7 @@ export default function AnalyticsScreen() {
     publishedShifts,
     workerHours,
     fairnessScore,
-    uncoveredRevenue,
+    uncoveredPositions,
     loading,
     loaded,
     error,
@@ -298,24 +316,16 @@ export default function AnalyticsScreen() {
               </View>
             </TourStep>
 
-            {/* ── Revenue at risk ───────────────────────────────────────── */}
+            {/* ── Open positions (CHG-147) ── */}
             <TourStep target="analytics-revenue">
-              <ThemedView style={styles.card}>
-                <ThemedText type="subtitle">{t('analytics.revenueAtRisk')}</ThemedText>
-                <ThemedText
-                  type="title"
-                  testID="analytics-uncovered-revenue"
-                  style={[
-                    styles.revenueValue,
-                    { color: uncoveredRevenue > 0 ? '#DC2626' : '#15803D' },
-                  ]}
-                >
-                  {formatCurrency(uncoveredRevenue)}
-                </ThemedText>
-                <ThemedText style={styles.mutedText}>
-                  {t('analytics.revenueDesc', { n: String(publishedShifts) })}
-                </ThemedText>
-              </ThemedView>
+              <UncoveredSection
+                key={ACCOUNT_ID}
+                accountId={ACCOUNT_ID}
+                reloadSignal={focusReloads}
+                positions={uncoveredPositions}
+                hasDemand={hasDemand}
+                publishedShifts={publishedShifts}
+              />
             </TourStep>
 
             {/* ── Worker hours distribution ─────────────────────────────── */}
@@ -457,10 +467,6 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     mutedText: {
       color: colors.textSecondary, // light: #475569 6.86:1 ✓ AA · dark: #94A3B8 5.27:1 ✓ AA
       fontSize: 14,
-    },
-    revenueValue: {
-      fontSize: 32,
-      fontWeight: '700',
     },
     // Worker hours bars
     barRow: {

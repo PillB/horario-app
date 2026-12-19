@@ -110,6 +110,8 @@ export const TABLE_PRIVACY: Record<string, { category: DataCategory } | { person
   subscriptions: { category: 'billing' },
   paddle_events: { category: 'billing' },
   account_entitlements: { category: 'account' },
+  // The value of one open position and its currency (CHG-147); the user id of who set it.
+  account_settings: { category: 'account' },
   onboarding_progress: { category: 'usage' },
   usage_limits: { category: 'usage' },
   // App events (CHG-123): which screens and actions are used, solver and forecast results; the user as a pseudonym.

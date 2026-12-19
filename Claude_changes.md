@@ -6,6 +6,29 @@
 
 ---
 
+### CHG-147 — 2026-12-19 UTC
+**Type:** Product honesty fix (Pablo's decision on 2026-12-18: "Hide money until owner sets a value")
+
+**Problem (daily QA run 2026-12-17):** Analytics "Revenue at risk" was uncovered positions × a fixed 325 (`LOST_REVENUE_PER_UNCOVERED_ROLE`), always printed with "$" (`formatCurrency`), also for a Peru location whose plans and labor cost show soles. The Demand step's "Lost revenue exposure" used the same constant. Nothing the business entered fed the 325. The count was also wrong: `computeUncoveredLoss` added a template's whole `coverage` per published shift, so one person on a template that needs two filled two positions; the QA tenant read "$0" next to "60 % coverage".
+
+**Change:**
+- `countUncoveredPositions` (`utils/schedulerMetrics.ts`) replaces `computeUncoveredLoss`: one Published shift is one person (`publishedByDateRole`, the rule of `utils/staffingGaps.ts`), every target counts (the Demand step compares model forecasts). `useAnalytics` returns `uncoveredPositions` = required − filled, the same count the coverage rate uses.
+- Table `account_settings` (migration `20261219000127`, RLS, tenant read, service role writes; privacy category `account`). Proxy actions `getAccountSettings` (any user) and `setUncoveredPositionValue` (managers, not plan-gated) in `server/accountSettings.ts`; the server requires the one currency of the account's locations (`accountCurrency`, from each location's labor pack) and refuses with no location or with two currencies. A value and its currency are cleared together.
+- Analytics: `UncoveredPositionsCard` shows the count ("—" with no demand) and, once a value is set, "About S/ 301.00, at S/ 150.50 per open position (your value)" (`formatMoney`). A manager gets a form (`parseUncoveredValue` reads "1.250,5" and "1,250.5"); a member sees no form. The money hides when the stored currency is not the locations' currency now (a location moved country).
+- Demand step: `UncoveredPositionsSummary` (renamed from `LostRevenueSummary`) shows open positions before and after the forecast, with money under each only when a value is set.
+- `useSchedulerInsights` drops its `high-uncovered-revenue` insight (it priced the same constant; no screen showed it). `fetchViewer` joins reads in one commit (`coalesceRead('whoAmI')`), since Analytics now has two viewer-gated cards.
+- Locales: en and es in full; the tour step and dead revenue keys in de, fr, it, zh, sw, tl, hi; the new card strings fall back to English there.
+
+**Tests (each failed or did not exist before):** `utils/__tests__/uncoveredValue.test.ts` (currency per account, value bounds, both decimal marks, money only in the current currency); `server/__tests__/accountSettings.test.ts` (wrong currency, no location, two currencies, clear, numeric as string); `app/(tabs)/__tests__/schedulerMetrics.test.ts` rewritten (one person per shift: the coverage-2 case was a gap of 1, now 2); `explore.test.tsx` (no "$1,950", S/ figure with a value, hidden in another currency, form for managers only, dash without demand); `components/__tests__/UncoveredPositionsCard.test.tsx` (save, unreadable amount, server refusal, Remove only when set); `useAnalytics.test.tsx` (`uncoveredPositions` 1 where coverage is 67 %); `analyticsRequestFanout.test.tsx` 10 → 11 requests (`getAccountSettings`; its location read joins the others); `memberPermissions.test.ts` classifies both actions. `supabase test db` (catalog privileges included) passes with the new table.
+
+**Browser check (local Supabase, dev server, fresh tenant):** the proxy refuses a value before a location exists and in USD for a Peru location; Analytics shows 2 open positions and no money, then "About S/ 301.00, at S/ 150.50 per open position (your value)" after typing "150,50", still after a reload; the Demand step shows "Uncovered: 2 | S/ 301.00" on both sides. No console errors.
+
+**Rejected:** a value per location (demand is stored per role and date, not per location, so the count cannot be split between locations); a default value per industry (it would still be a number the business did not give); keeping "$" with a currency picker (the currency is decided by where the business works, as labor cost does).
+
+**Trade-offs:** an account with locations in two currencies sees no money figure. The server's currency check reads the locations and then writes, so a location changed between the two leaves a value in an old currency; the client hides it until a manager saves again. 7 languages show the new card in English until translated.
+
+---
+
 ### CHG-146 — 2026-12-17 UTC
 **Type:** Red team of the website and the release process (owner: "Red team and try to break your website and process to make it more robust")
 

@@ -1,10 +1,19 @@
+/**
+ * Demand step: open positions before and after the forecast (CHG-147). Counts people, not money:
+ * a money figure appears under each count only once a manager has set what one open position
+ * costs the business (Analytics), in its locations' currency. Before CHG-147 this card was
+ * "Lost revenue exposure", positions × a fixed 325 in dollars.
+ */
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { type DemandForecast } from '@/services/demandForecast';
-import { type Shift, type ShiftTemplate, computeUncoveredLoss } from '@/utils/schedulerMetrics';
-import { formatCurrency } from '@/utils/schedulerUtils';
+import { type Shift, type ShiftTemplate, countUncoveredPositions } from '@/utils/schedulerMetrics';
+import { uncoveredMoney } from '@/utils/uncoveredValue';
+import { useIdentity } from '@/contexts/IdentityContext';
+import { useUncoveredValue } from '@/hooks/useUncoveredValue';
+import { formatMoney } from '@/hooks/useLocale';
 import { schedulerStyles as styles } from '@/styles/scheduler.styles';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -62,7 +71,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
   });
 
-export const LostRevenueSummary = ({
+export const UncoveredPositionsSummary = ({
   baselineTargets,
   currentTargets,
   roster,
@@ -71,37 +80,42 @@ export const LostRevenueSummary = ({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const localStyles = makeStyles(colors);
-  const { t } = useT();
+  const { t, langCode } = useT();
+  const { accountId } = useIdentity();
+  const value = useUncoveredValue(accountId);
 
   const metrics = useMemo(() => {
-    const baseline = computeUncoveredLoss(baselineTargets, roster, shiftTemplates);
-    const current = computeUncoveredLoss(currentTargets, roster, shiftTemplates);
-    const delta = baseline.loss - current.loss;
-    const improvement = baseline.loss > 0 ? Math.max(0, delta / baseline.loss) : 0;
-    return {
-      baselineLoss: baseline.loss,
-      currentLoss: current.loss,
-      baselineGap: baseline.totalGap,
-      currentGap: current.totalGap,
-      delta,
-      improvement,
-    };
+    const baselineGap = countUncoveredPositions(baselineTargets, roster, shiftTemplates).totalGap;
+    const currentGap = countUncoveredPositions(currentTargets, roster, shiftTemplates).totalGap;
+    const delta = baselineGap - currentGap;
+    const improvement = baselineGap > 0 ? Math.max(0, delta / baselineGap) : 0;
+    return { baselineGap, currentGap, delta, improvement };
   }, [baselineTargets, currentTargets, roster, shiftTemplates]);
 
   if (!baselineTargets.length && !currentTargets.length) return null;
 
   const improvementPercent = `${Math.min(100, Math.max(0, metrics.improvement * 100)).toFixed(0)}%`;
-  const deltaLabel =
-    metrics.delta >= 0
-      ? `-${formatCurrency(metrics.delta)}`
-      : `+${formatCurrency(Math.abs(metrics.delta))}`;
-
   const isPositive = metrics.delta >= 0;
+  const deltaLabel = isPositive ? `−${metrics.delta}` : `+${Math.abs(metrics.delta)}`;
+  const moneyOf = (positions: number) => {
+    const money = uncoveredMoney(positions, value.setting, value.currency);
+    return money ? formatMoney(money.amount, money.currency, langCode) : null;
+  };
+  const column = (label: string, gap: number, testID: string) => {
+    const money = moneyOf(gap);
+    return (
+      <>
+        <ThemedText style={localStyles.mutedText}>{label}</ThemedText>
+        <ThemedText type="defaultSemiBold" testID={testID}>{t('scheduler.demand.uncovered', { n: String(gap) })}</ThemedText>
+        {money ? <ThemedText style={localStyles.mutedText}>{money}</ThemedText> : null}
+      </>
+    );
+  };
 
   return (
     <ThemedView style={styles.lossSummary}>
       <View style={styles.rowBetween}>
-        <ThemedText type="defaultSemiBold">{t('scheduler.demand.lostRevenue')}</ThemedText>
+        <ThemedText type="defaultSemiBold">{t('scheduler.demand.openPositions')}</ThemedText>
         <View style={[styles.badge, isPositive ? localStyles.positiveBadge : localStyles.negativeBadge]}>
           <ThemedText style={isPositive ? localStyles.badgeTextPositive : localStyles.badgeTextNegative}>
             {deltaLabel}
@@ -109,22 +123,14 @@ export const LostRevenueSummary = ({
         </View>
       </View>
       <ThemedText style={localStyles.mutedText}>
-        {t('scheduler.demand.lostRevenueDesc')}
+        {t('scheduler.demand.openPositionsDesc')}
       </ThemedText>
       <View style={localStyles.progressTrack}>
         <View style={[localStyles.progressFill, { width: improvementPercent as `${number}%` }]} />
       </View>
       <View style={styles.rowBetween}>
-        <View>
-          <ThemedText style={localStyles.mutedText}>{t('scheduler.demand.beforeForecast')}</ThemedText>
-          <ThemedText type="defaultSemiBold">{formatCurrency(metrics.baselineLoss)}</ThemedText>
-          <ThemedText style={localStyles.mutedText}>{t('scheduler.demand.uncovered', { n: String(metrics.baselineGap) })}</ThemedText>
-        </View>
-        <View style={localStyles.columnRight}>
-          <ThemedText style={localStyles.mutedText}>{t('scheduler.demand.afterForecast')}</ThemedText>
-          <ThemedText type="defaultSemiBold">{formatCurrency(metrics.currentLoss)}</ThemedText>
-          <ThemedText style={localStyles.mutedText}>{t('scheduler.demand.uncovered', { n: String(metrics.currentGap) })}</ThemedText>
-        </View>
+        <View>{column(t('scheduler.demand.beforeForecast'), metrics.baselineGap, 'open-positions-before')}</View>
+        <View style={localStyles.columnRight}>{column(t('scheduler.demand.afterForecast'), metrics.currentGap, 'open-positions-after')}</View>
       </View>
     </ThemedView>
   );

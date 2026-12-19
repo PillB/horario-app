@@ -55,6 +55,14 @@ jest.mock('@/components/analytics/HoursReport', () => ({ HoursReport: () => 'hou
 const mockFetchViewer = jest.fn();
 jest.mock('@/services/staffRequestService', () => ({ fetchViewer: (...args) => mockFetchViewer(...args) }));
 const viewerAs = (canManage) => ({ ok: true, data: { userId: 'u1', canManage, worker: null } });
+// CHG-147: the locations (for the currency) and the stored value per open position.
+const mockLocations = jest.fn();
+const mockUncoveredValue = jest.fn();
+jest.mock('@/services/locationService', () => ({
+  listLocations: (...args) => mockLocations(...args),
+  getUncoveredValue: (...args) => mockUncoveredValue(...args),
+  setUncoveredValue: jest.fn(),
+}));
 
 // Themed components need useColorScheme.
 jest.mock('@/hooks/useColorScheme', () => ({
@@ -122,7 +130,7 @@ const baseResult = {
     { workerId: 'w2', workerName: 'Bob', hours: 16, shiftsCount: 2 },
   ],
   fairnessScore: 8.0,
-  uncoveredRevenue: 1950,
+  uncoveredPositions: 13,
   loading: false,
   loaded: true,
   error: null,
@@ -134,6 +142,8 @@ const baseResult = {
 describe('AnalyticsScreen', () => {
   beforeEach(() => {
     mockFetchViewer.mockResolvedValue(viewerAs(false));
+    mockLocations.mockResolvedValue({ ok: true, data: [] });
+    mockUncoveredValue.mockResolvedValue({ ok: true, data: { value: null, currency: null } });
   });
   afterEach(() => {
     jest.clearAllMocks();
@@ -166,18 +176,67 @@ describe('AnalyticsScreen', () => {
     act(() => { tree!.unmount(); });
   });
 
-  it('renders uncovered revenue formatted as currency', () => {
-    (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+  // CHG-147 (Pablo, 2026-12-18): a count of open positions; money only from the business's own value.
+  describe('open positions', () => {
+    const render = async () => {
+      let tree: renderer.ReactTestRenderer | null = null;
+      await act(async () => { tree = renderer.create(<AnalyticsScreen />); });
+      await act(async () => { await Promise.resolve(); });
+      return tree!;
+    };
+    const textOf = (tree: renderer.ReactTestRenderer, testID: string) =>
+      findHostByTestID(tree, testID)?.children?.join('') ?? null;
 
-    let tree: renderer.ReactTestRenderer | null = null;
-    act(() => {
-      tree = renderer.create(<AnalyticsScreen />);
+    it('shows the count and no money before a value is set (was "$1,950" from a fixed 325)', async () => {
+      (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+      mockLocations.mockResolvedValue({ ok: true, data: [{ jurisdictionCode: 'PE' }] });
+      mockUncoveredValue.mockResolvedValue({ ok: true, data: { value: null, currency: null } });
+      const tree = await render();
+      expect(textOf(tree, 'analytics-uncovered-positions')).toBe('13');
+      expect(findHostByTestID(tree, 'analytics-uncovered-money')).toBeUndefined();
+      expect(findTextNodes(tree, '$1,950')).toHaveLength(0);
+      act(() => { tree.unmount(); });
     });
 
-    // formatCurrency(1950) → '$1,950'
-    expect(findTextNodes(tree!, '$1,950').length).toBeGreaterThan(0);
+    it('shows the money in the locations\' currency once a value is set', async () => {
+      (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+      mockLocations.mockResolvedValue({ ok: true, data: [{ jurisdictionCode: 'PE' }] });
+      mockUncoveredValue.mockResolvedValue({ ok: true, data: { value: 150, currency: 'PEN' } });
+      const tree = await render();
+      expect(textOf(tree, 'analytics-uncovered-money')).toBe('About S/ 1,950.00, at S/ 150.00 per open position (your value).');
+      act(() => { tree.unmount(); });
+    });
 
-    act(() => { tree!.unmount(); });
+    it('hides the money when the value is in a currency the locations no longer use', async () => {
+      (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+      mockLocations.mockResolvedValue({ ok: true, data: [{ jurisdictionCode: 'PE' }] });
+      mockUncoveredValue.mockResolvedValue({ ok: true, data: { value: 150, currency: 'USD' } });
+      const tree = await render();
+      expect(findHostByTestID(tree, 'analytics-uncovered-money')).toBeUndefined();
+      act(() => { tree.unmount(); });
+    });
+
+    it('offers the value form to a manager only', async () => {
+      (useAnalytics as jest.Mock).mockReturnValue(baseResult);
+      mockLocations.mockResolvedValue({ ok: true, data: [{ jurisdictionCode: 'PE' }] });
+      mockUncoveredValue.mockResolvedValue({ ok: true, data: { value: null, currency: null } });
+      const asMember = await render();
+      expect(findHostByTestID(asMember, 'uncovered-value-edit')).toBeUndefined();
+      act(() => { asMember.unmount(); });
+      mockFetchViewer.mockResolvedValue(viewerAs(true));
+      const asManager = await render();
+      expect(findHostByTestID(asManager, 'uncovered-value-edit')).toBeDefined();
+      act(() => { asManager.unmount(); });
+    });
+
+    it('shows a dash, not 0, when the period has no demand', async () => {
+      (useAnalytics as jest.Mock).mockReturnValue({ ...baseResult, hasDemand: false, uncoveredPositions: 0 });
+      mockLocations.mockResolvedValue({ ok: true, data: [] });
+      mockUncoveredValue.mockResolvedValue({ ok: true, data: { value: null, currency: null } });
+      const tree = await render();
+      expect(textOf(tree, 'analytics-uncovered-positions')).toBe('—');
+      act(() => { tree.unmount(); });
+    });
   });
 
   it('renders one HoursBar per worker (host View with worker testID)', () => {
