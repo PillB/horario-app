@@ -30,7 +30,8 @@ export function validateUncoveredValue(input: unknown): { ok: true; value: numbe
   if (input === null) return { ok: true, value: null };
   if (typeof input !== 'number' || !Number.isFinite(input)) return { ok: false, message: 'value must be a number or null' };
   if (input <= 0 || input > UNCOVERED_VALUE_MAX) return { ok: false, message: `value must be more than 0 and at most ${UNCOVERED_VALUE_MAX}` };
-  if (Math.round(input * 100) !== input * 100) return { ok: false, message: 'value must have at most 2 decimals' };
+  // 150.55 * 100 is 15055.000000000002 in binary floating point: compare cents with a tolerance.
+  if (Math.abs(Math.round(input * 100) - input * 100) > 1e-6) return { ok: false, message: 'value must have at most 2 decimals' };
   return { ok: true, value: input };
 }
 

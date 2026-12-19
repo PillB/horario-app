@@ -21,10 +21,12 @@ export type UseUncoveredValue = {
   save: (value: number | null) => Promise<string | null>;
 };
 
+type Loaded = { accountId: string; setting: UncoveredValueSetting | null; currency: string | null };
+
 export function useUncoveredValue(accountId: string, reloadSignal = 0): UseUncoveredValue {
-  const [setting, setSetting] = useState<UncoveredValueSetting | null>(null);
-  const [currency, setCurrency] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  // What was loaded is kept with the account it belongs to: after a tenant switch nothing from the
+  // previous account is returned (no money in its currency) until the new account's load succeeds.
+  const [stored, setStored] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const requestIdRef = useRef(0);
@@ -38,11 +40,12 @@ export function useUncoveredValue(accountId: string, reloadSignal = 0): UseUncov
         return;
       }
       setError(null);
-      setCurrency(accountCurrency(locations.data));
-      setSetting(value.data);
-      setLoaded(true);
+      setStored({ accountId, setting: value.data, currency: accountCurrency(locations.data) });
     });
   }, [accountId, reloadSignal]);
+
+  const current = stored?.accountId === accountId ? stored : null;
+  const currency = current?.currency ?? null;
 
   const save = useCallback(async (value: number | null): Promise<string | null> => {
     setSaving(true);
@@ -51,9 +54,9 @@ export function useUncoveredValue(accountId: string, reloadSignal = 0): UseUncov
     if (!result.ok) return result.error;
     // A save made after a newer load started still wins: it is the user's latest action.
     requestIdRef.current += 1;
-    setSetting(result.data);
+    setStored({ accountId, setting: result.data, currency });
     return null;
-  }, [currency]);
+  }, [accountId, currency]);
 
-  return { setting, currency, loaded, error, saving, save };
+  return { setting: current?.setting ?? null, currency, loaded: current !== null, error, saving, save };
 }

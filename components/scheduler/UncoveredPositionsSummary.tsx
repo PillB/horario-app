@@ -24,6 +24,7 @@ type Props = {
   currentTargets: DemandForecast[];
   roster: Shift[];
   shiftTemplates: ShiftTemplate[];
+  reloadSignal?: number;
 };
 
 const makeStyles = (colors: ThemeColors) =>
@@ -76,13 +77,14 @@ export const UncoveredPositionsSummary = ({
   currentTargets,
   roster,
   shiftTemplates,
+  reloadSignal = 0,
 }: Props) => {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const localStyles = makeStyles(colors);
   const { t, langCode } = useT();
   const { accountId } = useIdentity();
-  const value = useUncoveredValue(accountId);
+  const value = useUncoveredValue(accountId, reloadSignal);
 
   const metrics = useMemo(() => {
     const baselineGap = countUncoveredPositions(baselineTargets, roster, shiftTemplates).totalGap;

@@ -20,6 +20,13 @@ describe('validateUncoveredValue', () => {
   ])('accepts %p', (input, value) => {
     expect(validateUncoveredValue(input)).toEqual({ ok: true, value });
   });
+  // 150.55 * 100 === 15055.000000000002 in binary floating point; an exact comparison refused these.
+  it.each([150.55, 325.1, 1.1, 0.29, 999_999.99])('accepts %p, whose cents are not exact in binary', (input) => {
+    expect(validateUncoveredValue(input)).toEqual({ ok: true, value: input });
+  });
+  it('parses "150,55" to a value the server accepts', () => {
+    expect(parseUncoveredValue('150,55')).toBe(150.55);
+  });
   it.each([0, -1, 1_000_000.01, 1.005, Number.NaN, Infinity, '325', undefined])('refuses %p', (input) => {
     expect(validateUncoveredValue(input).ok).toBe(false);
   });

@@ -6,6 +6,13 @@
 
 ---
 
+### CHG-148 — 2026-12-19 UTC
+**Review fixes on CHG-147 (PR 92, Codex review).**
+- `validateUncoveredValue` compared `x * 100` with its rounding exactly; 150.55, 325.10 or 1.10 have cents that are not exact in binary (150.55 * 100 = 15055.000000000002) and were refused on the client and the server. Now compared with a 1e-6 tolerance. Tests: 5 such values and `parseUncoveredValue('150,55')`.
+- `useUncoveredValue` kept the previous account's value and currency after a tenant switch (the Scheduler's summary is not remounted), so the new account's demand could be priced in the old account's money, forever if the load failed. The loaded state now carries its account id and nothing is returned for another account. Test: `hooks/__tests__/useUncoveredValue.test.tsx`.
+- The Demand step's summary never reloaded the value, so a value set or removed in Analytics kept showing the old figure in the Scheduler. The Scheduler passes its focus count through `DemandSection` (`reloadSignal`). Test: `components/__tests__/UncoveredPositionsSummary.test.tsx`.
+- Gates: tsc, lint, complexity, jest 2858 passed / 98 skipped.
+
 ### CHG-147 — 2026-12-19 UTC
 **Type:** Product honesty fix (Pablo's decision on 2026-12-18: "Hide money until owner sets a value")
 
