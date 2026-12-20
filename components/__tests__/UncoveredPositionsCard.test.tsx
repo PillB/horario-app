@@ -87,3 +87,19 @@ describe('UncoveredPositionsCard value form', () => {
     expect(hostText(tree, 'uncovered-value-no-currency')).toContain('Add a location');
   });
 });
+
+describe('UncoveredPositionsCard count text', () => {
+  const desc = (publishedShifts: number) => {
+    let tree: ReactTestRenderer | undefined;
+    act(() => {
+      tree = renderer.create(<UncoveredPositionsCard positions={1} hasDemand publishedShifts={publishedShifts} value={valueHook()} canManage={false} />);
+    });
+    return hostText(tree!, 'analytics-uncovered-desc');
+  };
+  // The daily walk of 2026-12-20 showed "(1 published shifts)".
+  it('says "1 published shift" for one, and the plural otherwise', () => {
+    expect(desc(1)).toBe('Demand positions with nobody published on them (1 published shift).');
+    expect(desc(0)).toBe('Demand positions with nobody published on them (0 published shifts).');
+    expect(desc(6)).toBe('Demand positions with nobody published on them (6 published shifts).');
+  });
+});

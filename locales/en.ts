@@ -859,6 +859,7 @@ export const en = {
     uncovered: {
       title: 'Open positions',
       desc: 'Demand positions with nobody published on them ({n} published shifts).',
+      descOne: 'Demand positions with nobody published on them (1 published shift).',
       noDemand: 'No demand stored for this period.',
       money: 'About {amount}, at {per} per open position (your value).',
       set: 'Set what an open position costs you',
