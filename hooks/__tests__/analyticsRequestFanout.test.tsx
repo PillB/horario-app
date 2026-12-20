@@ -15,6 +15,7 @@ import { useLeaderInsights } from '@/hooks/useLeaderInsights';
 import { useCapacityForecast } from '@/hooks/useCapacityForecast';
 import { useDemandAnalysis } from '@/hooks/useDemandAnalysis';
 import { useHoursReport } from '@/hooks/useHoursReport';
+import { useUncoveredValue } from '@/hooks/useUncoveredValue';
 
 const ACCOUNT = 'acc-fanout';
 
@@ -28,6 +29,7 @@ const answer = (body: Body): Record<string, unknown> => {
     case 'loadTargets': return { targets: [], hasMore: false };
     case 'listLocations': return { locations: [] };
     case 'listAttendance': return { attendance: [], entries: [], hasMore: false };
+    case 'getAccountSettings': return { uncoveredPosition: { value: null, currency: null } };
     default: return { success: true };
   }
 };
@@ -46,6 +48,8 @@ const DISTINCT_LISTS = {
   loadTargets: 1,
   listLocations: 1,
   listAttendance: 1,
+  // The value per open position (CHG-147); its locations read joins the others.
+  getAccountSettings: 1,
 };
 
 beforeEach(() => {
@@ -66,6 +70,7 @@ function AnalyticsData({ signal }: { signal: number }) {
   useCapacityForecast(ACCOUNT, signal);
   useDemandAnalysis(undefined, signal);
   useHoursReport(ACCOUNT, range ?? null, signal);
+  useUncoveredValue(ACCOUNT, signal);
   return null;
 }
 
@@ -84,7 +89,7 @@ describe('Analytics request fan-out', () => {
     await settle();
     const counts = countBy(calls);
     // 26 requests before CHG-142 (roster 8, workers 5, templates 6, overrides 5).
-    expect({ total: calls.length, counts }).toEqual({ total: 10, counts: DISTINCT_LISTS });
+    expect({ total: calls.length, counts }).toEqual({ total: 11, counts: DISTINCT_LISTS });
   });
 
   it('asks again on a focus reload, once per distinct list', async () => {
@@ -96,6 +101,6 @@ describe('Analytics request fan-out', () => {
     await settle();
     const counts = countBy(calls);
     // 22 requests before CHG-142.
-    expect({ total: calls.length, counts }).toEqual({ total: 10, counts: DISTINCT_LISTS });
+    expect({ total: calls.length, counts }).toEqual({ total: 11, counts: DISTINCT_LISTS });
   });
 });

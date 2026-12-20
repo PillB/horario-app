@@ -359,8 +359,6 @@ export const tl = {
       runForecast: 'Patakbuhin ang forecast gamit ang mga signal ngayon',
       runForecastA11y: 'Patakbuhin ang forecast gamit ang mga signal ngayon',
       noForecastData: 'Walang nahanap na makasaysayang shift o panlabas na signal. Gamitin ang mabilis na setup para mag-seed ng mga target sa demand.',
-      lostRevenue: 'Nawalang kita na nalantad',
-      lostRevenueDesc: 'Tinatayang kita na nasa panganib mula sa mga hindi nasaklaw na tungkulin bago kumpara sa pagkatapos ng forecasting.',
       uncovered: 'Hindi nasaklaw: {n}',
       ci: 'CI: {low} – {high}',
       confidence: '{pct}% kumpiyansa',
@@ -502,8 +500,6 @@ export const tl = {
     coverageSub: 'ng demand na naabot',
     draftsPending: 'Mga draft na nakabinbin',
     draftsAwaiting: 'naghihintay ng pag-apruba',
-    revenueAtRisk: 'Kita na nasa panganib',
-    revenueDesc: 'Tinatayang nalantad mula sa mga hindi nasaklaw na target sa demand ({n} nai-publish na shift).',
     workerHours: 'Oras ng manggagawa',
     workerHoursSub: 'Mga nai-publish na shift lamang',
     noPublishedShifts: 'Wala pang nai-publish na shift.',
@@ -703,8 +699,8 @@ export const tl = {
       desc: 'Ipinapakita ng Coverage Rate ang porsyento ng mga kinakailangang shift na napuno. Ang mga draft shift ay naghihintay na ma-publish.',
     },
     step2: {
-      title: 'Kita na nasa Panganib',
-      desc: 'Ang bawat hindi natatakpan na agwat ay may gastos. Itinatantya ng numerong ito ang potensyal na nawalang kita mula sa mga understaff na shift.',
+      title: 'Mga bakanteng posisyon',
+      desc: 'Mga posisyon sa demand na walang naka-publish. Maaaring ilagay ng admin kung magkano ang gastos ng isang bakanteng posisyon para makita ang halaga.',
     },
     step3: {
       title: 'Distribusyon ng Oras',

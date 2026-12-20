@@ -60,6 +60,8 @@ const MANAGER_ONLY: Record<string, Record<string, unknown>> = {
   // Staff requests (CHG-111): deciding is the manager's.
   decideWorkerClaim: { id: W1, confirm: true },
   unlinkWorker: { workerId: W1 },
+  // What one open position costs the business (CHG-147).
+  setUncoveredPositionValue: { value: 325, currency: 'PEN' },
   decideTimeOffRequest: { id: W1, approve: true },
   decideSwap: { id: W1, approve: true },
 };
@@ -93,6 +95,8 @@ const MEMBER_OPEN = [
   // (the SQL function acts only as the session's user and checks the link).
   'whoAmI',
   'listStaffRequests',
+  // The value per open position, for the money figure in Analytics (CHG-147).
+  'getAccountSettings',
   'claimWorker',
   'cancelWorkerClaim',
   'requestTimeOff',

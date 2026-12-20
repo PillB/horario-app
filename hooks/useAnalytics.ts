@@ -10,7 +10,7 @@
  *  - publishedShifts   count of Published shifts
  *  - workerHours       per-worker hours (published only), sorted descending
  *  - fairnessScore     std dev of worker hours (lower = more equitable)
- *  - uncoveredRevenue  $ exposure from schedulerMetrics.computeUncoveredLoss
+ *  - uncoveredPositions demand positions with no published person (CHG-147: a count, no money)
  *
  * Uses the same requestIdRef stale-guard pattern as useDemandForecast and
  * useLiveRosterSummary to prevent out-of-order state updates.
@@ -27,7 +27,6 @@ import {
 import { fetchOverrideTargets, type DemandForecast } from '@/services/demandForecast';
 import { isoWeekStart } from '@/utils/autoAssignSettings';
 import { addDaysToKey } from '@/utils/dateKeys';
-import { computeUncoveredLoss } from '@/utils/schedulerMetrics';
 import { parseTimeToMinutes } from '@/utils/schedulerUtils';
 import { workedWallMinutes } from '@/utils/shiftBreak';
 import { coverageByTarget } from '@/utils/staffingGaps';
@@ -51,7 +50,8 @@ export type AnalyticsSummary = {
   publishedShifts: number;      // count of Published status
   workerHours: WorkerHoursEntry[]; // sorted descending by hours
   fairnessScore: number;        // std dev of worker hours (lower = fairer)
-  uncoveredRevenue: number;     // $ from computeUncoveredLoss
+  /** Demand positions with no published person on them: required minus filled, as the coverage rate counts them (CHG-147). */
+  uncoveredPositions: number;
   loading: boolean;
   /**
    * The numbers above are from a load that succeeded for this tenant and
@@ -150,7 +150,7 @@ export function useAnalytics(accountId: string, range?: AnalyticsRange): Analyti
   const [publishedShifts, setPublishedShifts] = useState(0);
   const [workerHours, setWorkerHours] = useState<WorkerHoursEntry[]>([]);
   const [fairnessScore, setFairnessScore] = useState(0);
-  const [uncoveredRevenue, setUncoveredRevenue] = useState(0);
+  const [uncoveredPositions, setUncoveredPositions] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -225,31 +225,13 @@ export function useAnalytics(accountId: string, range?: AnalyticsRange): Analyti
 
       const rate = totalRequired > 0 ? (totalFilled / totalRequired) * 100 : 0;
 
-      // ── Uncovered revenue ─────────────────────────────────────────────────
-      // computeUncoveredLoss expects ShiftTemplate with start/end (not startTime/endTime).
-      const metricsTemplates = dbTemplates.map((t) => ({
-        id: t.id,
-        name: t.name,
-        role: t.role,
-        start: t.startTime,
-        end: t.endTime,
-        coverage: t.coverage,
-      }));
-      // DbRosterShift is a structural superset of the Shift type expected by
-      // computeUncoveredLoss (extra fields are ignored by the function).
-      const { loss } = computeUncoveredLoss(
-        targets,
-        shifts as unknown as Parameters<typeof computeUncoveredLoss>[1],
-        metricsTemplates,
-      );
-
       setCoverageRate(Math.round(rate));
       setHasDemand(totalRequired > 0);
       setDraftShifts(drafts);
       setPublishedShifts(published);
       setWorkerHours(workerHoursEntries);
       setFairnessScore(Math.round(fairness * 10) / 10);
-      setUncoveredRevenue(loss);
+      setUncoveredPositions(totalRequired - totalFilled);
       setLoadedKey(key);
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
@@ -274,7 +256,7 @@ export function useAnalytics(accountId: string, range?: AnalyticsRange): Analyti
     publishedShifts,
     workerHours,
     fairnessScore,
-    uncoveredRevenue,
+    uncoveredPositions,
     loading,
     loaded: loadedKey === key,
     error,

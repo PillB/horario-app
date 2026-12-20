@@ -370,8 +370,6 @@ export const it = {
       runForecast: 'Esegui previsione con i segnali di oggi',
       runForecastA11y: 'Esegui previsione con i segnali di oggi',
       noForecastData: 'Nessun turno storico o segnale esterno trovato. Usa la configurazione rapida per inserire obiettivi di domanda.',
-      lostRevenue: 'Esposizione alla perdita di ricavi',
-      lostRevenueDesc: 'Ricavi stimati a rischio da ruoli non coperti prima e dopo la previsione.',
       uncovered: 'Non coperti: {n}',
       ci: 'IC: {low} – {high}',
       confidence: '{pct}% di confidenza',
@@ -514,8 +512,6 @@ export const it = {
     coverageSub: 'della domanda soddisfatta',
     draftsPending: 'Bozze in sospeso',
     draftsAwaiting: 'in attesa di approvazione',
-    revenueAtRisk: 'Ricavi a rischio',
-    revenueDesc: 'Esposizione stimata da obiettivi di domanda non coperti ({n} turni pubblicati).',
     workerHours: 'Ore lavoratori',
     workerHoursSub: 'Solo turni pubblicati',
     noPublishedShifts: 'Nessun turno pubblicato ancora.',
@@ -719,8 +715,8 @@ export const it = {
       desc: 'Il tasso di copertura mostra la percentuale di turni richiesti che sono coperti. I turni in bozza sono in attesa di pubblicazione.',
     },
     step2: {
-      title: 'Ricavi a rischio',
-      desc: 'Ogni carenza non coperta ha un costo. Questa cifra stima i potenziali ricavi persi dai turni con personale insufficiente.',
+      title: 'Posizioni scoperte',
+      desc: 'Posizioni della domanda senza nessuno pubblicato. Un amministratore può inserire quanto costa all\'azienda una posizione scoperta per vedere un importo.',
     },
     step3: {
       title: 'Distribuzione delle ore',

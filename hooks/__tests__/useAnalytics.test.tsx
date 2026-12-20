@@ -235,6 +235,8 @@ describe('useAnalytics', () => {
 
     expect(getResult().coverageRate).toBe(67);
     expect(getResult().hasDemand).toBe(true);
+    // CHG-147: the open positions are the same count, 3 required − 2 filled (not a money figure).
+    expect(getResult().uncoveredPositions).toBe(1);
     unmount();
   });
 
@@ -262,7 +264,7 @@ describe('useAnalytics', () => {
     expect(getResult().publishedShifts).toBe(0);
     expect(getResult().workerHours).toHaveLength(0);
     expect(getResult().fairnessScore).toBe(0);
-    expect(getResult().uncoveredRevenue).toBe(0);
+    expect(getResult().uncoveredPositions).toBe(0);
     unmount();
   });
 

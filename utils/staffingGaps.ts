@@ -17,7 +17,7 @@ export type GapTemplate = { id: string; role: string };
 
 export type TargetCoverage<T extends GapTarget> = T & { scheduled: number; gap: number };
 
-const slotKey = (date: string, role: string) => `${date}::${role}`;
+export const slotKey = (date: string, role: string) => `${date}::${role}`;
 
 /** Published people per date and role. Rows whose template is unknown count nowhere. */
 export function publishedByDateRole(shifts: readonly GapShift[], templates: readonly GapTemplate[]): Map<string, number> {

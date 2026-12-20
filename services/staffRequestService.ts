@@ -4,6 +4,7 @@
  * (utils/staffRequests.ts). Every write returns `{ success: false, error,
  * status }` on a refusal, with the server's sentence in the user's language.
  */
+import { coalesceRead } from '@/services/readCoalescer';
 import { mutate, proxyPost } from '@/services/rosterService';
 import type { ShiftSwapRequest, TimeOffRequest, Viewer, WorkerClaim } from '@/utils/staffRequests';
 
@@ -16,12 +17,15 @@ export type Loaded<T> = { ok: true; data: T } | { ok: false; error: string };
 
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
-export async function fetchViewer(): Promise<Loaded<Viewer>> {
-  try {
-    return { ok: true, data: await proxyPost<Viewer>({ action: 'whoAmI' }) };
-  } catch (err) {
-    return { ok: false, error: messageOf(err, 'Unable to load your account') };
-  }
+/** Screens that mount several viewer-gated cards in one commit share one request (readCoalescer, CHG-147). */
+export function fetchViewer(): Promise<Loaded<Viewer>> {
+  return coalesceRead('whoAmI', async () => {
+    try {
+      return { ok: true as const, data: await proxyPost<Viewer>({ action: 'whoAmI' }) };
+    } catch (err) {
+      return { ok: false as const, error: messageOf(err, 'Unable to load your account') };
+    }
+  });
 }
 
 export async function fetchStaffRequests(): Promise<Loaded<StaffRequestLists>> {

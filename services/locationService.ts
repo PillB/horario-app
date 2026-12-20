@@ -7,6 +7,7 @@ import { getSessionToken } from '@/services/authToken';
 import { proxyErrorText } from '@/services/serverErrorLocale';
 import { reportPlanRefusal } from '@/services/planSignal';
 import type { BusinessLocation, LocationHistoryEntry, LocationInput } from '@/utils/locationValidation';
+import type { UncoveredValueSetting } from '@/utils/uncoveredValue';
 
 export type { BusinessLocation, LocationHistoryEntry, LocationInput };
 
@@ -98,4 +99,21 @@ export const fetchGeoHint = async (): Promise<GeoHint> => {
   } catch {
     return EMPTY_HINT;
   }
+};
+
+// ─── Value of one open position (CHG-147) ─────────────────────────────────────
+// Account-wide, in the one currency of the account's locations (utils/uncoveredValue.ts).
+
+export const getUncoveredValue = (): Promise<LocationResult<UncoveredValueSetting>> =>
+  coalesceRead('getAccountSettings', async () => {
+    const result = await postToProxy<{ uncoveredPosition?: UncoveredValueSetting }>({ action: 'getAccountSettings' });
+    if (!result.ok) return result;
+    return { ok: true as const, data: result.data.uncoveredPosition ?? { value: null, currency: null } };
+  });
+
+/** `value` null clears it. `currency` must be the locations' currency; the server checks it. */
+export const setUncoveredValue = async (value: number | null, currency: string | null): Promise<LocationResult<UncoveredValueSetting>> => {
+  const result = await postToProxy<{ uncoveredPosition?: UncoveredValueSetting }>({ action: 'setUncoveredPositionValue', value, currency });
+  if (!result.ok) return result;
+  return result.data.uncoveredPosition ? { ok: true, data: result.data.uncoveredPosition } : { ok: false, error: 'No setting returned' };
 };

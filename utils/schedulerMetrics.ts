@@ -1,4 +1,5 @@
 import type { DemandForecast } from '@/services/demandForecast';
+import { publishedByDateRole, slotKey } from '@/utils/staffingGaps';
 
 export type ShiftTemplate = {
   id: string;
@@ -27,33 +28,25 @@ export type Shift = {
   notified?: boolean;
 };
 
-export const LOST_REVENUE_PER_UNCOVERED_ROLE = 325;
-
-export const computeUncoveredLoss = (
-  targets: DemandForecast[],
-  roster: Shift[],
-  shiftTemplates: ShiftTemplate[],
-  lostRevenuePerUncoveredRole = LOST_REVENUE_PER_UNCOVERED_ROLE
-) => {
-  const coverageByDateRole = roster
-    .filter((shift) => shift.status === 'Published')
-    .reduce<Record<string, number>>((acc, shift) => {
-      const template = shiftTemplates.find((candidate) => candidate.id === shift.templateId);
-      if (!template) return acc;
-      const key = `${shift.date}::${template.role}`;
-      acc[key] = (acc[key] ?? 0) + (template.coverage ?? 1);
-      return acc;
-    }, {});
-
-  return targets.reduce(
-    (acc, target) => {
-      const scheduled = coverageByDateRole[`${target.date}::${target.role}`] ?? 0;
-      const gap = Math.max(0, target.required - scheduled);
-      acc.totalGap += gap;
-      acc.totalRequired += target.required;
-      acc.loss += gap * lostRevenuePerUncoveredRole;
-      return acc;
-    },
-    { loss: 0, totalGap: 0, totalRequired: 0 }
-  );
+/**
+ * Demand positions with nobody published on them (CHG-147). One Published roster shift is one
+ * person in its template's role on its date, the rule Home and Analytics use
+ * (utils/staffingGaps.ts); drafts and shifts whose template is gone fill nothing. Every target
+ * counts, model forecasts included. Until CHG-147 this was `computeUncoveredLoss`, which added a
+ * template's whole `coverage` per shift (two people for one person on a template that needs
+ * two) and priced each gap at a fixed 325.
+ */
+export const countUncoveredPositions = (
+  targets: readonly DemandForecast[],
+  roster: readonly Shift[],
+  shiftTemplates: readonly ShiftTemplate[],
+): { totalGap: number; totalRequired: number } => {
+  const published = publishedByDateRole(roster, shiftTemplates);
+  let totalGap = 0;
+  let totalRequired = 0;
+  for (const target of targets) {
+    totalRequired += target.required;
+    totalGap += Math.max(0, target.required - (published.get(slotKey(target.date, target.role)) ?? 0));
+  }
+  return { totalGap, totalRequired };
 };

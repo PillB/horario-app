@@ -359,8 +359,6 @@ export const sw = {
       runForecast: 'Endesha utabiri na ishara za leo',
       runForecastA11y: 'Endesha utabiri na ishara za leo',
       noForecastData: 'Hazikupatikana zamu za kihistoria au ishara za nje. Tumia usanidi wa haraka kupanda malengo ya mahitaji.',
-      lostRevenue: 'Hatari ya kupoteza mapato',
-      lostRevenueDesc: 'Mapato yanayokadiriwa kuwa hatarini kutoka majukumu yasiyofunikwa kabla dhidi ya baada ya utabiri.',
       uncovered: 'Haijafunikwa: {n}',
       ci: 'KW: {low} – {high}',
       confidence: 'Uhakika wa {pct}%',
@@ -502,8 +500,6 @@ export const sw = {
     coverageSub: 'ya mahitaji yamefunikwa',
     draftsPending: 'Rasimu zinazosubiri',
     draftsAwaiting: 'zinasubiri idhini',
-    revenueAtRisk: 'Mapato hatarini',
-    revenueDesc: 'Mfiduo unaokadiriwa kutoka malengo ya mahitaji yasiyofunikwa ({n} zamu zilizochapishwa).',
     workerHours: 'Masaa ya wafanyakazi',
     workerHoursSub: 'Zamu zilizochapishwa tu',
     noPublishedShifts: 'Hakuna zamu zilizochapishwa bado.',
@@ -703,8 +699,8 @@ export const sw = {
       desc: 'Kiwango cha Ufunikaji kinaonyesha asilimia ya zamu zinazohitajika ambazo zimejazwa. Zamu za rasimu zinasubiri kuchapishwa.',
     },
     step2: {
-      title: 'Mapato Yanayohatariana',
-      desc: 'Kila pengo lisilofunikwa lina gharama. Takwimu hii inakadiri mapato yanayopotea kutoka kwa zamu zenye wafanyakazi wachache.',
+      title: 'Nafasi zilizo wazi',
+      desc: 'Nafasi za mahitaji ambazo hakuna aliyechapishwa. Msimamizi anaweza kuweka gharama ya nafasi moja iliyo wazi ili kuona kiasi cha pesa.',
     },
     step3: {
       title: 'Ugawaji wa Masaa',

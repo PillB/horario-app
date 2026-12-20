@@ -514,6 +514,7 @@ export default function SchedulerScreen() {
             forecastModels={forecastModels}
             forecastNotices={forecastNotices}
             onBulkSave={handlePosTargetsGenerated}
+            reloadSignal={focusReloads}
           />
           </TourStep>
           <ErrorBoundary>
