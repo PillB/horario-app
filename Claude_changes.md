@@ -6,6 +6,9 @@
 
 ---
 
+### CHG-149 — 2026-12-20 UTC
+**"1 published shift" on the Open positions card.** The daily walk showed "(1 published shifts)". `analytics.uncovered.descOne` (en, es; other languages fall back to English like the rest of the card) is used when exactly one shift is published. Test: `components/__tests__/UncoveredPositionsCard.test.tsx` "count text" (fails before: the plural for one). Gates: tsc, lint, complexity, jest 2859 passed / 98 skipped.
+
 ### CHG-148 — 2026-12-19 UTC
 **Review fixes on CHG-147 (PR 92, Codex review).**
 - `validateUncoveredValue` compared `x * 100` with its rounding exactly; 150.55, 325.10 or 1.10 have cents that are not exact in binary (150.55 * 100 = 15055.000000000002) and were refused on the client and the server. Now compared with a 1e-6 tolerance. Tests: 5 such values and `parseUncoveredValue('150,55')`.

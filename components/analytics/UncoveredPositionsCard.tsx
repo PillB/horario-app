@@ -104,6 +104,13 @@ function ManagerValue({ value, hasMoney, styles }: { value: UseUncoveredValue; h
   );
 }
 
+// "1 published shift", not "1 published shifts".
+function describe(t: ReturnType<typeof useT>['t'], hasDemand: boolean, publishedShifts: number): string {
+  if (!hasDemand) return t('analytics.uncovered.noDemand');
+  if (publishedShifts === 1) return t('analytics.uncovered.descOne');
+  return t('analytics.uncovered.desc', { n: String(publishedShifts) });
+}
+
 export function UncoveredPositionsCard({ positions, hasDemand, publishedShifts, value, canManage }: Props) {
   const { t, langCode } = useT();
   const colorScheme = useColorScheme();
@@ -116,8 +123,8 @@ export function UncoveredPositionsCard({ positions, hasDemand, publishedShifts, 
       <ThemedText type="title" testID="analytics-uncovered-positions" style={[styles.count, hasDemand && { color: countColor }]}>
         {hasDemand ? String(positions) : '—'}
       </ThemedText>
-      <ThemedText style={styles.muted}>
-        {hasDemand ? t('analytics.uncovered.desc', { n: String(publishedShifts) }) : t('analytics.uncovered.noDemand')}
+      <ThemedText style={styles.muted} testID="analytics-uncovered-desc">
+        {describe(t, hasDemand, publishedShifts)}
       </ThemedText>
       {money ? (
         <ThemedText style={styles.money} testID="analytics-uncovered-money">
