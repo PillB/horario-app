@@ -25,21 +25,40 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const BASE_CONFIG = path.join(ROOT, 'stryker.core.config.json');
 /** Files cut into this many shards: engine.ts has about 60 % of the mutants, shiftAssigner.ts the slowest tests. */
-const SPLIT = { 'services/labor/engine.ts': 3, 'services/shiftAssigner.ts': 3 };
+const SPLIT = { 'services/labor/engine.ts': 3, 'services/shiftAssigner.ts': 4 };
 
 /**
- * Minutes each whole file took on a GitHub runner, measured on the weekly run of 2026-12-21
- * (run 50857381052). shiftAssigner.ts was one shard there and was stopped at the 90-minute job
- * limit with 483 of 566 mutants tested (about 11 s each, 25 timeouts), so its figure is that
- * rate times 566. A shard's estimate is its share of the file's lines times the file's minutes;
- * mutationShards.test.ts fails when a shard's estimate is above SHARD_BUDGET_MINUTES.
+ * Measured job minutes on a GitHub runner, per line range [from, to, minutes] of each file, from
+ * the run that last had these ranges as shards. Mutants are not spread evenly over a file
+ * (shiftAssigner.ts lines 1-263 are mostly types: 25 mutants; lines 264-515 had 313), so a
+ * whole-file figure misjudged a shard by 2x. A shard's estimate adds, for each measured range it
+ * overlaps, that range's minutes times the share of its lines the shard covers
+ * (`estimateMinutes`); mutationShards.test.ts fails when one is above SHARD_BUDGET_MINUTES.
+ *
+ * engine.ts, overrides.ts, assignerConstraints.ts: run 51052059376 (2026-12-22, 8 shards).
+ * shiftAssigner.ts: the same run, cut into 3 (6, 67 and 52 min); before that it was one shard,
+ * stopped at the 90-minute limit on 2026-12-21 (run 50857381052, issue 94).
  */
 const MEASURED_MINUTES = {
-  'services/labor/engine.ts': 99,
-  'services/labor/overrides.ts': 4,
-  'services/labor/assignerConstraints.ts': 17,
-  'services/shiftAssigner.ts': 105,
+  'services/labor/engine.ts': [[1, 348, 45], [349, 746, 45], [747, 1008, 12]],
+  'services/labor/overrides.ts': [[1, Infinity, 3]],
+  'services/labor/assignerConstraints.ts': [[1, Infinity, 17]],
+  'services/shiftAssigner.ts': [[1, 263, 6], [264, 515, 67], [516, 769, 52]],
 };
+
+/** Estimated minutes of one shard pattern (`file` or `file:from-to`) from MEASURED_MINUTES. */
+function estimateMinutes(pattern, read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8')) {
+  const m = /^(.*?)(?::(\d+)-(\d+))?$/.exec(pattern);
+  const file = m[1];
+  const total = read(file).split('\n').length;
+  const from = m[2] ? Number(m[2]) : 1;
+  const to = m[2] ? Number(m[3]) : total;
+  return (MEASURED_MINUTES[file] ?? []).reduce((sum, [a, b, minutes]) => {
+    const end = Math.min(b, total);
+    const overlap = Math.min(to, end) - Math.max(from, a) + 1;
+    return overlap > 0 ? sum + (minutes * overlap) / (end - a + 1) : sum;
+  }, 0);
+}
 /** 90-minute job limit, less checkout, install and room for a slower runner. */
 const SHARD_BUDGET_MINUTES = 60;
 
@@ -137,4 +156,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { cutRanges, shards, score, startsTopLevel, SPLIT, MEASURED_MINUTES, SHARD_BUDGET_MINUTES, main };
+module.exports = { cutRanges, shards, score, startsTopLevel, SPLIT, MEASURED_MINUTES, SHARD_BUDGET_MINUTES, estimateMinutes, main };
