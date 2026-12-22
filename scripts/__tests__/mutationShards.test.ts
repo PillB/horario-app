@@ -14,11 +14,12 @@ const shardsModule = require('../ci/mutationShards.js') as {
   score: (reports: unknown[]) => { detected: number; undetected: number; score: number; survivedByFile: Record<string, number> };
   startsTopLevel: (line: string) => boolean;
   SPLIT: Record<string, number>;
-  MEASURED_MINUTES: Record<string, number>;
+  MEASURED_MINUTES: Record<string, [number, number, number][]>;
   SHARD_BUDGET_MINUTES: number;
+  estimateMinutes: (pattern: string, read?: (file: string) => string) => number;
   main: (argv: string[]) => number;
 };
-const { cutRanges, shards, score, startsTopLevel, SPLIT, MEASURED_MINUTES, SHARD_BUDGET_MINUTES, main } = shardsModule;
+const { cutRanges, shards, score, startsTopLevel, SPLIT, MEASURED_MINUTES, SHARD_BUDGET_MINUTES, estimateMinutes, main } = shardsModule;
 
 const ROOT = path.join(__dirname, '..', '..');
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'stryker.core.config.json'), 'utf8')) as { mutate: string[]; thresholds: { break: number } };
@@ -69,18 +70,30 @@ describe('shards of stryker.core.config.json', () => {
   });
 
   // 2026-12-21: shiftAssigner.ts was one shard, needed about 105 minutes and was stopped at the
-  // 90-minute job limit, so the weekly score had 5 of 6 reports and opened issue 94.
-  it('estimates every shard under the job budget from the measured minutes per file', () => {
+  // 90-minute job limit (issue 94). 2026-12-22: cut by lines into 3, its middle third held 313 of
+  // 566 mutants and took 67 minutes, over the budget, so estimates now use measured line ranges.
+  it('estimates every shard under the job budget from the measured minutes per line range', () => {
     expect(Object.keys(MEASURED_MINUTES).sort()).toEqual([...config.mutate].sort());
-    const over = list.flat().flatMap((pattern) => {
-      const m = /^(.*?)(?::(\d+)-(\d+))?$/.exec(pattern)!;
-      const file = m[1];
-      const total = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').length;
-      const lines = m[2] ? Number(m[3]) - Number(m[2]) + 1 : total;
-      const minutes = Math.round((MEASURED_MINUTES[file] * lines) / total);
-      return minutes > SHARD_BUDGET_MINUTES ? [`${pattern}: about ${minutes} min`] : [];
-    });
+    const over = list.flat()
+      .map((pattern) => [pattern, Math.round(estimateMinutes(pattern))] as const)
+      .filter(([, minutes]) => minutes > SHARD_BUDGET_MINUTES)
+      .map(([pattern, minutes]) => `${pattern}: about ${minutes} min`);
     expect(over).toEqual([]);
+  });
+});
+
+describe('estimateMinutes', () => {
+  const file = Array.from({ length: 100 }, () => 'x').join('\n'); // 100 lines
+  const read = () => file;
+  it('adds each measured range in proportion to the lines the shard covers', () => {
+    // services/shiftAssigner.ts is measured as 6 min (1-263), 67 (264-515), 52 (516-769).
+    expect(estimateMinutes('services/shiftAssigner.ts:264-515')).toBeCloseTo(67);
+    expect(estimateMinutes('services/shiftAssigner.ts:1-263')).toBeCloseTo(6);
+    // Half of the dense range and none of the others.
+    expect(estimateMinutes('services/shiftAssigner.ts:264-389')).toBeCloseTo(67 * 126 / 252);
+    // A whole-file pattern sums every range; a file with no measurement estimates 0.
+    expect(estimateMinutes('services/labor/overrides.ts', read)).toBeCloseTo(3);
+    expect(estimateMinutes('services/unmeasured.ts', read)).toBe(0);
   });
 });
 
