@@ -24,8 +24,24 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const BASE_CONFIG = path.join(ROOT, 'stryker.core.config.json');
-/** Files cut into this many shards: engine.ts has about 60 % of the mutants. */
-const SPLIT = { 'services/labor/engine.ts': 3 };
+/** Files cut into this many shards: engine.ts has about 60 % of the mutants, shiftAssigner.ts the slowest tests. */
+const SPLIT = { 'services/labor/engine.ts': 3, 'services/shiftAssigner.ts': 3 };
+
+/**
+ * Minutes each whole file took on a GitHub runner, measured on the weekly run of 2026-12-21
+ * (run 50857381052). shiftAssigner.ts was one shard there and was stopped at the 90-minute job
+ * limit with 483 of 566 mutants tested (about 11 s each, 25 timeouts), so its figure is that
+ * rate times 566. A shard's estimate is its share of the file's lines times the file's minutes;
+ * mutationShards.test.ts fails when a shard's estimate is above SHARD_BUDGET_MINUTES.
+ */
+const MEASURED_MINUTES = {
+  'services/labor/engine.ts': 99,
+  'services/labor/overrides.ts': 4,
+  'services/labor/assignerConstraints.ts': 17,
+  'services/shiftAssigner.ts': 105,
+};
+/** 90-minute job limit, less checkout, install and room for a slower runner. */
+const SHARD_BUDGET_MINUTES = 60;
 
 const readConfig = () => JSON.parse(fs.readFileSync(BASE_CONFIG, 'utf8'));
 
@@ -121,4 +137,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { cutRanges, shards, score, startsTopLevel, SPLIT, main };
+module.exports = { cutRanges, shards, score, startsTopLevel, SPLIT, MEASURED_MINUTES, SHARD_BUDGET_MINUTES, main };

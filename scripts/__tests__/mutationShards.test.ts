@@ -14,9 +14,11 @@ const shardsModule = require('../ci/mutationShards.js') as {
   score: (reports: unknown[]) => { detected: number; undetected: number; score: number; survivedByFile: Record<string, number> };
   startsTopLevel: (line: string) => boolean;
   SPLIT: Record<string, number>;
+  MEASURED_MINUTES: Record<string, number>;
+  SHARD_BUDGET_MINUTES: number;
   main: (argv: string[]) => number;
 };
-const { cutRanges, shards, score, startsTopLevel, SPLIT, main } = shardsModule;
+const { cutRanges, shards, score, startsTopLevel, SPLIT, MEASURED_MINUTES, SHARD_BUDGET_MINUTES, main } = shardsModule;
 
 const ROOT = path.join(__dirname, '..', '..');
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'stryker.core.config.json'), 'utf8')) as { mutate: string[]; thresholds: { break: number } };
@@ -64,6 +66,21 @@ describe('shards of stryker.core.config.json', () => {
         expect([file, ranges[i][0], startsTopLevel(lines[ranges[i][0] - 1])]).toEqual([file, ranges[i][0], true]);
       }
     }
+  });
+
+  // 2026-12-21: shiftAssigner.ts was one shard, needed about 105 minutes and was stopped at the
+  // 90-minute job limit, so the weekly score had 5 of 6 reports and opened issue 94.
+  it('estimates every shard under the job budget from the measured minutes per file', () => {
+    expect(Object.keys(MEASURED_MINUTES).sort()).toEqual([...config.mutate].sort());
+    const over = list.flat().flatMap((pattern) => {
+      const m = /^(.*?)(?::(\d+)-(\d+))?$/.exec(pattern)!;
+      const file = m[1];
+      const total = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').length;
+      const lines = m[2] ? Number(m[3]) - Number(m[2]) + 1 : total;
+      const minutes = Math.round((MEASURED_MINUTES[file] * lines) / total);
+      return minutes > SHARD_BUDGET_MINUTES ? [`${pattern}: about ${minutes} min`] : [];
+    });
+    expect(over).toEqual([]);
   });
 });
 

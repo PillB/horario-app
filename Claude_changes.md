@@ -6,6 +6,9 @@
 
 ---
 
+### CHG-150 — 2026-12-22 UTC
+**Weekly mutation run: shiftAssigner.ts in 3 shards (issue 94).** The first sharded run (2026-12-21, run 50857381052) ran 5 of 6 shards; `services/shiftAssigner.ts` was one shard, had 483 of 566 mutants tested (about 11 s each, 25 timeouts) when the 90-minute job limit stopped it, so `score` found 5 reports and opened issue 94. `SPLIT` now cuts it into 3 (lines 1-263, 264-515, 516-769), 8 shards in all. `MEASURED_MINUTES` records each file's measured minutes on that run, and a new test in `scripts/__tests__/mutationShards.test.ts` estimates every shard (its share of the file's lines times the file's minutes) and fails above `SHARD_BUDGET_MINUTES` (60); before the split it reports "services/shiftAssigner.ts: about 105 min". Issue 94 is closed by the next weekly run that passes (`checkIssue.js`). Trade-off: the estimate assumes mutants are spread evenly over a file's lines; engine.ts shard 2 took 44 min against an estimate of 39, inside the 30-minute margin.
+
 ### CHG-149 — 2026-12-20 UTC
 **"1 published shift" on the Open positions card.** The daily walk showed "(1 published shifts)". `analytics.uncovered.descOne` (en, es; other languages fall back to English like the rest of the card) is used when exactly one shift is published. Test: `components/__tests__/UncoveredPositionsCard.test.tsx` "count text" (fails before: the plural for one). Gates: tsc, lint, complexity, jest 2859 passed / 98 skipped.
 
