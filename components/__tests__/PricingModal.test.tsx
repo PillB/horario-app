@@ -12,7 +12,7 @@ jest.mock('@/contexts/IdentityContext', () => ({ useIdentity: () => ({ accountId
 jest.mock('@/hooks/useLocations', () => ({ useLocations: () => mockLocations }));
 jest.mock('@/hooks/useSubscription', () => ({ useSubscription: () => mockSubscription }));
 jest.mock('@/services/subscriptionService', () => ({
-  createCheckoutSession: jest.fn(async () => ({ success: true, checkoutUrl: 'https://horario.app/pay?_ptxn=txn_01', transactionId: 'txn_01', quantity: 1 })),
+  createCheckoutSession: jest.fn(async () => ({ success: true, checkoutUrl: 'https://equipara.app/pay?_ptxn=txn_01', transactionId: 'txn_01', quantity: 1 })),
   changeSubscription: jest.fn(async () => ({ success: true, pending: true, quantity: 1 })),
   createBillingPortalSession: jest.fn(async () => ({ success: true, portalUrl: 'https://customer-portal.paddle.com/cpl_01' })),
 }));
@@ -87,7 +87,7 @@ describe('PricingModal with checkout on', () => {
     await press(tree, 'Choose Pro');
     expect(service.createCheckoutSession).toHaveBeenCalledWith({ tier: 'pro', billingInterval: 'month' });
     expect(service.changeSubscription).not.toHaveBeenCalled();
-    expect(openURL).toHaveBeenCalledWith('https://horario.app/pay?_ptxn=txn_01');
+    expect(openURL).toHaveBeenCalledWith('https://equipara.app/pay?_ptxn=txn_01');
   });
 
   it('switches plan in place for a business that already pays, and offers Manage billing', async () => {

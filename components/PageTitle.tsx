@@ -15,7 +15,7 @@ import { NavigationContext } from '@react-navigation/native';
 import Head from 'expo-router/head';
 import React, { useContext, useEffect } from 'react';
 
-export const APP_NAME = 'Horario';
+export const APP_NAME = 'Equipara';
 
 export function formatPageTitle(title: string): string {
   const trimmed = title.trim();

@@ -33,7 +33,7 @@ flowchart LR
 | Source code | GitHub `PillB/horario-app`, default branch `main` | Live |
 | Web app build | `expo export -p web` → `dist/client` (static) + `dist/server` (API routes) | CI job "Typecheck, lint, unit tests, web build" builds it on every PR |
 | Hosting | Vercel, configured by `vercel.json` (one Node function `api/index.ts`, security headers, CSP) | **Not deployed.** GitHub shows no Vercel deployments for the repo; the project import is step 3 of `/mnt/project-files/plan/cloud-setup-checklist.md` |
-| Domain | `equipara.app` (chosen name; `equipara.dev` redirect only) via Cloudflare | **Not bought yet** (Cloudflare setup thread, 2026-11-02, phase A) |
+| Domain | `equipara.app` (main) and `equipara.dev` (redirect only), Cloudflare Registrar, Cloudflare DNS (`jamie` / `odin`.ns.cloudflare.com) | **Bought 2026-12-12, no records yet** (RDAP and DNS, 2026-12-24). Owner steps: `docs/manual-setup/SETUP_DOMAINS.md`. Hosting not chosen between Cloudflare Workers and Vercel (CHG-152) |
 | Database (dev) | Supabase project `horario-dev` | **Not connected.** The "Database migrations" workflow runs on every merge to main but logs "Dev Supabase secrets are not set; skipping migrations" (run of 2026-11-25) |
 | Database (prod) | Supabase project `horario-prod` | Not created; migrated only by a manual run of `migrate.yml` with the "production" environment |
 | Database (local and CI) | `supabase start` (Docker), migrations in `supabase/migrations/`, pgTAP in `supabase/tests/database/` | Used by the CI jobs "Database isolation tests" and "Browser tests" |

@@ -353,7 +353,7 @@ export const en = {
 
     onboarding: {
       title: 'Set up in three steps',
-      subtitle: 'Add your team and when each person can work, and save your shifts with how many people each one needs. Horario can then fill each shift with the people who are available. The demand step sets how many people each day needs, so Home can show the staffing gaps.',
+      subtitle: 'Add your team and when each person can work, and save your shifts with how many people each one needs. Equipara can then fill each shift with the people who are available. The demand step sets how many people each day needs, so Home can show the staffing gaps.',
       addWorkers: 'Add workers',
       addWorkersDesc: 'Create worker profiles and set availability. ⏱ ~2 min',
       addWorkersAction: 'Add workers',
@@ -371,7 +371,7 @@ export const en = {
       sectionTitle: 'Worker management',
       sectionSubtitle: 'Track skills, role fit, and availability to place the right people in the right shifts.',
       emptyTitle: 'Add your first worker below ↓',
-      emptyDesc: 'Add the people you schedule, then the days and hours each one can work. Horario uses both to fill the week.',
+      emptyDesc: 'Add the people you schedule, then the days and hours each one can work. Equipara uses both to fill the week.',
       addCardTitle: 'Add worker',
       addCardSubtitle: 'Create a worker profile with role and skills.',
       nameLabel: 'Name',
@@ -949,7 +949,7 @@ export const en = {
 
   // ─── Auth screens ──────────────────────────────────────────────────────────
   auth: {
-    appName: 'Horario',
+    appName: 'Equipara',
     tagline: 'Fair schedules, checked against labor law.',
     signIn: {
       title: 'Welcome back',
@@ -1146,7 +1146,7 @@ export const en = {
     copyCode: 'Share code',
     copyA11y: 'Share the team code',
     copyHint: 'Opens the share sheet with the code and a note that joining is not available yet',
-    shareMessage: 'My Horario team code is {code}. Joining a team with a code is not available yet.',
+    shareMessage: 'My Equipara team code is {code}. Joining a team with a code is not available yet.',
     codeShared: '✓ Code shared',
     regenerate: 'New code',
     regenerateA11y: 'Make a new team code',
@@ -1215,7 +1215,7 @@ export const en = {
   },
   overview: {
     step1: {
-      title: 'Welcome to Horario',
+      title: 'Welcome to Equipara',
       desc: 'This is your Home dashboard — see your scheduling health, upcoming shifts, and staffing gaps at a glance.',
     },
     step2: {
@@ -1242,7 +1242,7 @@ export const en = {
     },
     step2: {
       title: 'Set Availability',
-      desc: 'Tell Horario when your team members are available — day of week, start time, and end time.',
+      desc: 'Tell Equipara when your team members are available — day of week, start time, and end time.',
     },
     step3: {
       title: 'Create a Shift Template',
@@ -1250,7 +1250,7 @@ export const en = {
     },
     step4: {
       title: 'Assign Your First Shift',
-      desc: 'Pick a worker, pick a template, enter a date, and publish. Horario validates availability and role match automatically.',
+      desc: 'Pick a worker, pick a template, enter a date, and publish. Equipara validates availability and role match automatically.',
     },
     step5: {
       title: 'Forecast Demand',
@@ -1399,7 +1399,7 @@ export const en = {
     sectionSubtitle: 'Labor rules follow where the work happens, so each location has its own country, rules and time zone.',
     setupTitle: 'Where is this location?',
     editTitle: 'Edit location',
-    setupIntro: 'Confirm where this location is so Horario applies the right labor rules and time zone.',
+    setupIntro: 'Confirm where this location is so Equipara applies the right labor rules and time zone.',
     detecting: 'Detecting your country…',
     detected: 'We think this location is in {country}. Is that right?',
     conflict: 'Your connection suggests {ipCountry}, but this device is set to {deviceCountry}. Where is this location?',
@@ -1433,7 +1433,7 @@ export const en = {
     rulesApplied: 'Rules applied: {name}',
     rulesGeneric: 'Generic baseline rules',
     rulesEu: 'European Union (Working Time Directive)',
-    baselineNote: 'Horario only has baseline rules for this country. Review them before you rely on them.',
+    baselineNote: 'Equipara only has baseline rules for this country. Review them before you rely on them.',
     save: 'Confirm and save',
     saveA11y: 'Confirm and save this location',
     saveHint: 'Saves the country, rules and time zone for this location',
@@ -1695,7 +1695,7 @@ export const en = {
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',
     setupTitle: 'Set up a location to check labor rules',
-    setupBody: 'Labor rules depend on where the work happens. Add your business location and Horario will check rest, hours and breaks for each week.',
+    setupBody: 'Labor rules depend on where the work happens. Add your business location and Equipara will check rest, hours and breaks for each week.',
     setupAction: 'Set up a location',
     setupActionHint: 'Opens your profile, where you add business locations',
     citeA11y: 'Source: {source}',
@@ -1723,7 +1723,7 @@ export const en = {
     hero: {
       eyebrow: 'For shops, restaurants, cafés and clinics with 5 to 50 staff',
       title: 'A fair schedule for your team, checked against labor law before you publish.',
-      body: 'Add your people and when they can work. Horario fills the shifts, spreads the hours evenly and tells you, citing the law, if a shift breaks a rule.',
+      body: 'Add your people and when they can work. Equipara fills the shifts, spreads the hours evenly and tells you, citing the law, if a shift breaks a rule.',
       note: 'Free for up to 10 people · No card needed',
       haveAccount: 'I already have an account',
     },
@@ -1732,7 +1732,7 @@ export const en = {
       step1Title: '1. Add your team',
       step1Body: 'Names, roles and the days and hours each person can work. Your staff don\'t need an account.',
       step2Title: '2. Fill the week',
-      step2Body: 'Horario proposes the shifts in seconds, spreads the hours evenly and explains any shift it could not fill. You can change anything by hand.',
+      step2Body: 'Equipara proposes the shifts in seconds, spreads the hours evenly and explains any shift it could not fill. You can change anything by hand.',
       step3Title: '3. Check and publish',
       step3Body: 'Before you publish, every shift is checked against the labor rules where you work, with the rule it comes from. Nothing is final until you publish.',
     },
@@ -1769,7 +1769,7 @@ export const en = {
     },
     notYet: {
       title: 'What it does not do yet',
-      body: 'Horario does not send messages by itself yet: it writes each person\'s message and you send it from your WhatsApp with one tap. Your staff can ask for time off and offer shifts in the app, and you approve them there; they see the answer when they open the app. A manager records attendance in the app; a clock where staff clock in themselves is not built yet.',
+      body: 'Equipara does not send messages by itself yet: it writes each person\'s message and you send it from your WhatsApp with one tap. Your staff can ask for time off and offer shifts in the app, and you approve them there; they see the answer when they open the app. A manager records attendance in the app; a clock where staff clock in themselves is not built yet.',
     },
     faq: {
       title: 'Questions',
@@ -1786,7 +1786,7 @@ export const en = {
     },
     final: {
       title: 'Try it with next week\'s schedule.',
-      body: 'Add your people and your shifts, let Horario fill the week and check it against the labor rules where you work, then send it to your team from your WhatsApp.',
+      body: 'Add your people and your shifts, let Equipara fill the week and check it against the labor rules where you work, then send it to your team from your WhatsApp.',
     },
     footer: 'Prices are per location. In Peru they include IGV.',
   },
@@ -1863,7 +1863,7 @@ export const en = {
       closed: 'The payment form is closed and nothing was charged. You can choose a plan again from Plans.',
       failed: 'The payment form could not load. Nothing was charged. Check your connection and try again from Plans.',
       unavailable: 'Payments open in a web browser. Go to Plans on the website to choose a plan.',
-      back: 'Back to Horario',
+      back: 'Back to Equipara',
       backHint: 'Returns to your profile and plan',
     },
   },
@@ -2189,8 +2189,8 @@ export const en = {
     },
     draftBanner: 'Draft: pending legal review. This text has not been checked by a lawyer yet, and the items marked "Pending" are still missing.',
     lastUpdated: 'Last updated: {updated}',
-    backHome: '← Horario',
-    backHomeHint: 'Opens the Horario home page',
+    backHome: '← Equipara',
+    backHomeHint: 'Opens the Equipara home page',
     termsLink: 'Terms of Service',
     termsLinkHint: 'Opens the Terms of Service',
     privacyLink: 'Privacy Policy',
@@ -2206,18 +2206,18 @@ export const en = {
     terms: {
       pageTitle: 'Terms of Service',
       title: 'Terms of Service',
-      intro: 'These terms are the agreement between your business and us for the use of Horario. Please read them before you create an account. If something is unclear, write to {contactEmail}.',
+      intro: 'These terms are the agreement between your business and us for the use of Equipara. Please read them before you create an account. If something is unclear, write to {contactEmail}.',
       who: {
         title: '1. Who we are',
-        p1: 'Horario is run by {entityName}, RUC {ruc}, with its registered address at {address}. You can reach us at {contactEmail}.',
-        p2: 'Horario is a tool for businesses: it helps an employer plan its staff\'s shifts. By creating an account you confirm that you are of legal age and that you may accept these terms for the business you register.',
+        p1: 'Equipara is run by {entityName}, RUC {ruc}, with its registered address at {address}. You can reach us at {contactEmail}.',
+        p2: 'Equipara is a tool for businesses: it helps an employer plan its staff\'s shifts. By creating an account you confirm that you are of legal age and that you may accept these terms for the business you register.',
         p3: 'These terms apply together with the Privacy Policy. If a paid plan is bought, Paddle\'s buyer terms also apply to the purchase (section 4).',
       },
       service: {
-        title: '2. What Horario does, and what it does not do',
-        p1: 'Horario stores your team, their availability and days off, shift templates, the staff you need and the roster; it proposes shifts, spreads the hours and checks shifts against the labor rules of the location you confirm.',
-        p2: 'The labor-rule checks are an aid, not legal advice. Rules change, and a check covers only the rules Horario knows for that place and date. The schedule is your decision as the employer: you review it before you publish it. A planned roster is not, by itself, a record of the hours actually worked.',
-        p3: 'Some features are not built yet. Horario does not send messages, notifications or schedules by itself: it prepares a WhatsApp message for each person, you send it, and "Yes, sent" records that you did. The app says which features are planned.',
+        title: '2. What Equipara does, and what it does not do',
+        p1: 'Equipara stores your team, their availability and days off, shift templates, the staff you need and the roster; it proposes shifts, spreads the hours and checks shifts against the labor rules of the location you confirm.',
+        p2: 'The labor-rule checks are an aid, not legal advice. Rules change, and a check covers only the rules Equipara knows for that place and date. The schedule is your decision as the employer: you review it before you publish it. A planned roster is not, by itself, a record of the hours actually worked.',
+        p3: 'Some features are not built yet. Equipara does not send messages, notifications or schedules by itself: it prepares a WhatsApp message for each person, you send it, and "Yes, sent" records that you did. The app says which features are planned.',
       },
       accounts: {
         title: '3. Accounts and access',
@@ -2236,40 +2236,40 @@ export const en = {
       data: {
         title: '5. Your data and your staff\'s data',
         p1: 'The data you enter is yours. You can export your team as a CSV file at any time, and ask us for a copy of the rest at {contactEmail}.',
-        p2: 'For your staff\'s data you are the controller (the employer who decides why and how it is used) and we are your processor: we use it only to provide Horario to you, as described in section 12 of the Privacy Policy. You are responsible for having a lawful basis to enter it and for informing your staff.',
-        p3: 'Do not enter health data or other sensitive data in free-text fields such as the reason for a day off or a note. Horario does not need it.',
+        p2: 'For your staff\'s data you are the controller (the employer who decides why and how it is used) and we are your processor: we use it only to provide Equipara to you, as described in section 12 of the Privacy Policy. You are responsible for having a lawful basis to enter it and for informing your staff.',
+        p3: 'Do not enter health data or other sensitive data in free-text fields such as the reason for a day off or a note. Equipara does not need it.',
       },
       use: {
         title: '6. Acceptable use',
-        p1: 'Do not use Horario to break the law, to access other businesses\' data, to test or overload its security without our written permission, to resell it or to copy it.',
+        p1: 'Do not use Equipara to break the law, to access other businesses\' data, to test or overload its security without our written permission, to resell it or to copy it.',
         p2: 'We may suspend an account that puts other customers or the service at risk. We will tell you why and, unless the risk is urgent, give you time to fix it first.',
       },
       availability: {
         title: '7. Availability and changes',
-        p1: 'We work to keep Horario available and your data safe, but we cannot promise that it will never fail or be interrupted. Keep your own copy of anything you must keep by law.',
-        p2: 'We improve Horario over time. If we remove a feature of a paid plan, we will tell you in advance.',
+        p1: 'We work to keep Equipara available and your data safe, but we cannot promise that it will never fail or be interrupted. Keep your own copy of anything you must keep by law.',
+        p2: 'We improve Equipara over time. If we remove a feature of a paid plan, we will tell you in advance.',
         p3: 'We may change these terms. We will tell you at least {noticeDays} days before a material change applies; the date at the top shows the current version.',
       },
       ip: {
         title: '8. Intellectual property',
-        p1: 'Horario, its code and its design belong to {entityName}. While your account is active you may use it for your business.',
-        p2: 'You keep all rights to your data. You let us store and process it only to provide Horario to you.',
+        p1: 'Equipara, its code and its design belong to {entityName}. While your account is active you may use it for your business.',
+        p2: 'You keep all rights to your data. You let us store and process it only to provide Equipara to you.',
       },
       liability: {
         title: '9. Liability',
-        p1: 'Horario helps you plan; it does not replace your own review or legal advice. We are not responsible for decisions you take with it, or for a fine that results from a schedule you published, except where the damage is caused by our fault.',
+        p1: 'Equipara helps you plan; it does not replace your own review or legal advice. We are not responsible for decisions you take with it, or for a fine that results from a schedule you published, except where the damage is caused by our fault.',
         p2: 'Our total liability under these terms is limited to {liabilityCap}.',
         p3: 'Nothing in these terms limits liability for intent (dolo) or gross negligence (culpa inexcusable), or any right the law does not allow to be limited.',
       },
       end: {
         title: '10. Ending the agreement',
-        p1: 'You can stop using Horario at any time. To close your account and delete its data, write to {contactEmail}; there is no button for it yet.',
+        p1: 'You can stop using Equipara at any time. To close your account and delete its data, write to {contactEmail}; there is no button for it yet.',
         p2: 'After an account is closed, we delete its data within {deletionDays} days, backups included, unless the law requires us to keep part of it.',
         p3: 'Before you close the account, export what you need to keep, for example the records the law asks you as an employer to keep.',
       },
       consumer: {
         title: '11. Consumer protection',
-        p1: 'Horario is offered to businesses. If you are protected as a consumer, for example as a micro-entrepreneur under article IV of Peru\'s Consumer Protection and Defense Code (Law 29571), those rights apply and nothing in these terms limits them.',
+        p1: 'Equipara is offered to businesses. If you are protected as a consumer, for example as a micro-entrepreneur under article IV of Peru\'s Consumer Protection and Defense Code (Law 29571), those rights apply and nothing in these terms limits them.',
         p2: 'You can send a complaint to {contactEmail}. We answer within the time the law sets. In Peru you can also go to INDECOPI.',
       },
       law: {
@@ -2285,19 +2285,19 @@ export const en = {
     privacy: {
       pageTitle: 'Privacy Policy',
       title: 'Privacy Policy',
-      intro: 'This policy explains what personal data Horario stores, why, who receives it, how long it is kept and how to use your rights. It follows Peru\'s Personal Data Protection Law (Law 29733) and its Regulation (Supreme Decree 016-2024-JUS), and the EU General Data Protection Regulation where it applies.',
+      intro: 'This policy explains what personal data Equipara stores, why, who receives it, how long it is kept and how to use your rights. It follows Peru\'s Personal Data Protection Law (Law 29733) and its Regulation (Supreme Decree 016-2024-JUS), and the EU General Data Protection Regulation where it applies.',
       who: {
         title: '1. Who is responsible',
         p1: 'For the data of people who create an account, buy a plan or visit the site, the controller is {entityName}, RUC {ruc}, {address}. Privacy contact: {contactEmail}.',
-        p2: 'For the data of a business\'s staff (names, availability, shifts and the rest of section 2), the controller is the business that entered it, as the employer. Horario processes that data on the business\'s behalf, only to provide the service (section 12).',
-        p3: 'Horario\'s data banks are registered with Peru\'s National Personal Data Protection Authority (ANPD) under code {anpdRegistration}.',
+        p2: 'For the data of a business\'s staff (names, availability, shifts and the rest of section 2), the controller is the business that entered it, as the employer. Equipara processes that data on the business\'s behalf, only to provide the service (section 12).',
+        p3: 'Equipara\'s data banks are registered with Peru\'s National Personal Data Protection Authority (ANPD) under code {anpdRegistration}.',
       },
       data: {
-        title: '2. The data Horario stores',
-        p1: 'Horario stores only what you or your business enter, plus what is needed to run the account. It does not buy data, does not sell data and shows no advertising.',
+        title: '2. The data Equipara stores',
+        p1: 'Equipara stores only what you or your business enter, plus what is needed to run the account. It does not buy data, does not sell data and shows no advertising.',
         account: {
           title: 'Account',
-          body: 'Your email address, password and sign-in sessions, kept by Clerk (your password is never sent to Horario). If you use a team, Clerk also keeps the team name, its members and their roles. Horario stores your account id, your plan and its history (trials and plans granted, by whom and why).',
+          body: 'Your email address, password and sign-in sessions, kept by Clerk (your password is never sent to Equipara). If you use a team, Clerk also keeps the team name, its members and their roles. Equipara stores your account id, your plan and its history (trials and plans granted, by whom and why).',
         },
         staff: {
           title: 'Your staff (entered by the business)',
@@ -2305,7 +2305,7 @@ export const en = {
         },
         schedule: {
           title: 'Schedule',
-          body: 'The shifts on the roster (date, person, shift, location, draft or published, when it was published, whether the manager marked the person as told), shift history used for the forecast, and notes saved on a shift. Notes are sent only when the manager sends them. Messages to staff about their shifts: the text, the person, the shift, the channel (a WhatsApp link the manager opens, or later an automatic sender), whether and when it was sent, and delivery errors. Attendance: when each person clocked in and out (by the server’s clock), which shift it was for, who recorded it, and every correction with the old and new times, who made it and why. With each clock in, the planned start and end of its shift at that moment are kept too, so a later change to the shift does not change the record. A person can clock in only for a shift of today or yesterday. Attendance records cannot be deleted in the app, and neither can a shift or a person that has them (the person moves to former staff). Peruvian law requires keeping them for five years; Horario has a purge for closed records older than five years, with their corrections, but it does not run on its own yet: today the records are kept until Horario runs it.',
+          body: 'The shifts on the roster (date, person, shift, location, draft or published, when it was published, whether the manager marked the person as told), shift history used for the forecast, and notes saved on a shift. Notes are sent only when the manager sends them. Messages to staff about their shifts: the text, the person, the shift, the channel (a WhatsApp link the manager opens, or later an automatic sender), whether and when it was sent, and delivery errors. Attendance: when each person clocked in and out (by the server’s clock), which shift it was for, who recorded it, and every correction with the old and new times, who made it and why. With each clock in, the planned start and end of its shift at that moment are kept too, so a later change to the shift does not change the record. A person can clock in only for a shift of today or yesterday. Attendance records cannot be deleted in the app, and neither can a shift or a person that has them (the person moves to former staff). Peruvian law requires keeping them for five years; Equipara has a purge for closed records older than five years, with their corrections, but it does not run on its own yet: today the records are kept until Equipara runs it.',
         },
         locations: {
           title: 'Business locations',
@@ -2313,42 +2313,42 @@ export const en = {
         },
         sales: {
           title: 'Sales uploads',
-          body: 'Daily sales totals, number of customers and notes the business uploads to adjust the forecast. Horario asks for no customer names.',
+          body: 'Daily sales totals, number of customers and notes the business uploads to adjust the forecast. Equipara asks for no customer names.',
         },
         billing: {
           title: 'Billing',
-          body: 'Paddle keeps your name, email, billing address, tax id and payment details; Horario never sees a card number. Horario stores the Paddle customer and subscription ids, plan, number of locations, status and dates, and a copy of each notification Paddle sends about your purchase, which can include billing details such as country and payment method type.',
+          body: 'Paddle keeps your name, email, billing address, tax id and payment details; Equipara never sees a card number. Equipara stores the Paddle customer and subscription ids, plan, number of locations, status and dates, and a copy of each notification Paddle sends about your purchase, which can include billing details such as country and payment method type.',
         },
         usage: {
           title: 'Setup and usage',
-          body: 'Which setup steps are done, when the business first published a schedule, how many auto-schedules were run this month, referral codes and who used them, and app events: which screens and actions are used, how long auto-schedule took, how forecasts compared with what happened, and errors the app hit (the kind of error, a short message with email addresses and long numbers hidden, and where in the app code it happened). Events name the business and a code in place of the person (not your name or email), and are deleted after 13 months. To stop abuse, Horario also counts how many shift, message and billing changes each person made in the last minute, under a code in place of the person; a counter not used for a day is deleted.',
+          body: 'Which setup steps are done, when the business first published a schedule, how many auto-schedules were run this month, referral codes and who used them, and app events: which screens and actions are used, how long auto-schedule took, how forecasts compared with what happened, and errors the app hit (the kind of error, a short message with email addresses and long numbers hidden, and where in the app code it happened). Events name the business and a code in place of the person (not your name or email), and are deleted after 13 months. To stop abuse, Equipara also counts how many shift, message and billing changes each person made in the last minute, under a code in place of the person; a counter not used for a day is deleted.',
         },
       },
       device: {
         title: '3. On your device, cookies and logs',
         p1: 'Your browser or phone keeps some items for convenience, and they never leave the device: your language, tour progress, cards you hid, a team code, when you made your first schedule, notes and tasks on a shift, changes waiting to be saved, and a list of up to 200 app events (such as "sign-up started") that is not sent anywhere. Clearing the site\'s data deletes them.',
-        p2: 'On the web, Clerk uses cookies to keep you signed in. Horario uses no advertising or tracking cookies.',
-        p3: 'To suggest your location\'s country, the web host reads the country, region, city and time zone of your connection; Horario does not store your IP address. The host keeps technical logs of requests, and Horario\'s server logs record errors so they can be fixed; an error line can contain record ids or dates.',
+        p2: 'On the web, Clerk uses cookies to keep you signed in. Equipara uses no advertising or tracking cookies.',
+        p3: 'To suggest your location\'s country, the web host reads the country, region, city and time zone of your connection; Equipara does not store your IP address. The host keeps technical logs of requests, and Equipara\'s server logs record errors so they can be fixed; an error line can contain record ids or dates.',
       },
       purposes: {
         title: '4. Why we use it, and on what basis',
         p1: 'To provide the service you signed up for: sign-in, storing and showing your schedule, checking it against labor rules, the plan and its limits, and billing. Under Law 29733 (article 14.5) and the GDPR (article 6(1)(b)) this is necessary to perform the contract.',
-        p2: 'To keep Horario secure and working (preventing abuse, fixing errors) and to meet legal obligations, such as tax records kept by Paddle.',
+        p2: 'To keep Equipara secure and working (preventing abuse, fixing errors) and to meet legal obligations, such as tax records kept by Paddle.',
         p3: 'We do not use your data or your staff\'s data for advertising, do not sell it and do not use it to rate staff performance. If we ever wanted to use it for another purpose, we would ask first.',
       },
       automated: {
         title: '5. Automated suggestions',
         p1: 'Auto-assign proposes who works each shift from each person\'s role, availability, days off, hours already scheduled, the labor limits of the location and an even spread of hours. The labor check flags shifts that may break a rule.',
-        p2: 'These are suggestions: nothing is saved until a manager applies them, and the manager can change any shift. Horario builds no profile of a person beyond these schedule facts. A staff member who disagrees with a decision can ask the employer to review it.',
+        p2: 'These are suggestions: nothing is saved until a manager applies them, and the manager can change any shift. Equipara builds no profile of a person beyond these schedule facts. A staff member who disagrees with a decision can ask the employer to review it.',
       },
       recipients: {
         title: '6. Who receives the data',
-        p1: 'Only the service providers below, to run Horario, under contracts that limit them to that purpose. We share data with authorities only when the law requires it.',
+        p1: 'Only the service providers below, to run Equipara, under contracts that limit them to that purpose. We share data with authorities only when the law requires it.',
         p2: 'Before a new provider receives personal data, we add it here and tell business customers.',
       },
       processors: {
         clerk: 'Clerk, Inc. (United States): sign-in, accounts and teams.',
-        supabase: 'Supabase, Inc.: the database that stores Horario\'s data, in {databaseRegion}.',
+        supabase: 'Supabase, Inc.: the database that stores Equipara\'s data, in {databaseRegion}.',
         paddle: 'Paddle (Paddle.com Market Limited, United Kingdom; Paddle.com Inc. in the United States; Paddle.com (Canada) Ltd in Canada): checkout, payments, taxes and invoices, as merchant of record and under its own privacy notice.',
         hosting: 'Web host: {hosting}. It serves the app and its server and keeps request logs.',
       },
@@ -2368,7 +2368,7 @@ export const en = {
         title: '9. Your rights',
         p1: 'You can ask for information about how your data is used, access it (including a copy in a structured format), correct it, delete it, object to its use, and withdraw any consent you gave. Write to {contactEmail}; we may ask you to confirm who you are.',
         p2: 'Under Peru\'s Regulation (article 69) we answer within 8 business days for information requests, 20 for access and 10 for correction, deletion or objection; we may extend once by the same period and will tell you why.',
-        p3: 'If you are on a business\'s staff, your employer controls your data in Horario: ask your employer first. If you write to us, we pass your request to the employer and help them answer.',
+        p3: 'If you are on a business\'s staff, your employer controls your data in Equipara: ask your employer first. If you write to us, we pass your request to the employer and help them answer.',
         p4: 'If you are not satisfied, you can complain to Peru\'s National Personal Data Protection Authority (ANPD) at the Ministry of Justice and Human Rights, or, in the European Union, to your data protection authority.',
       },
       security: {
@@ -2378,11 +2378,11 @@ export const en = {
       },
       children: {
         title: '11. Minors',
-        p1: 'Accounts are for adults acting for a business. A business may employ young workers and enter their birth date so Horario can apply the rules for minors; the business, as employer, is responsible for the consent and protections the law requires for them.',
+        p1: 'Accounts are for adults acting for a business. A business may employ young workers and enter their birth date so Equipara can apply the rules for minors; the business, as employer, is responsible for the consent and protections the law requires for them.',
       },
       processor: {
-        title: '12. For business customers: Horario as your processor',
-        p1: 'For your staff\'s data, Horario acts only on your instructions, which are these terms and what you do in the app. It keeps the data confidential, limits access to the people who run the service, uses only the providers in section 6, and helps you answer your staff\'s requests and meet your security duties.',
+        title: '12. For business customers: Equipara as your processor',
+        p1: 'For your staff\'s data, Equipara acts only on your instructions, which are these terms and what you do in the app. It keeps the data confidential, limits access to the people who run the service, uses only the providers in section 6, and helps you answer your staff\'s requests and meet your security duties.',
         p2: 'We tell you about a security incident affecting your data without undue delay. When the agreement ends, we return the data on request and then delete it within {deletionDays} days.',
         p3: 'This section summarizes our processing commitments under Law 29733, its Regulation and article 28 of the GDPR. A full data processing agreement is available on request at {contactEmail}.',
       },

@@ -70,7 +70,7 @@ function useUserInfoAuth(): UserInfo {
 
 function useUserInfoBypass(): UserInfo {
   return {
-    email: process.env.EXPO_PUBLIC_USER_ID ?? 'dev@horario.app',
+    email: process.env.EXPO_PUBLIC_USER_ID ?? 'dev@equipara.app',
     displayName: '',
     initials: 'DV',
     isLoaded: true,

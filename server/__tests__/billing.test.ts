@@ -68,10 +68,10 @@ const live: Row = { status: 'active', payment_provider: 'paddle', paddle_custome
 describe('createCheckoutSession', () => {
   it('asks Paddle for the chosen price, one per location, for the session account, signed', async () => {
     const { client, filters } = fakeClient({ status: 'active', payment_provider: null, paddle_customer_id: null, paddle_subscription_id: null, quantity: null }, 3);
-    const paddle = fakePaddle(201, { id: 'txn_01', checkout: { url: 'https://horario.app/pay?_ptxn=txn_01' } });
+    const paddle = fakePaddle(201, { id: 'txn_01', checkout: { url: 'https://equipara.app/pay?_ptxn=txn_01' } });
     const result = await createCheckoutSession(client, CTX, { tier: 'pro', billingInterval: 'year', accountId: 'org_victim' }, { config: CONFIG, fetchImpl: paddle.fetchImpl });
 
-    expect(result).toEqual({ status: 200, body: { checkoutUrl: 'https://horario.app/pay?_ptxn=txn_01', transactionId: 'txn_01', quantity: 3 } });
+    expect(result).toEqual({ status: 200, body: { checkoutUrl: 'https://equipara.app/pay?_ptxn=txn_01', transactionId: 'txn_01', quantity: 3 } });
     expect(paddle.sent).toHaveLength(1);
     const [request] = paddle.sent;
     expect([request.method, request.url]).toEqual(['POST', 'https://sandbox-api.paddle.com/transactions']);
@@ -85,7 +85,7 @@ describe('createCheckoutSession', () => {
 
   it('charges one location when the business has not set one up yet, and reuses a known Paddle customer', async () => {
     const { client } = fakeClient({ status: 'cancelled', payment_provider: 'paddle', paddle_customer_id: CUSTOMER, paddle_subscription_id: SUB, quantity: 1 }, 0);
-    const paddle = fakePaddle(201, { id: 'txn_02', checkout: { url: 'https://horario.app/pay?_ptxn=txn_02' } });
+    const paddle = fakePaddle(201, { id: 'txn_02', checkout: { url: 'https://equipara.app/pay?_ptxn=txn_02' } });
     await createCheckoutSession(client, CTX, { tier: 'esencial' }, { config: CONFIG, fetchImpl: paddle.fetchImpl });
     expect(paddle.sent[0].body).toMatchObject({ items: [{ price_id: 'pri_01aaaaaaaaaaaaaaaaaaaaaaaa', quantity: 1 }], customer_id: CUSTOMER });
   });

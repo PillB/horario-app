@@ -84,7 +84,7 @@ export const JURISDICTIONS: readonly JurisdictionInfo[] = [
 
   // Canada and Australia
   J({ code: 'CA', name: 'Federally regulated (Canada Labour Code)', country: 'CA', region: FEDERAL_REGION, timeZone: 'America/Toronto' }),
-  J({ code: 'CA-OTHER', name: 'Canada (province without rules in Horario)', country: 'CA', timeZone: 'America/Toronto' }),
+  J({ code: 'CA-OTHER', name: 'Canada (province without rules in Equipara)', country: 'CA', timeZone: 'America/Toronto' }),
   J({ code: 'CA-ON', name: 'Ontario', country: 'CA', region: 'ON', timeZone: 'America/Toronto' }),
   J({ code: 'CA-QC', name: 'Quebec', country: 'CA', region: 'QC', timeZone: 'America/Toronto' }),
   J({ code: 'CA-BC', name: 'British Columbia', country: 'CA', region: 'BC', timeZone: 'America/Vancouver' }),

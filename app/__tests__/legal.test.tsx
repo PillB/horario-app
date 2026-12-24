@@ -85,7 +85,7 @@ describe.each(LOCALES)('legal pages in %s', (lang, locale, pendingWord) => {
     const { LEGAL_SECTIONS } = legal();
     const tree = render(React.createElement(loadScreen(file)));
     const titleNode = tree.root.findAll((node) => node.type === 'title');
-    expect(titleNode.map((node) => node.props.children)).toEqual([`${at(locale, `legal.${doc}.pageTitle`)} · Horario`]);
+    expect(titleNode.map((node) => node.props.children)).toEqual([`${at(locale, `legal.${doc}.pageTitle`)} · Equipara`]);
 
     const text = textOf(tree);
     const missingSections = LEGAL_SECTIONS[doc].map((s) => at(locale, `legal.${doc}.${s.id}.title`) as string).filter((title) => !text.includes(title));

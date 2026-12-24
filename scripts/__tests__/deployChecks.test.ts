@@ -41,12 +41,12 @@ const jwt = (role: string) =>
 const GOOD: Record<string, string> = {
   EXPO_PUBLIC_SUPABASE_URL: 'https://abcdefghij.supabase.co',
   EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon'),
-  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('live', 'clerk.horario.app'),
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('live', 'clerk.equipara.app'),
   EXPO_PUBLIC_APP_ENV: 'production',
-  EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app',
-  EXPO_PUBLIC_SECURE_PROXY_URL: 'https://horario.app/api/secure-proxy',
-  CLERK_JWKS_URL: 'https://clerk.horario.app/.well-known/jwks.json',
-  CLERK_AUTHORIZED_PARTIES: 'https://horario.app,https://www.horario.app',
+  EXPO_PUBLIC_APP_ORIGIN: 'https://equipara.app',
+  EXPO_PUBLIC_SECURE_PROXY_URL: 'https://equipara.app/api/secure-proxy',
+  CLERK_JWKS_URL: 'https://clerk.equipara.app/.well-known/jwks.json',
+  CLERK_AUTHORIZED_PARTIES: 'https://equipara.app,https://www.equipara.app',
   // A Secret: vercel pull brings it back empty.
   SUPABASE_SERVICE_ROLE_KEY: '',
 };
@@ -63,6 +63,18 @@ describe('the CSP against the Production environment (CHG-146)', () => {
   const withHost = (csp: string, host: string) =>
     csp.replace('script-src ', `script-src https://${host} `).replace('connect-src ', `connect-src https://${host} `);
 
+  it('knows which look-alike domains are not ours, and never flags ours or a longer name', () => {
+    expect(deploy.notOurDomain('horario.app')).toBe('horario.app');
+    expect(deploy.notOurDomain('clerk.horario.app')).toBe('horario.app');
+    expect(deploy.notOurDomain('WWW.Equipara.com.')).toBe('equipara.com');
+    expect(deploy.notOurDomain('horario-app.vercel.app')).toBe('horario-app.vercel.app');
+    expect(deploy.notOurDomain('equipara.app')).toBeNull();
+    expect(deploy.notOurDomain('clerk.equipara.app')).toBeNull();
+    expect(deploy.notOurDomain('equipara.dev')).toBeNull();
+    expect(deploy.notOurDomain('myhorario.app')).toBeNull();
+    expect(deploy.notOurDomain('notequipara.com')).toBeNull();
+  });
+
   it('finds the CSP in vercel.json, and it no longer trusts clerk.horario.app', () => {
     expect(repoCsp).toMatch(/^default-src 'self'/);
     // horario.app belongs to another company (DEPLOY_PRODUCTION.md); its clerk host was in script-src.
@@ -72,8 +84,8 @@ describe('the CSP against the Production environment (CHG-146)', () => {
 
   it('refuses the repository CSP for a production Clerk host until that host is added', () => {
     const errors = deploy.checkProductionEnv(GOOD, { csp: repoCsp });
-    expect(errors).toEqual([expect.stringContaining('does not allow https://clerk.horario.app')]);
-    expect(deploy.checkProductionEnv(GOOD, { csp: withHost(repoCsp!, 'clerk.horario.app') })).toEqual([]);
+    expect(errors).toEqual([expect.stringContaining('does not allow https://clerk.equipara.app')]);
+    expect(deploy.checkProductionEnv(GOOD, { csp: withHost(repoCsp!, 'clerk.equipara.app') })).toEqual([]);
   });
 
   it('accepts a development Clerk instance through the *.clerk.accounts.dev wildcard', () => {
@@ -85,12 +97,12 @@ describe('the CSP against the Production environment (CHG-146)', () => {
   });
 
   it('refuses a Clerk host in the CSP that is not the configuration\'s own', () => {
-    const csp = withHost(withHost(repoCsp!, 'clerk.horario.app'), 'clerk.someone-else.com');
+    const csp = withHost(withHost(repoCsp!, 'clerk.equipara.app'), 'clerk.someone-else.com');
     expect(deploy.checkProductionEnv(GOOD, { csp })).toEqual([expect.stringContaining('https://clerk.someone-else.com')]);
   });
 
   it('refuses a Supabase project the CSP does not allow, and a missing CSP', () => {
-    const csp = withHost(repoCsp!, 'clerk.horario.app').replace(' https://*.supabase.co', '');
+    const csp = withHost(repoCsp!, 'clerk.equipara.app').replace(' https://*.supabase.co', '');
     expect(deploy.checkProductionEnv(GOOD, { csp }).join('\n')).toContain('https://abcdefghij.supabase.co in connect-src');
     expect(deploy.checkProductionEnv(GOOD, { csp: null })).toEqual([expect.stringContaining('no Content-Security-Policy')]);
   });
@@ -109,13 +121,19 @@ describe('checkProductionEnv', () => {
     ['the JWKS URL missing', { CLERK_JWKS_URL: '' }, 'CLERK_JWKS_URL'],
     ['authorized parties missing', { CLERK_AUTHORIZED_PARTIES: '' }, 'CLERK_AUTHORIZED_PARTIES'],
     ['a staging app env', { EXPO_PUBLIC_APP_ENV: 'staging' }, 'EXPO_PUBLIC_APP_ENV'],
-    ['an origin with a path', { EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app/app' }, 'EXPO_PUBLIC_APP_ORIGIN'],
-    ['an http origin', { EXPO_PUBLIC_APP_ORIGIN: 'http://horario.app' }, 'EXPO_PUBLIC_APP_ORIGIN'],
+    ['an origin with a path', { EXPO_PUBLIC_APP_ORIGIN: 'https://equipara.app/app' }, 'EXPO_PUBLIC_APP_ORIGIN'],
+    ['an http origin', { EXPO_PUBLIC_APP_ORIGIN: 'http://equipara.app' }, 'EXPO_PUBLIC_APP_ORIGIN'],
     ['a proxy on another origin', { EXPO_PUBLIC_SECURE_PROXY_URL: 'https://horario-app.vercel.app/api/secure-proxy' }, 'EXPO_PUBLIC_SECURE_PROXY_URL'],
     ['the origin not authorized in Clerk', { CLERK_AUTHORIZED_PARTIES: 'https://horario-app.vercel.app' }, 'CLERK_AUTHORIZED_PARTIES'],
+    // Domains that are not ours (CHG-152): horario.app is another company's product, equipara.com is a
+    // domain seller's listing, horario-app.vercel.app serves an unrelated app.
+    ['the origin on horario.app', { EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app', EXPO_PUBLIC_SECURE_PROXY_URL: '/api/secure-proxy', CLERK_AUTHORIZED_PARTIES: 'https://horario.app' }, 'not ours'],
+    ['the origin on equipara.com', { EXPO_PUBLIC_APP_ORIGIN: 'https://www.equipara.com', EXPO_PUBLIC_SECURE_PROXY_URL: '/api/secure-proxy', CLERK_AUTHORIZED_PARTIES: 'https://www.equipara.com' }, 'not ours'],
+    ['an authorized party on horario-app.vercel.app', { CLERK_AUTHORIZED_PARTIES: 'https://equipara.app,https://horario-app.vercel.app' }, 'horario-app.vercel.app'],
+    ['a Clerk key on clerk.horario.app', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('live', 'clerk.horario.app'), CLERK_JWKS_URL: 'https://clerk.horario.app/.well-known/jwks.json' }, 'clerk.horario.app'],
     ['a local Supabase', { EXPO_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321' }, 'EXPO_PUBLIC_SUPABASE_URL'],
     ['the service_role key as the public key', { EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('service_role') }, 'service_role'],
-    ['a Clerk development key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'clerk.horario.app') }, 'pk_test_'],
+    ['a Clerk development key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk('test', 'clerk.equipara.app') }, 'pk_test_'],
     ['a JWKS URL from another Clerk instance', { CLERK_JWKS_URL: 'https://fond-cat-12.clerk.accounts.dev/.well-known/jwks.json' }, 'publishable key belongs to'],
     ['something that is not a Clerk key', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: fake('sk', 'live', 'abc') }, 'publishable key'],
     ['dev auth left on', { HORARIO_INSECURE_DEV_AUTH: '1' }, 'HORARIO_INSECURE_DEV_AUTH'],
@@ -159,7 +177,7 @@ describe('checkProductionEnv', () => {
   });
 
   it('decodes the Frontend API host from a Clerk publishable key', () => {
-    expect(deploy.clerkKeyHost(pk('live', 'clerk.horario.app'))).toEqual({ mode: 'live', host: 'clerk.horario.app' });
+    expect(deploy.clerkKeyHost(pk('live', 'clerk.equipara.app'))).toEqual({ mode: 'live', host: 'clerk.equipara.app' });
     expect(deploy.clerkKeyHost('pk_live_bm90LWEta2V5')).toBeNull();
   });
 
@@ -174,7 +192,7 @@ describe('parseDotenv', () => {
   it('reads what vercel pull writes, escapes and empty Secrets included', () => {
     const text = [
       '# Created by Vercel CLI',
-      'EXPO_PUBLIC_APP_ORIGIN="https://horario.app"',
+      'EXPO_PUBLIC_APP_ORIGIN="https://equipara.app"',
       'MULTI="line one\\nline two"',
       'SUPABASE_SERVICE_ROLE_KEY=""',
       "SINGLE='quoted'",
@@ -183,7 +201,7 @@ describe('parseDotenv', () => {
       'not a variable',
     ].join('\n');
     expect(deploy.parseDotenv(text)).toEqual({
-      EXPO_PUBLIC_APP_ORIGIN: 'https://horario.app',
+      EXPO_PUBLIC_APP_ORIGIN: 'https://equipara.app',
       MULTI: 'line one\nline two',
       SUPABASE_SERVICE_ROLE_KEY: '',
       SINGLE: 'quoted',
@@ -267,19 +285,19 @@ describe('waitForCommit', () => {
   it('waits through an older commit until the site names this one', async () => {
     const seen = [{ commit: 'd'.repeat(40) }, { commit: 'd'.repeat(40) }, { commit: SHA }];
     const fetchImpl = jest.fn(async () => answer(seen.shift()));
-    const result = await deploy.waitForCommit('https://horario.app/', SHA, { attempts: 5, intervalMs: 0, fetchImpl: fetchImpl as unknown as typeof fetch, pause });
+    const result = await deploy.waitForCommit('https://equipara.app/', SHA, { attempts: 5, intervalMs: 0, fetchImpl: fetchImpl as unknown as typeof fetch, pause });
     expect(result.code).toBe(0);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
-    expect((fetchImpl.mock.calls[0] as unknown[])[0]).toBe('https://horario.app/deployment.json');
+    expect((fetchImpl.mock.calls[0] as unknown[])[0]).toBe('https://equipara.app/deployment.json');
   });
 
   it('exits 1 when the site keeps another commit, 2 when it cannot be read', async () => {
-    const other = await deploy.waitForCommit('https://horario.app', SHA, { attempts: 2, intervalMs: 0, fetchImpl: (async () => answer({ commit: null })) as unknown as typeof fetch, pause });
+    const other = await deploy.waitForCommit('https://equipara.app', SHA, { attempts: 2, intervalMs: 0, fetchImpl: (async () => answer({ commit: null })) as unknown as typeof fetch, pause });
     expect(other).toMatchObject({ code: 1, seen: null });
-    const down = await deploy.waitForCommit('https://horario.app', SHA, { attempts: 2, intervalMs: 0, fetchImpl: (async () => { throw new Error('ECONNREFUSED'); }) as unknown as typeof fetch, pause });
+    const down = await deploy.waitForCommit('https://equipara.app', SHA, { attempts: 2, intervalMs: 0, fetchImpl: (async () => { throw new Error('ECONNREFUSED'); }) as unknown as typeof fetch, pause });
     expect(down.code).toBe(2);
     expect(down.detail).toContain('ECONNREFUSED');
-    const html = await deploy.waitForCommit('https://horario.app', SHA, { attempts: 1, intervalMs: 0, fetchImpl: (async () => answer('<html>', 200)) as unknown as typeof fetch, pause });
+    const html = await deploy.waitForCommit('https://equipara.app', SHA, { attempts: 1, intervalMs: 0, fetchImpl: (async () => answer('<html>', 200)) as unknown as typeof fetch, pause });
     expect(html.code).toBe(2);
   });
 

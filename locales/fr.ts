@@ -220,7 +220,7 @@ export const fr = {
       sectionTitle: 'Gestion des employés',
       sectionSubtitle: "Suivez les compétences, l'adéquation au rôle et les disponibilités pour affecter les bonnes personnes aux bonnes équipes.",
       emptyTitle: 'Ajoutez votre premier employé ci-dessous ↓',
-      emptyDesc: "Ajoutez les personnes que vous planifiez, puis les jours et les heures où chacune peut travailler. Horario utilise ces deux informations pour remplir la semaine.",
+      emptyDesc: "Ajoutez les personnes que vous planifiez, puis les jours et les heures où chacune peut travailler. Equipara utilise ces deux informations pour remplir la semaine.",
       addCardTitle: 'Ajouter un employé',
       addCardSubtitle: "Créez un profil d'employé avec rôle et compétences.",
       nameLabel: 'Nom',
@@ -532,7 +532,7 @@ export const fr = {
 
   // ─── Auth screens ──────────────────────────────────────────────────────────
   auth: {
-    appName: 'Horario',
+    appName: 'Equipara',
     tagline: 'Des plannings équitables, vérifiés selon le droit du travail.',
     signIn: {
       title: 'Bon retour',
@@ -668,7 +668,7 @@ export const fr = {
   },
   overview: {
     step1: {
-      title: 'Bienvenue sur Horario',
+      title: 'Bienvenue sur Equipara',
       desc: 'Voici votre tableau de bord — consultez d\'un coup d\'œil l\'état de votre planification, les prochains quarts et les lacunes en personnel.',
     },
     step2: {
@@ -694,7 +694,7 @@ export const fr = {
     },
     step2: {
       title: 'Définir les disponibilités',
-      desc: 'Indiquez à Horario quand vos membres d\'équipe sont disponibles — jour de la semaine, heure de début et heure de fin.',
+      desc: 'Indiquez à Equipara quand vos membres d\'équipe sont disponibles — jour de la semaine, heure de début et heure de fin.',
     },
     step3: {
       title: 'Créer un modèle de quart',
@@ -702,7 +702,7 @@ export const fr = {
     },
     step4: {
       title: 'Attribuer votre premier quart',
-      desc: 'Choisissez un travailleur, un modèle, saisissez une date et publiez. Horario valide automatiquement la disponibilité et la correspondance de rôle.',
+      desc: 'Choisissez un travailleur, un modèle, saisissez une date et publiez. Equipara valide automatiquement la disponibilité et la correspondance de rôle.',
     },
     step5: {
       title: 'Prévoir la demande',
@@ -762,7 +762,7 @@ export const fr = {
     sectionSubtitle: 'Le droit du travail dépend du lieu de travail : chaque établissement a son pays, ses règles et son fuseau horaire.',
     setupTitle: 'Où se trouve cet établissement ?',
     editTitle: 'Modifier l\'établissement',
-    setupIntro: 'Confirmez où se trouve cet établissement pour que Horario applique les bonnes règles et le bon fuseau horaire.',
+    setupIntro: 'Confirmez où se trouve cet établissement pour que Equipara applique les bonnes règles et le bon fuseau horaire.',
     detecting: 'Détection de votre pays…',
     detected: 'Pays détecté pour cet établissement : {country}. Est-ce exact ?',
     conflict: 'Votre connexion indique {ipCountry}, mais cet appareil est réglé sur {deviceCountry}. Où se trouve cet établissement ?',
@@ -796,7 +796,7 @@ export const fr = {
     rulesApplied: 'Règles appliquées : {name}',
     rulesGeneric: 'Règles de base génériques',
     rulesEu: 'Union européenne (directive sur le temps de travail)',
-    baselineNote: 'Horario n\'a que des règles de base pour ce pays. Vérifiez-les avant de vous y fier.',
+    baselineNote: 'Equipara n\'a que des règles de base pour ce pays. Vérifiez-les avant de vous y fier.',
     save: 'Confirmer et enregistrer',
     saveA11y: 'Confirmer et enregistrer cet établissement',
     saveHint: 'Enregistre le pays, les règles et le fuseau horaire de cet établissement',
@@ -878,7 +878,7 @@ export const fr = {
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',
     setupTitle: 'Set up a location to check labor rules',
-    setupBody: 'Labor rules depend on where the work happens. Add your business location and Horario will check rest, hours and breaks for each week.',
+    setupBody: 'Labor rules depend on where the work happens. Add your business location and Equipara will check rest, hours and breaks for each week.',
     setupAction: 'Set up a location',
     setupActionHint: 'Opens your profile, where you add business locations',
     citeA11y: 'Source: {source}',

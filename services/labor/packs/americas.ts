@@ -341,7 +341,7 @@ export const AMERICAS: Record<string, RulePack> = {
   'CA-OTHER': {
     code: 'CA-OTHER',
     currency: 'CAD',
-    baselineOnly: 'Your province\'s employment standards law applies here; the Canada Labour Code covers only federally regulated employers (choose that option if your business is one). Horario has no pack for this province yet: conservative generic limits are shown as warnings; set your local rules.',
+    baselineOnly: 'Your province\'s employment standards law applies here; the Canada Labour Code covers only federally regulated employers (choose that option if your business is one). Equipara has no pack for this province yet: conservative generic limits are shown as warnings; set your local rules.',
     restBetweenShifts: { minHours: 11, verdict: 'warning', cite: { source: 'Generic conservative default', confidence: 'low' } },
     dailyTotalMax: { hours: 8, verdict: 'warning', cite: { source: 'Generic conservative default', confidence: 'low' } },
     weeklyMax: { hours: 48, verdict: 'warning', cite: { source: 'Generic conservative default', confidence: 'low' } },
@@ -377,7 +377,7 @@ export const AMERICAS: Record<string, RulePack> = {
     weeklyOrdinaryMax: { hours: 48, cite: { source: 'Constitución art. 25', url: 'https://www.gob.pe/institucion/presidencia/informes-publicaciones/196158-constitucion-politica-del-peru', confidence: 'high' } },
     breaks: {
       triggers: [{ afterHours: 6, minMinutes: 45 }], verdict: 'warning',
-      cite: { source: 'D.S. 007-2002-TR art. 7 (refrigerio ≥ 45 min in continuous schedules). The 6 h trigger is Horario\'s default, not law.', confidence: 'medium' },
+      cite: { source: 'D.S. 007-2002-TR art. 7 (refrigerio ≥ 45 min in continuous schedules). The 6 h trigger is Equipara\'s default, not law.', confidence: 'medium' },
     },
     // Not a surcharge on actual pay: a night worker's pay may not be below the
     // RMV plus 35% (SERVIR Informe Técnico 0947-2021 reads it the same way).

@@ -59,7 +59,7 @@ describe('providers', () => {
 
   it('email: the row id is the Idempotency-Key', async () => {
     const fetchImpl = jest.fn().mockResolvedValue(okResponse({ id: 'em_1' }));
-    const provider = emailProvider({ EMAIL_API_KEY: 'k', EMAIL_FROM: 'Horario <no-reply@horario.app>' }, fetchImpl);
+    const provider = emailProvider({ EMAIL_API_KEY: 'k', EMAIL_FROM: 'Horario <no-reply@equipara.app>' }, fetchImpl);
     expect(await provider.send?.({ idempotencyKey: 'row-2', to, text: 'Hi', subject: 'New shift', langCode: 'en' })).toEqual({ ok: true, providerMessageId: 'em_1' });
     expect(fetchImpl.mock.calls[0][1].headers['Idempotency-Key']).toBe('row-2');
   });

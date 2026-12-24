@@ -26,7 +26,7 @@
 # Settings (environment):
 #   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID   Vercel access and project
 #   SUPABASE_ACCESS_TOKEN, SUPABASE_PROD_PROJECT_REF, SUPABASE_DB_PASSWORD   production database
-#   HORARIO_PRODUCTION_URL                           the live site, like https://horario.app
+#   HORARIO_PRODUCTION_URL                           the live site, like https://equipara.app
 #   VERCEL_AUTOMATION_BYPASS_SECRET (optional)       to check a protected deployment URL
 # Overrides, each said out loud when used:
 #   HORARIO_DEPLOY_ANY_COMMIT=1   deploy what is checked out (a rollback)

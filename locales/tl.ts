@@ -209,7 +209,7 @@ export const tl = {
       sectionTitle: 'Pamamahala ng manggagawa',
       sectionSubtitle: 'Subaybayan ang kasanayan, angkop na tungkulin, at availability para ilagay ang tamang tao sa tamang shift.',
       emptyTitle: 'Magdagdag ng iyong unang manggagawa sa ibaba ↓',
-      emptyDesc: 'Idagdag ang mga taong isinasama mo sa schedule, pagkatapos ang mga araw at oras na puwedeng magtrabaho ang bawat isa. Ginagamit ng Horario ang dalawang ito para punan ang linggo.',
+      emptyDesc: 'Idagdag ang mga taong isinasama mo sa schedule, pagkatapos ang mga araw at oras na puwedeng magtrabaho ang bawat isa. Ginagamit ng Equipara ang dalawang ito para punan ang linggo.',
       addCardTitle: 'Magdagdag ng manggagawa',
       addCardSubtitle: 'Lumikha ng profile ng manggagawa na may tungkulin at kasanayan.',
       nameLabel: 'Pangalan',
@@ -519,7 +519,7 @@ export const tl = {
   },
 
   auth: {
-    appName: 'Horario',
+    appName: 'Equipara',
     tagline: 'Patas na iskedyul, sinusuri ayon sa batas paggawa.',
     signIn: {
       title: 'Maligayang pagbabalik',
@@ -652,7 +652,7 @@ export const tl = {
   },
   overview: {
     step1: {
-      title: 'Maligayang pagdating sa Horario',
+      title: 'Maligayang pagdating sa Equipara',
       desc: 'Ito ang iyong Home dashboard — tingnan ang iyong kalusugan ng iskedyul, mga paparating na shift, at mga agwat sa kawani sa isang tingin.',
     },
     step2: {
@@ -678,7 +678,7 @@ export const tl = {
     },
     step2: {
       title: 'Itakda ang Availability',
-      desc: 'Sabihin sa Horario kung kailan available ang iyong mga miyembro ng koponan — araw ng linggo, oras ng simula, at oras ng pagtatapos.',
+      desc: 'Sabihin sa Equipara kung kailan available ang iyong mga miyembro ng koponan — araw ng linggo, oras ng simula, at oras ng pagtatapos.',
     },
     step3: {
       title: 'Lumikha ng Shift Template',
@@ -686,7 +686,7 @@ export const tl = {
     },
     step4: {
       title: 'Italaga ang Iyong Unang Shift',
-      desc: 'Pumili ng manggagawa, pumili ng template, maglagay ng petsa, at mag-publish. Awtomatikong bine-validate ng Horario ang availability at pagtutugma ng papel.',
+      desc: 'Pumili ng manggagawa, pumili ng template, maglagay ng petsa, at mag-publish. Awtomatikong bine-validate ng Equipara ang availability at pagtutugma ng papel.',
     },
     step5: {
       title: 'Hulaan ang Demand',
@@ -746,7 +746,7 @@ export const tl = {
     sectionSubtitle: 'Sinusunod ng mga batas sa paggawa ang lugar ng trabaho, kaya may sariling bansa, patakaran at time zone ang bawat lokasyon.',
     setupTitle: 'Nasaan ang lokasyong ito?',
     editTitle: 'I-edit ang lokasyon',
-    setupIntro: 'Kumpirmahin kung nasaan ang lokasyong ito para mailapat ng Horario ang tamang patakaran sa paggawa at time zone.',
+    setupIntro: 'Kumpirmahin kung nasaan ang lokasyong ito para mailapat ng Equipara ang tamang patakaran sa paggawa at time zone.',
     detecting: 'Tinutukoy ang iyong bansa…',
     detected: 'Sa tingin namin ay nasa {country} ang lokasyong ito. Tama ba?',
     conflict: 'Ayon sa iyong koneksyon ay {ipCountry}, pero naka-set ang device na ito sa {deviceCountry}. Nasaan ang lokasyong ito?',
@@ -780,7 +780,7 @@ export const tl = {
     rulesApplied: 'Mga patakarang inilapat: {name}',
     rulesGeneric: 'Pangkalahatang batayang patakaran',
     rulesEu: 'European Union (Working Time Directive)',
-    baselineNote: 'Mga batayang patakaran lang ang mayroon ang Horario para sa bansang ito. Suriin muna bago umasa sa mga ito.',
+    baselineNote: 'Mga batayang patakaran lang ang mayroon ang Equipara para sa bansang ito. Suriin muna bago umasa sa mga ito.',
     save: 'Kumpirmahin at i-save',
     saveA11y: 'Kumpirmahin at i-save ang lokasyong ito',
     saveHint: 'Sine-save ang bansa, mga patakaran at time zone ng lokasyong ito',
@@ -862,7 +862,7 @@ export const tl = {
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',
     setupTitle: 'Set up a location to check labor rules',
-    setupBody: 'Labor rules depend on where the work happens. Add your business location and Horario will check rest, hours and breaks for each week.',
+    setupBody: 'Labor rules depend on where the work happens. Add your business location and Equipara will check rest, hours and breaks for each week.',
     setupAction: 'Set up a location',
     setupActionHint: 'Opens your profile, where you add business locations',
     citeA11y: 'Source: {source}',

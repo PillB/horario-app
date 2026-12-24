@@ -129,11 +129,43 @@ function checkRequired(env, errors) {
   }
 }
 
+/**
+ * Domains that look like this product's but belong to others (CHG-152). horario.app is Horário.app, a
+ * scheduling product for salons (setup finding HOR-03); equipara.com is a domain seller's listing
+ * (HOR-09); horario-app.vercel.app serves an unrelated app. Ours are equipara.app (main) and
+ * equipara.dev (redirect only), registered 2026-12-12. A host on this list in the origin, the Clerk
+ * authorized parties, the Clerk key or the JWKS URL would send users or tokens to someone else.
+ */
+const NOT_OUR_DOMAINS = ['horario.app', 'equipara.com', 'horario-app.vercel.app'];
+
+function notOurDomain(host) {
+  const h = String(host || '').toLowerCase().replace(/\.$/, '');
+  return NOT_OUR_DOMAINS.find((d) => h === d || h.endsWith(`.${d}`)) || null;
+}
+
+function checkForeignHosts(env, errors) {
+  const named = [
+    ['EXPO_PUBLIC_APP_ORIGIN', [env.EXPO_PUBLIC_APP_ORIGIN]],
+    ['CLERK_AUTHORIZED_PARTIES', (env.CLERK_AUTHORIZED_PARTIES || '').split(',')],
+    ['CLERK_JWKS_URL', [env.CLERK_JWKS_URL]],
+  ];
+  for (const [name, values] of named) {
+    for (const value of values) {
+      const url = httpsUrl(String(value || '').trim());
+      const owner = url && notOurDomain(url.hostname);
+      if (owner) errors.push(`${name} names ${url.hostname}, which is not ours (${owner} belongs to someone else). Use equipara.app.`);
+    }
+  }
+  const clerk = clerkKeyHost(env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const owner = clerk && notOurDomain(clerk.host);
+  if (owner) errors.push(`EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY points at ${clerk.host}, which is not ours (${owner} belongs to someone else). Use the key of the Clerk instance on equipara.app.`);
+}
+
 function checkOrigin(env, errors) {
   const origin = (env.EXPO_PUBLIC_APP_ORIGIN || '').replace(/\/$/, '');
   const url = httpsUrl(origin);
   if (origin && (!url || url.origin !== origin)) {
-    errors.push(`EXPO_PUBLIC_APP_ORIGIN must be an https origin with no path, like https://horario.app (got "${origin}").`);
+    errors.push(`EXPO_PUBLIC_APP_ORIGIN must be an https origin with no path, like https://equipara.app (got "${origin}").`);
   }
   const proxy = env.EXPO_PUBLIC_SECURE_PROXY_URL;
   if (isSet(proxy) && proxy !== '/api/secure-proxy' && proxy !== `${origin}/api/secure-proxy`) {
@@ -266,6 +298,7 @@ function checkProductionEnv(env, { allowTestKeys = false, csp } = {}) {
     errors.push(`EXPO_PUBLIC_APP_ENV is "${env.EXPO_PUBLIC_APP_ENV}"; it must be "production".`);
   }
   checkOrigin(env, errors);
+  checkForeignHosts(env, errors);
   checkSupabase(env, errors);
   checkClerk(env, errors, allowTestKeys);
   checkPaddle(env, errors, allowTestKeys);
@@ -456,6 +489,7 @@ module.exports = {
   FORBIDDEN_IN_PRODUCTION,
   parseDotenv,
   clerkKeyHost,
+  notOurDomain,
   cspFromVercelJson,
   checkProductionEnv,
   checkHealth,
