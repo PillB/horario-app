@@ -48,10 +48,17 @@ export const addWorker = async (page: Page, name: string, role: string) => {
   await expect(page.getByTestId('worker-success-msg')).toContainText(name);
 };
 
+/**
+ * Adds a template and waits for the server's answer, not only the row: the list shows a new
+ * template before the save returns (optimistic), so a test that went on at once could catch this
+ * save's late answer while waiting for its own next upsertShiftTemplate (PR 97, SC-4).
+ */
 export const addTemplate = async (page: Page, name: string, role: string) => {
   await page.getByLabel('Template name').fill(name);
   await page.getByLabel('Template role').fill(role);
+  const saved = proxyResponse(page, 'upsertShiftTemplate');
   await page.getByTestId('add-template-btn').click();
+  expect((await saved).status()).toBe(200);
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 };
 
