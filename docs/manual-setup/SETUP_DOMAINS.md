@@ -13,7 +13,18 @@ Both TLDs are on the browsers' HSTS preload list, so they work over HTTPS only. 
 
 Every step here is in the Cloudflare dashboard (dash.cloudflare.com, the account that holds the two zones) or the Clerk dashboard. No token is created and nothing is pasted into a chat. A check at the end of each step is read-only.
 
-## 1. Now, whatever the host
+## 0. Move both domains into the "horario" account first
+
+The two zones and their registrations were bought in the **gylio** account. Each project keeps its own Cloudflare account, so they move to **horario** (account created 2026-12-24, id `12bafcc50c6eab61141d36cb48df3ab9`). Cloudflare: a Registrar domain moves between accounts only when both accounts confirm; it must be more than 10 days old (both were registered 2026-12-12), DNSSEC must be off, the domain must already be added as a website on a plan in the target account, the gaining account approves by email within five days, **all configuration in the source account is lost**, and the registration is transfer-locked for 30 days after the move (developers.cloudflare.com/registrar/account-options/inter-account-transfer, read 2026-12-24).
+
+1. Switch to the **horario** account → Add a domain → `equipara.app` → Free plan. Do the same for `equipara.dev`. Both stay "Pending" until the move; that is expected.
+2. Switch to **gylio** → Domain Registration → Manage Domains → `equipara.app` → Manage → Configuration → move to another account, with the horario account id above. Same for `equipara.dev`.
+3. Approve each move from the email Cloudflare sends to the horario account's owner.
+4. Check: in horario both zones are Active; in gylio they show Moved Away.
+
+Do not turn on DNSSEC or add records before the move: DNSSEC blocks it, and records in gylio are lost.
+
+## 1. After the move, whatever the host
 
 ### 1.1 DNSSEC on both zones
 
