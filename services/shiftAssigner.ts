@@ -111,6 +111,13 @@ export type LaborConstraints = {
    * refused when it takes a day or week over a cap, or further over one it was already over.
    */
   overtime?: OvertimeLimits;
+  /**
+   * Hours a day after which work is overtime the law allows but prices (Peru 8 h, D.S.
+   * 007-2002-TR). Not a hard limit: the exact engine first keeps coverage and even hours,
+   * then plans as few minutes above it as it can, so it does not put one person on a
+   * morning and an afternoon shift while a coworker could take one of them (CHG-154).
+   */
+  ordinaryDailyHours?: number;
 };
 
 export type WeeklyRestDays = number | readonly { from: string; value: number }[];
@@ -138,8 +145,18 @@ export type AssignmentInput = {
    */
   templateCatalog?: ShiftTemplate[];
   workers: Worker[];
-  /** Already-committed roster entries (any date) used for overlap + fairness checks. */
+  /**
+   * Already-committed roster entries (any date) used for overlap + fairness checks. A stored
+   * shift on a run date and template also fills one of that template's positions (CHG-154):
+   * a run on a week that is already partly scheduled only fills what is still open.
+   */
   existingRoster: Shift[];
+  /**
+   * The location the run schedules for (the roster's location id). A stored shift fills a
+   * position of this run only when it is at this location or either location is '' (no
+   * location). Omitted: every stored shift on the slot counts.
+   */
+  coverageLocation?: string;
   /**
    * Business time zone (IANA, e.g. "Europe/Madrid"). Dates and template/availability
    * times are wall-clock times in this zone. Throws RangeError when it is not a valid
@@ -184,7 +201,7 @@ export type CoverageShortfall = {
   date: string;
   /** Number of workers the template needs. */
   required: number;
-  /** Number of workers assigned to it by this run. */
+  /** Number of workers on it: stored shifts plus this run's assignments (CHG-154). */
   assigned: number;
   /** required − assigned (always ≥ 1). */
   missing: number;
@@ -339,6 +356,18 @@ export const requiredSlots = (template: ShiftTemplate): number => {
   const raw = template.coverage;
   return Number.isFinite(raw) && raw >= 1 ? Math.round(raw) : 1;
 };
+
+/**
+ * Positions of `templateId` on `date` that stored shifts already fill (CHG-154). Before,
+ * both engines filled every position again, so a second run on a scheduled week suggested a
+ * second person for every shift. A shift at another location does not fill this one's.
+ */
+export const filledBefore = (roster: readonly Shift[], date: string, templateId: string, location?: string): number =>
+  roster.reduce((n, shift) => {
+    if (shift.date !== date || shift.templateId !== templateId) return n;
+    const sameLocation = location === undefined || !location || !shift.location || shift.location === location;
+    return sameLocation ? n + 1 : n;
+  }, 0);
 
 // ─── Constraint checks ────────────────────────────────────────────────────────
 
@@ -615,9 +644,11 @@ export function assignShifts(input: AssignmentInput): AssignmentResult {
   const countFor = (templateId: string): number =>
     assigned.reduce((n, e) => (e.templateId === templateId ? n + 1 : n), 0);
 
+  const stored = (template: ShiftTemplate): number => filledBefore(existingRoster, date, template.id, input.coverageLocation);
+
   /** Fills open slots of `template` with the fairest eligible workers. */
   const fillTemplate = (template: ShiftTemplate): void => {
-    const needed = requiredSlots(template);
+    const needed = requiredSlots(template) - stored(template);
     while (countFor(template.id) < needed) {
       const roster = allEntries();
       let best: Worker | null = null;
@@ -709,7 +740,7 @@ export function assignShifts(input: AssignmentInput): AssignmentResult {
   const unassigned: CoverageShortfall[] = [];
   for (const template of templates) {
     const required = requiredSlots(template);
-    const count = countFor(template.id);
+    const count = stored(template) + countFor(template.id);
     if (count >= required) continue;
     const reasonCode = shortfallReason(template, workers, finalRoster, ctx);
     unassigned.push({

@@ -78,6 +78,12 @@ export const usePersistedList = <T extends { id: string }>(key: string, load: ()
   const [truncated, setTruncated] = useState(false);
   /** The key the state above belongs to. */
   const [stateKey, setStateKey] = useState(key);
+  /**
+   * Counts writes whose request has answered (CHG-154). A write changes the list before its
+   * request is sent, so a read keyed on the list alone (the message outbox) can run before the
+   * database committed and never again; keyed on this too, it runs once more after the answer.
+   */
+  const [writesSettled, setWritesSettled] = useState(0);
 
   // The list as last set, so a write can compare its item synchronously.
   const itemsRef = useRef<T[]>([]);
@@ -160,6 +166,7 @@ export const usePersistedList = <T extends { id: string }>(key: string, load: ()
       const left = (pending.get(id) ?? 1) - 1;
       if (left > 0) pending.set(id, left);
       else pending.delete(id);
+      setWritesSettled((n) => n + 1);
 
       if (left === 0 && stale.delete(id)) void refresh();
       else if (reloadAfterFailure) void refresh();
@@ -180,6 +187,7 @@ export const usePersistedList = <T extends { id: string }>(key: string, load: ()
     loaded: current && loaded,
     error: current ? error : null,
     truncated: current && truncated,
+    writesSettled,
     refresh,
     write,
     getItems,

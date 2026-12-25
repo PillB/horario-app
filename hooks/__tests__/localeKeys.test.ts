@@ -132,6 +132,11 @@ describe('locale keys', () => {
     expect(differ).toEqual([]);
   });
 
+  it('Spanish never says the English word "roster" (CHG-154: 38 strings did; it is "cuadrante")', () => {
+    const english = Object.entries(leaves(es)).filter(([, value]) => /\broster/i.test(String(value))).map(([key]) => key);
+    expect(english).toEqual([]);
+  });
+
   it.each(Object.keys(TRANSLATIONS))('%s translates the tab bar labels', (code) => {
     for (const key of TAB_LABEL_KEYS) {
       const value = resolve(TRANSLATIONS[code], key);

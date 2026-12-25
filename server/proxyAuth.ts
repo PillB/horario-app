@@ -192,19 +192,30 @@ export const canManageFromClaims = (claims: TokenClaims): boolean => {
 const DEV_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
+ * The fixed development tenant's session: its manager, or with HORARIO_DEV_ROLE=member a staff
+ * member of that tenant (an org member) with its own user id, so the member screens can be
+ * walked locally (CHG-154).
+ */
+function devContext(): AuthContext {
+  const configured = process.env.HORARIO_DEV_ACCOUNT_ID;
+  const id = configured && DEV_ID_RE.test(configured) ? configured : 'dev-account';
+  if (process.env.HORARIO_DEV_ROLE !== 'member') return { userId: id, accountId: id, canManage: true, insecureDev: true };
+  const member = process.env.HORARIO_DEV_USER_ID;
+  const userId = member && DEV_ID_RE.test(member) && member !== id ? member : `${id}-member`;
+  return { userId, accountId: id, canManage: false, insecureDev: true };
+}
+
+/**
  * Authenticates a request. In the explicit local insecure mode every request
  * acts as one fixed development tenant (HORARIO_DEV_ACCOUNT_ID, default
- * "dev-account"); nothing the client sends can choose the tenant.
+ * "dev-account"), as its manager or, with HORARIO_DEV_ROLE=member, as a staff
+ * member; nothing the client sends can choose the tenant or the role.
  */
 export async function authenticate(request: Request): Promise<AuthResult> {
   const jwksUrl = process.env.CLERK_JWKS_URL;
 
   if (!jwksUrl) {
-    if (insecureDevAuthEnabled()) {
-      const configured = process.env.HORARIO_DEV_ACCOUNT_ID;
-      const id = configured && DEV_ID_RE.test(configured) ? configured : 'dev-account';
-      return { ok: true, ctx: { userId: id, accountId: id, canManage: true, insecureDev: true } };
-    }
+    if (insecureDevAuthEnabled()) return { ok: true, ctx: devContext() };
     serverLog('error', 'config.missing', { detail: 'CLERK_JWKS_URL is not set; refusing request' });
     return { ok: false, status: 503, error: 'Authentication is not configured' };
   }

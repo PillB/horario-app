@@ -21,6 +21,25 @@ import { useTimeOff } from '@/hooks/useTimeOff';
 
 type WorkerRef = { id: string; name: string };
 
+/** A stored shift as the day-off notice shows it (CHG-154). */
+export type DayShift = { id: string; workerId: string; date: string; template: string; start: string; end: string; published: boolean };
+
+/** Roster shifts with their template's name and times; a shift whose template is gone is left out. */
+export const toDayShifts = (
+  roster: readonly { id: string; workerId: string; date: string; templateId: string; status: string }[],
+  templates: readonly { id: string; name: string; start: string; end: string }[],
+): DayShift[] => {
+  const byId = new Map(templates.map((tpl) => [tpl.id, tpl]));
+  return roster.flatMap((s) => {
+    const tpl = byId.get(s.templateId);
+    return tpl ? [{ id: s.id, workerId: s.workerId, date: s.date, template: tpl.name, start: tpl.start, end: tpl.end, published: s.status === 'Published' }] : [];
+  });
+};
+
+/** The stored shifts of `workerId` on `date`, earliest first. */
+export const shiftsOnDay = (shifts: readonly DayShift[], workerId: string, date: string): DayShift[] =>
+  shifts.filter((s) => s.workerId === workerId && s.date === date).sort((a, b) => a.start.localeCompare(b.start));
+
 type Props = {
   accountId: string;
   workers: readonly WorkerRef[];
@@ -31,9 +50,15 @@ type Props = {
    * time-off request, CHG-111): the Days off list reloads. 0 = nothing yet.
    */
   reloadSignal?: number;
+  /**
+   * The roster's shifts. A day off saved on a day the person is already scheduled says so and
+   * offers to remove each shift; before CHG-154 the published shift stayed with no word.
+   */
+  shifts?: readonly DayShift[];
+  onRemoveShift?: (shiftId: string) => Promise<void> | void;
 };
 
-export function TeamTools({ accountId, workers, onImported, reloadSignal = 0 }: Props) {
+export function TeamTools({ accountId, workers, onImported, reloadSignal = 0, shifts, onRemoveShift }: Props) {
   const { t } = useT();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -76,6 +101,8 @@ export function TeamTools({ accountId, workers, onImported, reloadSignal = 0 }: 
   const [date, setDate] = useState('');
   const [reason, setReason] = useState('');
   const [dayOffError, setDayOffError] = useState<string | null>(null);
+  // The day just saved; the notice shows while the person still has shifts on it.
+  const [clash, setClash] = useState<{ workerId: string; date: string } | null>(null);
 
   const handleAddDayOff = async () => {
     const trimmed = date.trim();
@@ -92,6 +119,7 @@ export function TeamTools({ accountId, workers, onImported, reloadSignal = 0 }: 
     }
     setDate('');
     setReason('');
+    setClash({ workerId: activeId, date: trimmed });
   };
 
   return (
@@ -204,6 +232,7 @@ export function TeamTools({ accountId, workers, onImported, reloadSignal = 0 }: 
           >
             <ThemedText style={styles.primaryButtonText}>{t('teamTools.dayOffAdd')}</ThemedText>
           </Pressable>
+          <DayOffClash clash={clash} workers={workers} shifts={shifts} onRemove={onRemoveShift} onKeep={() => setClash(null)} styles={styles} />
           {exceptions.length === 0 ? (
             <ThemedText style={styles.muted}>{t('teamTools.daysOffEmpty')}</ThemedText>
           ) : (
@@ -235,8 +264,63 @@ export function TeamTools({ accountId, workers, onImported, reloadSignal = 0 }: 
   );
 }
 
+const NO_SHIFTS: readonly DayShift[] = [];
+
+type ClashProps = {
+  clash: { workerId: string; date: string } | null;
+  workers: readonly WorkerRef[];
+  shifts?: readonly DayShift[];
+  onRemove?: (shiftId: string) => Promise<void> | void;
+  onKeep: () => void;
+  styles: ReturnType<typeof makeStyles>;
+};
+
+/** "Diego still has 1 shift on 2026-12-23": each shift with its own Remove, and Keep. */
+function DayOffClash({ clash, workers, shifts: all = NO_SHIFTS, onRemove, onKeep, styles }: ClashProps) {
+  const { t } = useT();
+  const shifts = clash ? shiftsOnDay(all, clash.workerId, clash.date) : [];
+  if (!clash || shifts.length === 0) return null;
+  const date = clash.date;
+  const name = workers.find((w) => w.id === clash.workerId)?.name ?? '';
+  return (
+    <View style={styles.clash} accessibilityRole="alert" testID="day-off-clash">
+      <ThemedText>{t('teamTools.dayOffClash', { name, n: String(shifts.length), date })}</ThemedText>
+      {shifts.map((s) => (
+        <View key={s.id} style={styles.rowBetween} testID={`day-off-clash-${s.id}`}>
+          <ThemedText style={styles.rowText}>
+            {t('teamTools.dayOffClashShift', { template: s.template, start: s.start, end: s.end, status: t(s.published ? 'common.published' : 'common.draft') })}
+          </ThemedText>
+          {onRemove ? (
+            <Pressable
+              onPress={() => { void onRemove(s.id); }}
+              accessibilityRole="button"
+              accessibilityLabel={t('teamTools.dayOffClashRemoveA11y', { template: s.template, date })}
+              accessibilityHint={t('teamTools.dayOffClashRemoveHint')}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              testID={`day-off-clash-remove-${s.id}`}
+            >
+              <ThemedText style={styles.secondaryButtonText}>{t('teamTools.dayOffClashRemove')}</ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
+      ))}
+      <Pressable
+        onPress={onKeep}
+        accessibilityRole="button"
+        accessibilityLabel={t('teamTools.dayOffClashKeep')}
+        accessibilityHint={t('teamTools.dayOffClashKeepHint')}
+        style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+        testID="day-off-clash-keep"
+      >
+        <ThemedText style={styles.secondaryButtonText}>{t('teamTools.dayOffClashKeep')}</ThemedText>
+      </Pressable>
+    </View>
+  );
+}
+
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    clash: { gap: 8, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.warning },
     stack: { gap: 16, marginTop: 16 },
     card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
     muted: { color: colors.textSecondary, fontSize: 14 },

@@ -241,10 +241,16 @@ export function useRosterMessages(
   workers: readonly Worker[] | undefined,
   fromWeek: string,
   onSent?: () => void,
+  /**
+   * Roster writes that have answered. The roster changes before its save is sent, so the
+   * reload it starts can run before the database has written the messages; this reloads
+   * once more after the answer (CHG-154: 15 published shifts showed "Messages to send (0)").
+   */
+  writesSettled = 0,
 ) {
   const signature = useMemo(
-    () => shifts.map((s) => `${s.id}:${s.status}:${s.notified ? 1 : 0}:${s.date}:${s.workerId}:${s.templateId}`).sort().join('|'),
-    [shifts],
+    () => `${writesSettled}#` + shifts.map((s) => `${s.id}:${s.status}:${s.notified ? 1 : 0}:${s.date}:${s.workerId}:${s.templateId}`).sort().join('|'),
+    [shifts, writesSettled],
   );
   const outbox = useMessageOutbox(fromWeek, signature);
   const sender = useOutboxSender(outbox, onSent);

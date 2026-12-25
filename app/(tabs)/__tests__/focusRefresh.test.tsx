@@ -58,6 +58,14 @@ jest.mock('@/components/locations/LocationSetupCard', () => {
   return { LocationSetupCard: () => <View testID="location-setup-card" /> };
 });
 
+// The signed-in role: unknown (null) unless a test sets it.
+let mockViewer: { canManage: boolean } | null = null;
+jest.mock('@/hooks/useStaffRequests', () => ({
+  useStaffRequests: () => ({ pendingCount: 0, viewer: mockViewer, reload: jest.fn(async () => undefined) }),
+}));
+jest.mock('@/hooks/useViewer', () => ({ useViewer: () => mockViewer }));
+jest.mock('@/components/requests/MyRequestsCard', () => ({ MyRequestsCard: () => null }));
+
 // ── Profile's data ──
 const mockRefreshPlan = jest.fn();
 jest.mock('@/hooks/useSubscription', () => ({
@@ -90,6 +98,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockFocus = null;
   mockLocationsState.locations = [];
+  mockViewer = null;
 });
 
 describe('Home on focus', () => {
@@ -114,6 +123,53 @@ describe('Home on focus', () => {
       tree.update(<HomeScreen />);
     });
     expect(hasSetupCard(tree)).toBe(false);
+    act(() => tree.unmount());
+  });
+});
+
+describe('Home error and staff view (CHG-154)', () => {
+  const texts = (tree: renderer.ReactTestRenderer) =>
+    tree.root.findAll((n) => typeof n.props.children === 'string').map((n) => n.props.children as string);
+
+  it('titles a failed load as a load error, not always a network error, and says the detail once', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<HomeScreen />);
+    });
+    const all = texts(tree);
+    expect(all).toContain('home.loadError');
+    expect(all).not.toContain('errors.networkError');
+    expect(new Set(all.filter((x) => x === 'offline')).size).toBe(1);
+    act(() => tree.unmount());
+  });
+
+  it('a member gets no location setup; a manager and an unknown role do', async () => {
+    for (const [viewer, shown] of [[null, true], [{ canManage: true }, true], [{ canManage: false }, false]] as const) {
+      mockViewer = viewer;
+      let tree!: renderer.ReactTestRenderer;
+      await act(async () => {
+        tree = renderer.create(<HomeScreen />);
+      });
+      expect(hasSetupCard(tree)).toBe(shown);
+      act(() => tree.unmount());
+    }
+  });
+
+  it('Profile gives a member the locations read-only and no plan buttons', async () => {
+    mockViewer = { canManage: false };
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<ProfileScreen />);
+    });
+    expect(mockLocationsManager).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: true }));
+    expect(tree.root.findAll((n) => n.props.accessibilityLabel === 'profile.subscription.seePlans')).toEqual([]);
+    act(() => tree.unmount());
+    mockViewer = { canManage: true };
+    await act(async () => {
+      tree = renderer.create(<ProfileScreen />);
+    });
+    expect(mockLocationsManager).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: false }));
+    expect(tree.root.findAll((n) => n.props.accessibilityLabel === 'profile.subscription.seePlans').length).toBeGreaterThan(0);
     act(() => tree.unmount());
   });
 });

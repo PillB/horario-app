@@ -224,7 +224,13 @@ const statusText = (s: ShiftSwapRequest, t: T): string =>
 
 function MyShifts({ state, viewer, team, lookup, t }: SectionProps) {
   const me = viewer.worker;
-  const mine = useMemo(() => team.shifts.filter((s) => s.workerId === me?.id).sort((a, b) => a.date.localeCompare(b.date)), [team.shifts, me?.id]);
+  // By date, then start time: two shifts on one day were in stored order, the evening first (CHG-154).
+  const mine = useMemo(() => {
+    const start = (s: DbRosterShift) => lookup.template(s.templateId)?.startTime ?? '';
+    return team.shifts
+      .filter((s) => s.workerId === me?.id)
+      .sort((a, b) => a.date.localeCompare(b.date) || start(a).localeCompare(start(b)));
+  }, [team.shifts, me?.id, lookup]);
   if (!me) return null;
   return (
     <View>
