@@ -30,6 +30,7 @@ import { useColorScheme } from '@/hooks/useColorScheme';
 import { PageTitle } from '@/components/PageTitle';
 import type { SchedulerSection } from '@/hooks/useSchedulerHandlers';
 import type { OnboardingStep } from '@/types/scheduler';
+import { labelInName } from '@/utils/labelInName';
 
 const schedulerHref = (section?: SchedulerSection): Href =>
   (section ? { pathname: '/scheduler', params: { section } } : '/scheduler') as Href;
@@ -181,7 +182,7 @@ export default function HomeScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('home.openSchedulerA11y')}
+            accessibilityLabel={labelInName(t('home.openScheduler'), t('home.openSchedulerA11y'))}
             accessibilityHint={t('home.openSchedulerHint')}
             onPress={() => router.push(schedulerHref())}
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -247,7 +248,7 @@ export default function HomeScreen() {
               <ThemedText style={styles.mutedText}>{t('home.upcomingShifts.empty')}</ThemedText>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t('home.upcomingShifts.buildFirstA11y')}
+                accessibilityLabel={labelInName(t('home.upcomingShifts.buildFirst'), t('home.upcomingShifts.buildFirstA11y'))}
                 accessibilityHint={t('home.quickActions.buildShiftsHint')}
                 onPress={() => router.push(schedulerHref('shifts'))}
                 style={styles.emptyStateCta}>
@@ -371,7 +372,7 @@ export default function HomeScreen() {
       {habitsCard.hidden ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.achievements.showA11y')}
+          accessibilityLabel={labelInName(t('home.achievements.show'), t('home.achievements.showA11y'))}
           accessibilityHint={t('home.achievements.showHint')}
           onPress={() => habitsCard.setHidden(false)}
           style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
@@ -417,7 +418,7 @@ function HomeHabits({ postingHabit, milestones, showMilestones, onOpenRoster, on
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('home.achievements.hideA11y')}
+        accessibilityLabel={labelInName(t('home.achievements.hide'), t('home.achievements.hideA11y'))}
         accessibilityHint={t('home.achievements.hideHint')}
         onPress={onHide}
         style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>

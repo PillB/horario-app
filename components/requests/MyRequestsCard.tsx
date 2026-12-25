@@ -146,7 +146,8 @@ function ClaimPicker({ state, people, t }: { state: StaffRequestsState; people: 
       <TextActionButton
         label={t('requests.me.send')}
         onPress={() => (chosen ? void state.claimMe(chosen) : undefined)}
-        accessibilityLabel={chosen ? t('requests.me.sendA11y', { name }) : t('requests.me.pickFirst')}
+        // Starts with the visible text (WCAG 2.5.3 Label in Name, CHG-155).
+        accessibilityLabel={`${t('requests.me.send')}: ${chosen ? name : t('requests.me.pickFirst')}`}
         accessibilityHint={t('requests.me.sendHint')}
         testID="claim-send"
       />

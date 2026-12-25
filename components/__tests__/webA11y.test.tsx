@@ -19,6 +19,8 @@ import { SectionNav } from '../scheduler/SectionNav';
 import { StreakCounter } from '../StreakCounter';
 import { InputField } from '../scheduler/InputField';
 import { TemplateBreakFields } from '../scheduler/TemplateBreakFields';
+import { TemplateIdPicker } from '../scheduler/TemplateIdPicker';
+import { TextActionButton } from '../scheduler/TextActionButton';
 import { WorkerIdPicker } from '../scheduler/WorkerIdPicker';
 import { WorkerLaborFields } from '../scheduler/WorkerLaborFields';
 
@@ -73,11 +75,15 @@ const switches = (node: React.ReactElement) =>
  * are not words; letters and digits are compared, case ignored, as axe does.
  */
 const words = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** Text a sighted user reads: aria-hidden decoration (a step number marker) is not part of it. */
+/**
+ * Text a sighted user reads: aria-hidden decoration (a step number marker) is not part of it.
+ * Joined with no separator, as axe joins text nodes: two block texts "Ana" and "Cook" read
+ * "AnaCook", which no label contains (round 4 found this in the browser, CHG-155).
+ */
 const visibleText = (el: Element): string =>
   [...el.childNodes]
     .map((n) => (n.nodeType === 3 ? n.textContent ?? '' : n instanceof Element && n.getAttribute('aria-hidden') !== 'true' ? visibleText(n) : ''))
-    .join(' ');
+    .join('');
 const labelNotInName = (node: React.ReactElement) =>
   rendered(node, (host) =>
     [...host.querySelectorAll('[aria-label]')]
@@ -131,5 +137,17 @@ describe('web accessibility (react-native-web + axe-core)', () => {
     const feed = <PersonalizedFeed items={items as any} />;
     expect(await violations(feed)).toEqual([]);
     expect(await labelNotInName(feed)).toEqual([]);
+  });
+  it('a worker or template chip is named by all of its visible text (WCAG 2.5.3)', async () => {
+    const workers = [{ id: 'w1', displayId: 'W-1', name: 'Ana', role: 'Cook' }, { id: 'w2', displayId: 'W-2', name: 'Ben', role: '' }];
+    const templates = [{ id: 't1', name: 'Closing', role: 'Sales', start: '16:00', end: '20:00' }];
+    const people = <WorkerIdPicker label="Worker" value="" onChangeText={() => undefined} workers={workers as any} />;
+    const shifts = <TemplateIdPicker label="Template" value="" onChangeText={() => undefined} templates={templates as any} />;
+    expect(await labelNotInName(people)).toEqual([]);
+    expect(await labelNotInName(shifts)).toEqual([]);
+  });
+  it('a text button keeps its visible words in its spoken name when a translation drops them (WCAG 2.5.3)', async () => {
+    const button = <TextActionButton label="Marcar entrada" accessibilityLabel="Marcar la entrada de Ana" onPress={() => undefined} />;
+    expect(await labelNotInName(button)).toEqual([]);
   });
 });

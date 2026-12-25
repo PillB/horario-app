@@ -17,6 +17,7 @@ import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PageTitle } from '@/components/PageTitle';
 import { trackEvent } from '@/services/analytics';
 import { useT } from '@/contexts/LocaleContext';
+import { labelInName } from '@/utils/labelInName';
 
 export default function SignUpScreen() {
   const { signUp, setActive, isLoaded } = useSignUp();
@@ -141,7 +142,7 @@ export default function SignUpScreen() {
                   pressed && code && !loading && styles.primaryBtnPressed,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={t('auth.signUp.verify.verifyButtonA11y')}
+                accessibilityLabel={labelInName(t('auth.signUp.verify.verifyButton'), t('auth.signUp.verify.verifyButtonA11y'))}
                 accessibilityHint={t('auth.signUp.verify.verifyButtonHint')}
                 accessibilityState={{ disabled: !code || loading }}>
                 {loading
@@ -154,7 +155,7 @@ export default function SignUpScreen() {
               onPress={() => setPendingVerification(false)}
               style={styles.backLink}
               accessibilityRole="button"
-              accessibilityLabel={t('auth.signUp.verify.backButtonA11y')}
+              accessibilityLabel={labelInName(t('auth.signUp.verify.backButton'), t('auth.signUp.verify.backButtonA11y'))}
               accessibilityHint={t('auth.signUp.verify.backButtonHint')}>
               <ThemedText style={styles.footerLink}>{t('auth.signUp.verify.backButton')}</ThemedText>
             </Pressable>
@@ -253,7 +254,7 @@ export default function SignUpScreen() {
                 pressed && canSubmit && styles.primaryBtnPressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={t('auth.signUp.buttonA11y')}
+              accessibilityLabel={labelInName(t('auth.signUp.button'), t('auth.signUp.buttonA11y'))}
               accessibilityHint={t('auth.signUp.buttonHint')}
               accessibilityState={{ disabled: !canSubmit }}>
               {loading
@@ -271,7 +272,7 @@ export default function SignUpScreen() {
           <View style={styles.footer}>
             <ThemedText style={styles.footerText}>{t('auth.signUp.hasAccount')}</ThemedText>
             <Link href="/(auth)/sign-in" asChild>
-              <Pressable accessibilityRole="link" accessibilityLabel={t('auth.signUp.signInLinkA11y')} accessibilityHint={t('auth.signUp.signInLinkHint')}>
+              <Pressable accessibilityRole="link" accessibilityLabel={labelInName(t('auth.signUp.signInLink'), t('auth.signUp.signInLinkA11y'))} accessibilityHint={t('auth.signUp.signInLinkHint')}>
                 <ThemedText style={styles.footerLink}> {t('auth.signUp.signInLink')}</ThemedText>
               </Pressable>
             </Link>

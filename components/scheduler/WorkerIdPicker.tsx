@@ -111,12 +111,10 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     },
     chipSubText: {
       fontSize: 10,
-      color: brand.primaryDeep,
-      opacity: 0.75,
+      color: brand.primaryDeep, // no opacity: faded text fell below 4.5:1 (CHG-155)
     },
     chipSelectedSubText: {
       color: colorScheme === 'dark' ? Colors.dark.textSecondary : Colors.light.surface,
-      opacity: 0.85,
     },
   });
 
@@ -199,17 +197,19 @@ export const WorkerIdPicker = ({
                   onPress={() => onChangeText(worker.displayId)}
                   style={[styles.chip, selected && styles.chipSelected]}
                   accessibilityRole="button"
-                  accessibilityLabel={`${t('scheduler.workerPicker.selectWorker')} ${worker.name}`}
+                  // The name holds all the chip's visible text, in order (WCAG 2.5.3 Label in Name, CHG-155).
+                  accessibilityLabel={`${t('scheduler.workerPicker.selectWorker')} ${worker.name}${worker.role ? ` ${worker.role}` : ''}`}
                   accessibilityState={{ selected }}
                 >
+                  {/* One text with a line break, so the page reads "Ana\nCook", not "AnaCook" (CHG-155). */}
                   <ThemedText style={[styles.chipText, selected && styles.chipSelectedText]}>
                     {worker.name}
+                    {worker.role ? (
+                      <ThemedText style={[styles.chipSubText, selected && styles.chipSelectedSubText]}>
+                        {`\n${worker.role}`}
+                      </ThemedText>
+                    ) : null}
                   </ThemedText>
-                  {worker.role ? (
-                    <ThemedText style={[styles.chipSubText, selected && styles.chipSelectedSubText]}>
-                      {worker.role}
-                    </ThemedText>
-                  ) : null}
                 </Pressable>
               );
             })}

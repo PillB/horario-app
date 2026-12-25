@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useOptionalT } from '@/hooks/useOptionalT';
 
 import { log } from '@/services/logger';
+import { csvCell, unguardCell, type CsvDialect } from '@/utils/csv';
 import { importWorkers, type DbShiftTemplate } from '@/services/rosterService';
 import { newUuid, validateWorkerInput } from '@/utils/schedulingValidation';
 import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
@@ -55,16 +56,8 @@ const parseCSVRow = (
   return cells;
 };
 
-/**
- * Escapes a single CSV cell value.  Wraps in quotes if the value contains
- * a comma, double-quote, or newline character.
- */
-const escapeCSVCell = (value: string): string => {
-  if (/[,"\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-};
+/** The team file is pasted text, comma-separated in every locale (no byte order mark). */
+const TEAM_CSV: CsvDialect = { separator: ',', decimal: '.' };
 
 type TeamRow = { name: string; role: string; skills: string[]; phone?: string | null; email?: string | null };
 type Translate = (key: string, params?: Record<string, string>) => string;
@@ -75,7 +68,8 @@ type Translate = (key: string, params?: Record<string, string>) => string;
  * country code is read as Peru's, like the worker form.
  */
 export const readTeamRow = (cells: string[], row: number, t: Translate): { row: TeamRow } | { error: string } => {
-  const [name = '', role = '', skillsRaw = '', phoneRaw = '', emailRaw = ''] = cells;
+  // A cell the export guarded against formulas ("'=…", "'+51…") is read as it was saved (CHG-155).
+  const [name = '', role = '', skillsRaw = '', phoneRaw = '', emailRaw = ''] = cells.map(unguardCell);
   if (!name) return { error: t('csvErrors.nameRequired', { row: String(row) }) };
   if (!role) return { error: t('csvErrors.roleRequired', { row: String(row), name }) };
   const phone = normalizePhone(phoneRaw);
@@ -217,7 +211,9 @@ export const useTeamSetup = (accountId: string) => {
     const header = 'name,role,skills,phone,email';
 
     const rows = workers.map((w) =>
-      [w.name, w.role, w.skills.join('|'), w.phone ?? '', w.email ?? ''].map(escapeCSVCell).join(','),
+      // csvCell quotes like before and also guards a cell a spreadsheet would run as a formula
+      // (a name starting with "=", a phone starting with "+"; OWASP CSV injection, CHG-155).
+      [w.name, w.role, w.skills.join('|'), w.phone ?? '', w.email ?? ''].map((cell) => csvCell(cell, TEAM_CSV)).join(','),
     );
 
     return [header, ...rows].join('\n');

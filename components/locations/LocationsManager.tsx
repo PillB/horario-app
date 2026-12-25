@@ -21,6 +21,7 @@ import { useLocations } from '@/hooks/useLocations';
 import { useReloadOnSignal } from '@/hooks/useRefreshOnFocus';
 import { getJurisdiction } from '@/services/labor/jurisdictions';
 import type { BusinessLocation } from '@/services/locationService';
+import { labelInName } from '@/utils/labelInName';
 
 type Editing = { mode: 'add' } | { mode: 'edit'; location: BusinessLocation } | null;
 
@@ -183,7 +184,7 @@ function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, on
       <Pressable
         onPress={onEdit}
         accessibilityRole="button"
-        accessibilityLabel={t('locations.editA11y', { name: location.name })}
+        accessibilityLabel={labelInName(t('locations.edit'), t('locations.editA11y', { name: location.name }))}
         accessibilityHint={t('locations.editHint')}
         style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
       >

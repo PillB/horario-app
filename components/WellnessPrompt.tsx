@@ -5,6 +5,7 @@ import { useColorScheme } from '@/hooks/useColorScheme';
 import { ThemedText } from './ThemedText';
 import { ThemedView } from './ThemedView';
 import { useT } from '@/contexts/LocaleContext';
+import { labelInName } from '@/utils/labelInName';
 
 type WellnessPromptProps = {
   visible: boolean;
@@ -36,7 +37,7 @@ export const WellnessPrompt = ({ visible, minutesActive, onDismiss, onTakeBreak 
           accessibilityRole="button"
           onPress={onDismiss}
           style={({ pressed }) => [styles.button, styles.secondary, pressed && { opacity: 0.75 }]}
-          accessibilityLabel={t('wellness.notNowA11y')}
+          accessibilityLabel={labelInName(t('wellness.notNow'), t('wellness.notNowA11y'))}
         >
           <ThemedText style={styles.secondaryText}>{t('wellness.notNow')}</ThemedText>
         </Pressable>
@@ -44,7 +45,7 @@ export const WellnessPrompt = ({ visible, minutesActive, onDismiss, onTakeBreak 
           accessibilityRole="button"
           onPress={onTakeBreak}
           style={({ pressed }) => [styles.button, styles.primary, pressed && { opacity: 0.75 }]}
-          accessibilityLabel={t('wellness.takeBreakA11y')}
+          accessibilityLabel={labelInName(t('wellness.takeBreak'), t('wellness.takeBreakA11y'))}
         >
           <ThemedText style={styles.primaryText}>{t('wellness.takeBreak')}</ThemedText>
         </Pressable>

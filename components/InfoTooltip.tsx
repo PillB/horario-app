@@ -45,6 +45,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { Colors, brand } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useOptionalT } from '@/hooks/useOptionalT';
+import { labelInName } from '@/utils/labelInName';
 
 // Lazy-load createPortal only on web to avoid issues with native/SSR
 let createPortal: ((children: React.ReactNode, container: Element) => React.ReactPortal) | null = null;
@@ -289,7 +290,7 @@ export function InfoTooltip({ content, label: labelProp }: Props) {
                     pressed && { backgroundColor: brand.primaryDark },
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel={t('ui.closeTooltip')}
+                  accessibilityLabel={labelInName(t('ui.gotIt'), t('ui.closeTooltip'))}
                 >
                   <ThemedText style={styles.closeText}>{t('ui.gotIt')}</ThemedText>
                 </Pressable>

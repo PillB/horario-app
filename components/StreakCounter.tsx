@@ -17,6 +17,7 @@ import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useEthicalReward } from '@/hooks/useEthicalReward';
 import type { HabitWeek, NoticeGoal, PostingHabit } from '@/utils/postingHabit';
+import { labelInName } from '@/utils/labelInName';
 
 type StreakCounterProps = {
   habit: PostingHabit | null;
@@ -73,7 +74,7 @@ function NextWeek({ week, onOpenRoster, styles }: { week: HabitWeek; onOpenRoste
       {onOpenRoster ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.habit.openRosterA11y')}
+          accessibilityLabel={labelInName(t('home.habit.openRoster'), t('home.habit.openRosterA11y'))}
           accessibilityHint={t('home.habit.openRosterHint')}
           onPress={onOpenRoster}
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>

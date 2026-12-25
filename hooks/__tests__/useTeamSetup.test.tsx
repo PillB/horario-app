@@ -112,6 +112,24 @@ describe('team file contact columns (CHG-111)', () => {
     expect(callsOf(fetchMock, 'importWorkers')[0]?.workers).toEqual([
       { id: expect.any(String), name: 'Bea', role: 'Server', skills: [], phone: '+525512345678', email: 'bea@example.com' },
     ]);
-    expect(hook.result.exportWorkersCSV().split('\n')).toEqual(['name,role,skills,phone,email', '"Ana, A.",Cook,grill,+51987654321,ana@example.com']);
+    expect(hook.result.exportWorkersCSV().split('\n')).toEqual(['name,role,skills,phone,email', '"Ana, A.",Cook,grill,\'+51987654321,ana@example.com']);
+  });
+
+  it('exports a cell a spreadsheet would run as a formula with a leading apostrophe, and imports it back as saved', async () => {
+    const evil = '=HYPERLINK("http://example.test","pay")';
+    installFakeProxy(async (body: ProxyBody) => {
+      if (body.action === 'listWorkers') {
+        return { body: { workers: [{ id: 'w1', displayId: 'W-1', name: evil, role: '@Cook', skills: ['-grill'], phone: '+51987654321', email: null }], hasMore: false } };
+      }
+      if (body.action === 'listWorkerAvailability') return { body: { availabilities: [], hasMore: false } };
+      return { body: { success: true } };
+    });
+    const hook = await renderHook(useProps, { accountId: 'acc-1' });
+    const line = hook.result.exportWorkersCSV().split('\n')[1];
+    expect(line).toBe(`"'=HYPERLINK(""http://example.test"",""pay"")",'@Cook,'-grill,'+51987654321,`);
+    // Round trip: the cells read back are the stored values, not the guarded text.
+    const cells = [`'${evil}`, "'@Cook", "'-grill", "'+51987654321", ''];
+    expect(readTeamRow(cells, 2, (k) => k)).toEqual({ row: { name: evil, role: '@Cook', skills: ['-grill'], phone: '+51987654321' } });
+    expect(readTeamRow(["'Tis", 'Cook'], 3, (k) => k)).toEqual({ row: { name: "'Tis", role: 'Cook', skills: [] } });
   });
 });

@@ -56,7 +56,7 @@ describe('StreakCounter (weekly posting habit)', () => {
     const onOpenRoster = jest.fn();
     const tree = render(<StreakCounter habit={habit} goal={GOAL} onOpenRoster={onOpenRoster} />);
     expect(texts(tree)).toContain('home.habit.next(week=2026-11-30,deadline=2026-11-23)');
-    const button = tree.root.find((n) => n.type === Pressable && n.props.accessibilityLabel === 'home.habit.openRosterA11y');
+    const button = tree.root.find((n) => n.type === Pressable && String(n.props.accessibilityLabel).endsWith('home.habit.openRosterA11y'));
     expect(button.props.accessibilityHint).toBe('home.habit.openRosterHint');
     act(() => button.props.onPress());
     expect(onOpenRoster).toHaveBeenCalled();

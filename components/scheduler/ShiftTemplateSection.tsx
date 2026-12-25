@@ -28,6 +28,7 @@ import { schedulerStyles as styles } from '@/styles/scheduler.styles';
 import { useT } from '@/contexts/LocaleContext';
 import { Colors, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { labelInName } from '@/utils/labelInName';
 
 type ShiftFormState = {
   workerId: string;
@@ -462,7 +463,7 @@ export const ShiftTemplateSection = ({
           <View style={styles.inlineActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('scheduler.shifts.saveButtonA11y')}
+              accessibilityLabel={labelInName(t('scheduler.shifts.saveButton'), t('scheduler.shifts.saveButtonA11y'))}
               onPress={handleShiftSubmit}
               style={[styles.primaryButton, styles.actionButton]}
             >
@@ -474,7 +475,7 @@ export const ShiftTemplateSection = ({
                 instead of primaryButtonText (white) which would fail on a light/outlined bg */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('scheduler.shifts.autoAssignA11y')}
+              accessibilityLabel={labelInName(t('scheduler.shifts.autoAssignButton'), t('scheduler.shifts.autoAssignA11y'))}
               accessibilityHint={t('scheduler.shifts.autoAssignHint')}
               onPress={handleAutoAssign}
               // A run while Apply saves would replace the suggestions being saved.

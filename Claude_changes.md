@@ -6,6 +6,21 @@
 
 ---
 
+### CHG-155 — 2026-12-25 UTC
+**Type:** FIX + SECURITY (QA round 3 explorer and round 4 break attempt)
+
+**Why:** with the axe scan inside the explorer (CHG-154), round 3 reached pages with data and in other languages and found serious Label in Name (WCAG 2.5.3) and contrast violations the empty-page scan had not seen. The round 4 break attempt (hostile names through the team file) found that the team CSV export wrote cells a spreadsheet runs as formulas.
+
+**Fixed (each with a test that failed before the fix):**
+- `utils/labelInName.ts`: the spoken name keeps the visible text in every language. A translated label that already contains the visible words is used as it is; otherwise the visible text goes first ("Marcar entrada, Marcar la entrada de Ana"). Translations drift, so the rule lives in code: `TextActionButton` and the attendance `ActionButton` apply it to every caller, and 22 other buttons and links use it directly (sign-in / sign-up, Home, Profile, wellness, invite, locations, error retry, tooltip, auto-assign and save on the roster step). A scan of the locale files found 19 label / text pairs that failed in at least one of the 9 languages.
+- Worker and template chips: the name now includes the role and hours shown, and name and role are one text with a line break, because two block texts read "AnaCook" to axe and to assistive technology. Their faded sub-text (opacity 0.75, 4.01:1) is now opaque. The jsdom check in `webA11y.test.tsx` joins text nodes without a separator, as axe does, which made this failure reproducible in Jest.
+- "This is me" (`MyRequestsCard`): the name starts with the visible text.
+- Team CSV export (`useTeamSetup.exportWorkersCSV`) now uses `csvCell` from `utils/csv.ts`: a cell starting with =, +, -, @, tab or carriage return gets a leading apostrophe (OWASP CSV injection). A name such as `=HYPERLINK(...)` was exported as a live formula, and a phone `+51…` was turned into a number by Excel. The import reads the apostrophe back off (`unguardCell`, only before a formula start), so export then import gives the stored values.
+
+**Trade-offs:** a label that did not contain the visible text now repeats some words ("Create one free, Create account"); the alternative, rewriting 19 strings in 9 languages by hand, would drift again with the next translation. The CSV guard changes how the exported phone looks in a plain text editor ("'+51…"); spreadsheets show it as text without the apostrophe.
+
+---
+
 ### CHG-154 — 2026-12-25 UTC
 **Type:** FIX + QA (accessibility found by QA round 3, axe-core scan added to the explorer)
 

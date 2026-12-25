@@ -33,6 +33,7 @@ import { useViewer } from '@/hooks/useViewer';
 import { useUncoveredValue } from '@/hooks/useUncoveredValue';
 import { UncoveredPositionsCard } from '@/components/analytics/UncoveredPositionsCard';
 import { PageTitle } from '@/components/PageTitle';
+import { labelInName } from '@/utils/labelInName';
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -275,7 +276,7 @@ export default function AnalyticsScreen() {
             </ThemedText>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('analytics.retryA11y')}
+              accessibilityLabel={labelInName(t('common.tryAgain'), t('analytics.retryA11y'))}
               accessibilityHint={t('analytics.retryA11yHint')}
               onPress={refresh}
               style={({ pressed }) => [styles.retryButton, pressed && { opacity: 0.8 }]}

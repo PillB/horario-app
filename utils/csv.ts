@@ -52,3 +52,9 @@ export const csvCell = (value: string | number, dialect: CsvDialect, digits = 2)
 /** The whole file: byte order mark, one line per row, CRLF line ends (RFC 4180). */
 export const toCsv = (rows: readonly (readonly (string | number)[])[], dialect: CsvDialect, digits = 2): string =>
   BOM + rows.map((row) => row.map((cell) => csvCell(cell, dialect, digits)).join(dialect.separator)).join('\r\n') + '\r\n';
+
+/**
+ * Reads back a cell that csvCell guarded: "'=SUM(A1)" → "=SUM(A1)", "'+51…" → "+51…". Only an
+ * apostrophe in front of a formula start is removed, so "'Tis" stays as typed (CHG-155).
+ */
+export const unguardCell = (value: string): string => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);

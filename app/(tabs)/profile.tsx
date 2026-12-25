@@ -34,6 +34,7 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { isDiagnosticsEnabled } from '@/utils/appEnv';
 import { PageTitle } from '@/components/PageTitle';
+import { labelInName } from '@/utils/labelInName';
 
 /** The locations the server says are beyond the plan (null = not known). */
 const lockedLocationIdsOf = (usage: PlanUsage | null): string[] | null => usage?.lockedLocationIds ?? null;
@@ -425,7 +426,7 @@ export default function ProfileScreen() {
               pressed && { opacity: 0.75 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t('profile.actions.signOutA11y')}
+            accessibilityLabel={labelInName(t('profile.actions.signOutButton'), t('profile.actions.signOutA11y'))}
             accessibilityHint={t('profile.actions.signOutHint')}
           >
             <ThemedText style={styles.destructiveButtonText}>
@@ -483,7 +484,7 @@ export default function ProfileScreen() {
               pressed && { opacity: 0.75 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t('profile.about.diagnosticsA11y')}
+            accessibilityLabel={labelInName(t('profile.about.diagnosticsButton'), t('profile.about.diagnosticsA11y'))}
             accessibilityHint={t('profile.about.diagnosticsHint')}
           >
             <ThemedText style={styles.secondaryButtonText}>

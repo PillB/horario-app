@@ -108,12 +108,10 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     },
     chipSubText: {
       fontSize: 10,
-      color: brand.primaryDeep,
-      opacity: 0.75,
+      color: brand.primaryDeep, // no opacity: faded text fell below 4.5:1 (CHG-155)
     },
     chipSelectedSubText: {
       color: colorScheme === 'dark' ? Colors.dark.textSecondary : Colors.light.surface,
-      opacity: 0.85,
     },
   });
 
@@ -198,15 +196,16 @@ export const TemplateIdPicker = ({
                   onPress={() => onChangeText(tpl.id)}
                   style={[styles.chip, selected && styles.chipSelected]}
                   accessibilityRole="button"
-                  accessibilityLabel={`${t('scheduler.templatePicker.selectTemplate')} ${tpl.name}`}
+                  // The name holds all the chip's visible text, in order (WCAG 2.5.3 Label in Name, CHG-155).
+                  accessibilityLabel={`${t('scheduler.templatePicker.selectTemplate')} ${tpl.name} ${tpl.role}${tpl.start && tpl.end ? ` · ${tpl.start}–${tpl.end}` : ''}`}
                   accessibilityState={{ selected }}
                 >
+                  {/* One text with a line break, so the page reads "Closing\nSales", not "ClosingSales" (CHG-155). */}
                   <ThemedText style={[styles.chipText, selected && styles.chipSelectedText]}>
                     {tpl.name}
-                  </ThemedText>
-                  <ThemedText style={[styles.chipSubText, selected && styles.chipSelectedSubText]}>
-                    {tpl.role}
-                    {tpl.start && tpl.end ? ` · ${tpl.start}–${tpl.end}` : ''}
+                    <ThemedText style={[styles.chipSubText, selected && styles.chipSelectedSubText]}>
+                      {`\n${tpl.role}${tpl.start && tpl.end ? ` · ${tpl.start}–${tpl.end}` : ''}`}
+                    </ThemedText>
                   </ThemedText>
                 </Pressable>
               );
