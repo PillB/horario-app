@@ -35,6 +35,7 @@ import { useViewer } from '@/hooks/useViewer';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { isDiagnosticsEnabled } from '@/utils/appEnv';
 import { PageTitle } from '@/components/PageTitle';
+import { labelInName } from '@/utils/labelInName';
 
 /** The locations the server says are beyond the plan (null = not known). */
 const lockedLocationIdsOf = (usage: PlanUsage | null): string[] | null => usage?.lockedLocationIds ?? null;
@@ -200,7 +201,7 @@ export default function ProfileScreen() {
     if (subscription.isTrialing) {
       return {
         badge: t('profile.subscription.trialBadge'),
-        badgeColor: brand.accentDark,
+        badgeColor: brand.accentText, // text on accentSurface: 4.84:1 (accentDark was 3.07:1, CHG-162)
         badgeBg: brand.accentSurface,
         title,
         desc: t('profile.subscription.trialLeft', { n: String(subscription.trialDaysLeft ?? 1) }),
@@ -444,7 +445,7 @@ export default function ProfileScreen() {
               pressed && { opacity: 0.75 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t('profile.actions.signOutA11y')}
+            accessibilityLabel={labelInName(t('profile.actions.signOutButton'), t('profile.actions.signOutA11y'))}
             accessibilityHint={t('profile.actions.signOutHint')}
           >
             <ThemedText style={styles.destructiveButtonText}>
@@ -502,7 +503,7 @@ export default function ProfileScreen() {
               pressed && { opacity: 0.75 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t('profile.about.diagnosticsA11y')}
+            accessibilityLabel={labelInName(t('profile.about.diagnosticsButton'), t('profile.about.diagnosticsA11y'))}
             accessibilityHint={t('profile.about.diagnosticsHint')}
           >
             <ThemedText style={styles.secondaryButtonText}>
@@ -547,7 +548,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
       width: 56,
       height: 56,
       borderRadius: 28,
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -574,7 +575,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     devBadge: {
       fontSize: 12,
       fontWeight: '700',
-      color: brand.accentDark, // #D97706 · AA on white
+      color: brand.accentText, // #B45309: 4.84:1 on the amber surface (#D97706 was 3.07:1, CHG-162)
       letterSpacing: 0.4,
     },
 

@@ -132,6 +132,7 @@ export function ProfileAchievements({ items }: ProfileAchievementsProps) {
                 <View
                   style={styles.progressTrack}
                   accessibilityRole="progressbar"
+                  accessibilityLabel={achievement.title}
                   accessibilityValue={{ now: Math.min(achievement.progress, safeGoal), min: 0, max: safeGoal }}>
                   {percent === 0 ? (
                     <View style={styles.progressFillEmpty} />

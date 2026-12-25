@@ -6,6 +6,58 @@
 
 ---
 
+### CHG-163 — 2026-12-25 UTC
+**Type:** FIX + SECURITY (QA round 3 explorer and round 4 break attempt)
+
+**Why:** with the axe scan inside the explorer (CHG-162), round 3 reached pages with data and in other languages and found serious Label in Name (WCAG 2.5.3) and contrast violations the empty-page scan had not seen. The round 4 break attempt (hostile names through the team file) found that the team CSV export wrote cells a spreadsheet runs as formulas.
+
+**Fixed (each with a test that failed before the fix):**
+- `utils/labelInName.ts`: the spoken name keeps the visible text in every language. A translated label that already contains the visible words is used as it is; otherwise the visible text goes first ("Marcar entrada, Marcar la entrada de Ana"). Translations drift, so the rule lives in code: `TextActionButton` and the attendance `ActionButton` apply it to every caller, and 22 other buttons and links use it directly (sign-in / sign-up, Home, Profile, wellness, invite, locations, error retry, tooltip, auto-assign and save on the roster step). A scan of the locale files found 19 label / text pairs that failed in at least one of the 9 languages.
+- Worker and template chips: the name now includes the role and hours shown, and name and role are one text with a line break, because two block texts read "AnaCook" to axe and to assistive technology. Their faded sub-text (opacity 0.75, 4.01:1) is now opaque. The jsdom check in `webA11y.test.tsx` joins text nodes without a separator, as axe does, which made this failure reproducible in Jest.
+- "This is me" (`MyRequestsCard`): the name starts with the visible text.
+- Team CSV export (`useTeamSetup.exportWorkersCSV`) now uses `csvCell` from `utils/csv.ts`: a cell starting with =, +, -, @, tab or carriage return gets a leading apostrophe (OWASP CSV injection). A name such as `=HYPERLINK(...)` was exported as a live formula, and a phone `+51…` was turned into a number by Excel. The import reads the apostrophe back off (`unguardCell`, only before a formula start), so export then import gives the stored values.
+
+**Round 4 (explorer seed 4, 169 steps, 11 findings, down from 17):** fixed the ones it located. Roster list rows and the guide picker's buttons had a fixed label that hid the row's or card's words; they now take their name from the text shown and say what pressing does in the hint (the emoji is aria-hidden). The light theme's error red moves from Red 600 #DC2626 (4.38:1 on the error surface of an armed "Tap again to remove") to Red 700 #B91C1C (5.91:1). The explorer's accessibility findings now carry the first element's markup and axe's reason, because round 4's named only class selectors.
+
+**Review (Codex, PR 101):** the demand step's warnings use `colors.warning` (a fixed amber 700 was 2.91:1 on the dark card); the shift-notes summary chips use the theme text on a dark card; an axe scan that fails on an app page is a finding, so an unscanned page cannot pass as clean.
+
+**Merge with main's CHG-154 (Expo SDK 58, react-native-web 0.21.4):** the react-native Jest preset's setup file now defines `window` on the global, which jsdom forbids, so `webA11y.test.tsx` could not start. `scripts/testing/rnWebJsdomEnvironment.js` (jsdom that skips only that one property) runs it; its 9 tests pass unchanged on react-native-web 0.21.4.
+
+**Round 5 (first round on Expo SDK 58, fresh account):** the static scan of 8 pages at 2 widths found three things the earlier rounds could not see. (1) The step tabs: on a fresh account the marker shows "1", "2"…; axe counts aria-hidden text as visible, and with no space between marker and label the page reads "1Team". The name now starts with the number ("1 Team · 3") and the marker ends with a zero-width space. The jsdom check now counts aria-hidden text, as axe does. (2) `TemplateIdPicker`'s text box still had `accessibilityRole="none"` (role="presentation"). (3) Spinners (`ActivityIndicator`, role progressbar) had no name: 10 now say "Loading…" (`common.loading`); the root layout's pre-locale spinner is left as it is. The empty `<title>` axe saw on "/" is the dev server's first paint; the title is set on mount and every route had it 6 s later.
+
+**Ledger integrity:** round 3 was recorded with `QA_CHECKS` values as strings ("pass", "17 a11y findings") and the explorer under "explore", so a failed explorer counted as a pass in the Brier score. `parseOuterChecks` (`scripts/qa/ledger.ts`) now accepts only true / false under known names and runs before the round's work. The round 3 line in the project ledger was corrected by hand (explorer failed, p from rounds 1–2) and carries a `correction` note.
+
+**Explorer on SDK 58:** the canary failed because the scan ran 300 ms after load, on a page with no title and a half-hydrated tree (document-title, button-name, nested-interactive; none 3 s later). The scan now waits for the title PageTitle sets on mount, then 1 s; the canary requires its planted problems to be among the findings instead of being the only ones.
+
+**Round 5 explorer (seed 5, 157 steps, 6 findings, now with markup and reason):** the language sheet's backdrop close button contained the whole option list (nested-interactive; it is now a sibling behind the sheet, and each language option is named by the two names it shows); the diagnostics panel's Copy and Clear buttons were white on #0D9488 (3.74:1) and #EF4444 (3.76:1), now `primaryDark` and Red 700, and their names keep the visible words (`labelInName`).
+
+**QA ledger:** `withinAppBudget` (`scripts/qa/ledger.ts`) reports, per size and pooled over rounds, how many fresh solver instances finished within the app's 2 s budget, with a Wilson 95 % interval; `ledger.md` prints it. Round 3 needed 2.6 s on one 50-worker week: the round's 10 s let it pass, the app would have stopped at 2 s with the best schedule found by then. Reported, not a gate.
+
+**Trade-offs:** a label that did not contain the visible text now repeats some words ("Create one free, Create account"); the alternative, rewriting 19 strings in 9 languages by hand, would drift again with the next translation. The CSV guard changes how the exported phone looks in a plain text editor ("'+51…"); spreadsheets show it as text without the apostrophe.
+
+---
+- The browser tests press "Auto-assign the week" by the words anywhere in its name: the name now starts with the visible text, and `/^Auto-assign workers/` no longer matched (SC-5 failed in CI; the same pattern in the flow simulation).
+
+### CHG-162 — 2026-12-25 UTC
+**Type:** FIX + QA (accessibility found by QA round 3, axe-core scan added to the explorer)
+
+**Why:** round 3 of the six-hourly QA rounds (CHG-153) ran axe-core 4.14.1 (WCAG 2.0 / 2.1 / 2.2 A and AA rules) on 8 pages at 1280 and 390 px. It found serious and critical violations the jsdom tests could not see.
+
+**Fixed (each with a test that failed before the fix):**
+- Text inputs rendered `role="presentation"` (`accessibilityRole="none"` on a TextInput): `InputField`, `WorkerIdPicker`. Removed.
+- Switches were nested in a second switch (`accessibilityRole="switch"` on RNW's Switch, which already renders `input role="switch"`): `WorkerLaborFields`, `TemplateBreakFields`. The label stays on the Switch. The sweep's `stateOf` also reads `input.checked`.
+- List items with no list role (`StreakCounter`), an unnamed progressbar (`ProfileAchievements`).
+- Label in Name (WCAG 2.5.3): `SectionNav` (label = the visible "Step · N", the check mark is aria-hidden), Home quick actions and `PersonalizedFeed` (name from the content), `LanguageSelector` (starts with the visible code).
+- Contrast: white text on the teal fill (`brand.primary`, 3.74:1) moved to `brand.primaryDark` (5.47:1) on 20 buttons and chips; amber text (`#D97706`, 3.19:1 on white, 3.07:1 on the amber surface) moved to the new `brand.accentText` `#B45309` (5.02:1 / 4.84:1); `SyncStatusBar` saving bar and muted text; the Gratis plan label (`TIER_META`, 4.41:1 on Slate 100 → `#475569`). Two comments that claimed false ratios corrected. Guards in `components/__tests__/tealContrast.test.ts` and `SyncStatusBar.test.tsx`.
+- `components/__tests__/webA11y.test.tsx` renders the fixed components through react-native-web in jsdom and runs axe on the rules jsdom can evaluate; Label in Name is checked directly because axe needs layout for it.
+
+**Explorer:** `e2e/explore.spec.ts` now runs an axe scan at the end of every visit, after the hostile input (`AXE_TAGS`, `axeFindings` in `scripts/qa/explore.ts`: serious and critical only). The canary plants an image without alt text and fails the run if the scan misses it. `@axe-core/playwright` 4.14.1 pinned as a dev dependency.
+
+**Still open (seen by the round 3 explorer with data on screen, next batch):** worker / template chips (label-content-name-mismatch, faint id text), the clock-in-without-shift button, a scrollable region without keyboard access on the roster step, a nested control on Profile, and labels in translated locales that do not contain the visible text.
+
+**Trade-off:** serious / critical only, so moderate rules (region, heading order) do not fail a round; they are in the raw axe report when needed. Static scans of empty pages miss states with data, so the scan runs inside the explorer, which costs about 1 s per visit.
+
+---
 ### CHG-161 — 2026-12-25 UTC
 **The smaller findings of the UX walkthrough of 2026-12-20, and a browser test that repeats it.**
 - **Demand step starts from the business.** Role "Support", 4 people, a note in English and today's date came with every account. `utils/demandDefaults.ts` and `hooks/useDemandForms.ts`: the role is the first template's (else the first person's), the people a day are the sum of that role's template coverage (what auto-assign fills, so the two places that set a headcount start out equal), the start date is the week the roster step plans; with nothing stored the fields are empty. Only typed values are state, so a default cannot replace one.

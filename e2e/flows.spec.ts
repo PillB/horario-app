@@ -333,7 +333,7 @@ const addTemplate = async (name: string, role: string, start: string, end: strin
 const autoAssign = async (date: string) => {
   await goStep(page, 'shifts');
   await page.getByLabel('Date', { exact: true }).fill(date);
-  await page.getByRole('button', { name: /^Auto-assign workers/ }).click();
+  await page.getByRole('button', { name: /Auto-assign workers/ }).click();
 };
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -789,7 +789,7 @@ test('FL-13 back to 10 people, new month: two tabs at the one-week limit, one ap
   await expect(page.getByTestId('apply-auto-assign')).toBeVisible({ timeout: 90_000 });
   // A different week in the other tab, so only the plan limit can refuse it.
   await other.getByLabel('Date', { exact: true }).fill(addDays(weekAfter, 7));
-  await other.getByRole('button', { name: /^Auto-assign workers/ }).click();
+  await other.getByRole('button', { name: /Auto-assign workers/ }).click();
   await expect(other.getByTestId('apply-auto-assign')).toBeVisible({ timeout: 90_000 });
 
   expect(await proxyResponses(page, 'addRosterShifts', 1, () => page.getByTestId('apply-auto-assign').click())).toEqual([200]);
@@ -800,7 +800,7 @@ test('FL-13 back to 10 people, new month: two tabs at the one-week limit, one ap
   // The refused suggestions stay (nothing saved), and the tab now knows the limit is reached.
   await expect.soft(other.getByTestId('apply-auto-assign'), 'suggestions stay after the 402').toBeVisible();
   await expect.soft(other.getByText("You've used this month's free auto-filled week").first(), 'the other tab shows the limit').toBeVisible({ timeout: 10_000 });
-  await other.getByRole('button', { name: /^Auto-assign workers/ }).click();
+  await other.getByRole('button', { name: /Auto-assign workers/ }).click();
   await expect.soft(other.getByTestId('scheduler-action-banner'), 'a new run is stopped before it runs').toContainText(/auto-filled week|limit/i);
   await other.close();
   expect(truth().autoRuns).toBe(1);

@@ -17,6 +17,7 @@ import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useEthicalReward } from '@/hooks/useEthicalReward';
 import type { HabitWeek, NoticeGoal, PostingHabit } from '@/utils/postingHabit';
+import { labelInName } from '@/utils/labelInName';
 
 type StreakCounterProps = {
   habit: PostingHabit | null;
@@ -95,7 +96,7 @@ function NextWeek({ week, onOpenRoster, styles }: { week: HabitWeek; onOpenRoste
       {onOpenRoster ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.habit.openRosterA11y')}
+          accessibilityLabel={labelInName(t('home.habit.openRoster'), t('home.habit.openRosterA11y'))}
           accessibilityHint={t('home.habit.openRosterHint')}
           onPress={onOpenRoster}
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
@@ -142,7 +143,8 @@ export function StreakCounter({ habit, goal, loading = false, error = null, onRe
         {habit.weeks.map((w) => (
           <View
             key={w.weekStart}
-            accessibilityRole="text"
+            // A list's children are list items (axe aria-required-children, CHG-162).
+            role="listitem"
             accessibilityLabel={t('home.habit.weekA11y', { date: w.weekStart, verdict: verdictLabel(w) })}
             style={[styles.week, styles[`week_${w.verdict}`]]}>
             <ThemedText style={[styles.weekSymbol, w.verdict === 'ahead' && styles.weekSymbolAhead]}>{SYMBOL[w.verdict]}</ThemedText>

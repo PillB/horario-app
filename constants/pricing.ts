@@ -133,7 +133,8 @@ export const FEATURE_GATES: Record<string, SubscriptionTier> = {
 
 /** Plan names are product names and are not translated. */
 export const TIER_META: Record<SubscriptionTier, { label: string; color: string; isPopular: boolean }> = {
-  gratis: { label: 'Gratis', color: '#6B7280', isPopular: false },
+  // Colors are text colors (header labels): each is 4.5:1 or more on white and on #F1F5F9 (CHG-162).
+  gratis: { label: 'Gratis', color: '#475569', isPopular: false },
   esencial: { label: 'Esencial', color: '#0F766E', isPopular: true },
   pro: { label: 'Pro', color: '#7C3AED', isPopular: false },
 };

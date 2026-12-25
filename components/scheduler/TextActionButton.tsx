@@ -8,6 +8,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { Colors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { labelInName } from '@/utils/labelInName';
 
 type Props = {
   label: string;
@@ -37,7 +38,8 @@ export const TextActionButton = ({ label, onPress, accessibilityLabel, accessibi
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      // The spoken name holds the visible text in every language (WCAG 2.5.3, CHG-163).
+      accessibilityLabel={labelInName(label, accessibilityLabel ?? '')}
       accessibilityHint={accessibilityHint}
       testID={testID}
       style={({ pressed }) => [styles.button, { borderColor: colors.border }, pressed && styles.pressed]}

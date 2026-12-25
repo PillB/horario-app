@@ -1,7 +1,7 @@
 /**
  * WorkerLaborFields switches (CHG-110): react-native-web drops accessibilityState
  * and the label on Switch, so a screen reader heard an unnamed switch with no
- * state (found by the click sweep). The switch must carry aria-checked and aria-label.
+ * state (found by the click sweep).
  */
 import React from 'react';
 import { Switch } from 'react-native';
@@ -18,7 +18,9 @@ jest.mock('@/contexts/LocaleContext', () => {
 
 const form = { name: '', role: '', skills: '', birthDate: '', nightWorker: true, weeklyLimitOptOut: false, noFixedHours: false };
 
-it('gives every switch its checked state and its name as aria attributes', () => {
+// The web semantics (one switch, its name and state on the input react-native-web renders) are
+// checked with axe-core in webA11y.test.tsx (CHG-162); here the native props.
+it('gives every switch its value and its name', () => {
   let tree: ReactTestRenderer | undefined;
   act(() => {
     tree = renderer.create(
@@ -26,7 +28,7 @@ it('gives every switch its checked state and its name as aria attributes', () =>
     );
   });
   const switches = tree!.root.findAllByType(Switch);
-  expect(switches.map((s) => [s.props.testID, s.props['aria-checked'], s.props['aria-label']])).toEqual([
+  expect(switches.map((s) => [s.props.testID, s.props.value, s.props.accessibilityLabel])).toEqual([
     ['worker-nightWorker-switch', true, 'Night worker'],
     ['worker-weeklyLimitOptOut-switch', false, 'Opted out of the weekly limit'],
     ['worker-noFixedHours-switch', false, 'No fixed hours'],

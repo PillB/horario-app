@@ -130,8 +130,8 @@ describe('scheduler shift form (QA 2026-10-28)', () => {
     expect(root.findAllByType(TextInput).some((input) => input.props.value === 'W-01' || input.props.value === 'morning')).toBe(false);
 
     // The roster step shows the shift form only (availability is on the team step).
-    const anaChips = pressables().filter((p) => typeof p.props.accessibilityLabel === 'string' && p.props.accessibilityLabel.endsWith(' Ana'));
-    const templateChips = pressables().filter((p) => typeof p.props.accessibilityLabel === 'string' && p.props.accessibilityLabel.endsWith(' Day'));
+    const anaChips = pressables().filter((p) => typeof p.props.accessibilityLabel === 'string' && /^Select worker Ana\b/.test(p.props.accessibilityLabel));
+    const templateChips = pressables().filter((p) => typeof p.props.accessibilityLabel === 'string' && /^Select template Day\b/.test(p.props.accessibilityLabel));
     expect(anaChips.length).toBeGreaterThanOrEqual(1);
     expect(templateChips.length).toBeGreaterThanOrEqual(1);
     await act(async () => { anaChips[anaChips.length - 1].props.onPress(); });
@@ -159,7 +159,7 @@ describe('scheduler shift form (QA 2026-10-28)', () => {
     await act(async () => { tree = renderer.create(<SchedulerScreen />); });
     const root = tree!.root;
     const byTestId = (id: string) => root.findAllByType(PressableType).find((p) => p.props.testID === id)!;
-    const pick = root.findAllByType(PressableType).find((p) => p.props.accessibilityLabel === 'Select worker Bea')!;
+    const pick = root.findAllByType(PressableType).find((p) => String(p.props.accessibilityLabel).startsWith('Select worker Bea'))!;
     await act(async () => { pick.props.onPress(); });
     for (const day of ['Mon', 'Tue', 'Wed']) {
       await act(async () => { byTestId(`availability-day-${day}`).props.onPress(); });

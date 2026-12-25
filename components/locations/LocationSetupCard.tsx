@@ -30,6 +30,7 @@ import {
 import type { BusinessLocation, LocationInput, LocationResult } from '@/services/locationService';
 import { INDUSTRIES, type Industry, type LocationErrorCode, validateLocationInput, zoneFitsCountry } from '@/utils/locationValidation';
 import { isValidTimeZone } from '@/utils/zonedTime';
+import { labelInName } from '@/utils/labelInName';
 
 type Props = {
   /** Location to edit; omit to add a new one (detection runs only then). */
@@ -239,6 +240,7 @@ export function LocationSetupCard({ initial, onSave, onSaved, onCancel }: Props)
   })();
 
   const showPicker = pickerOpen || !country;
+  const saveText = saving ? t('locations.saving') : t('locations.save');
 
   return (
     <ThemedView style={styles.card} testID="location-setup-card">
@@ -443,11 +445,11 @@ export function LocationSetupCard({ initial, onSave, onSaved, onCancel }: Props)
           testID="location-save"
           accessibilityRole="button"
           accessibilityState={{ disabled: saving || !country }}
-          accessibilityLabel={t('locations.saveA11y')}
+          accessibilityLabel={labelInName(saveText, t('locations.saveA11y'))}
           accessibilityHint={t('locations.saveHint')}
           style={({ pressed }) => [styles.primaryButton, (saving || !country) && styles.disabled, pressed && styles.pressed]}
         >
-          <ThemedText style={styles.primaryButtonText}>{saving ? t('locations.saving') : t('locations.save')}</ThemedText>
+          <ThemedText style={styles.primaryButtonText}>{saveText}</ThemedText>
         </Pressable>
       </View>
     </ThemedView>

@@ -16,6 +16,7 @@ import { brand } from '@/constants/Colors';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PageTitle } from '@/components/PageTitle';
 import { useT } from '@/contexts/LocaleContext';
+import { labelInName } from '@/utils/labelInName';
 
 // ─── Clerk error-code → user-friendly message map ──────────────────────────
 const CLERK_ERROR_MESSAGES: Record<string, string> = {
@@ -230,11 +231,11 @@ export default function SignInScreen() {
                 pressed && canSubmit && styles.primaryBtnPressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={t('auth.signIn.buttonA11y')}
+              accessibilityLabel={labelInName(t('auth.signIn.button'), t('auth.signIn.buttonA11y'))}
               accessibilityHint={t('auth.signIn.buttonHint')}
               accessibilityState={{ disabled: !canSubmit }}>
               {loading
-                ? <ActivityIndicator color="#FFFFFF" size="small" />
+                ? <ActivityIndicator accessibilityLabel={t('common.loading')} color="#FFFFFF" size="small" />
                 : <ThemedText style={styles.primaryBtnText}>{t('auth.signIn.button')}</ThemedText>}
             </Pressable>
           </View>
@@ -242,7 +243,7 @@ export default function SignInScreen() {
           <View style={styles.footer}>
             <ThemedText style={styles.footerText}>{t('auth.signIn.noAccount')}</ThemedText>
             <Link href="/(auth)/sign-up" asChild>
-              <Pressable accessibilityRole="link" accessibilityLabel={t('auth.signIn.createLinkA11y')} accessibilityHint={t('auth.signIn.createLinkHint')}>
+              <Pressable accessibilityRole="link" accessibilityLabel={labelInName(t('auth.signIn.createLink'), t('auth.signIn.createLinkA11y'))} accessibilityHint={t('auth.signIn.createLinkHint')}>
                 <ThemedText style={styles.footerLink}> {t('auth.signIn.createLink')}</ThemedText>
               </Pressable>
             </Link>
@@ -278,7 +279,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: brand.primary,
+    backgroundColor: brand.primaryDark,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     height: 50,
-    backgroundColor: brand.primary,
+    backgroundColor: brand.primaryDark,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

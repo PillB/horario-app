@@ -46,3 +46,45 @@ describe('SyncStatusBar wording', () => {
     expect(texts('idle', null)).toBe('null');
   });
 });
+
+/**
+ * Contrast of every text on its bar (CHG-162, found by the axe scan of the six-hourly round:
+ * "Last loaded" was #6B7280 on #E5E7EB, 3.9:1, and "Loading…" white on the teal fill, 3.74:1).
+ * The ratio is computed here with the WCAG 2.2 formula, independently of the component.
+ */
+describe('SyncStatusBar contrast (WCAG 1.4.3, 4.5:1 for 13 px text)', () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const flat = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean).map(flat)) : ((style as Record<string, unknown>) ?? {});
+
+  it.each(['idle', 'saving', 'saved', 'error'] as SyncStatus[])('every text in the %s bar is at least 4.5:1', (status) => {
+    jest.useFakeTimers();
+    let tree: ReactTestRenderer | undefined;
+    act(() => {
+      tree = renderer.create(<SyncStatusBar status={status} lastSyncedAt={new Date(2026, 11, 15, 12, 5).getTime()} errorMessage="x" />);
+    });
+    const root = tree!.toJSON() as renderer.ReactTestRendererJSON;
+    const background = String(flat(root.props.style).backgroundColor).toUpperCase();
+    const failing: string[] = [];
+    const walk = (node: renderer.ReactTestRendererJSON | string) => {
+      if (typeof node === 'string') return;
+      const color = flat(node.props.style).color;
+      if (node.type === 'Text' && typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) && ratio(color.toUpperCase(), background) < 4.5) {
+        failing.push(`${[].concat(node.children as never).join('')}: ${color} on ${background} = ${ratio(color.toUpperCase(), background).toFixed(2)}:1`);
+      }
+      (node.children ?? []).forEach(walk);
+    };
+    walk(root);
+    act(() => tree?.unmount());
+    jest.useRealTimers();
+    expect(background).toMatch(/^#[0-9A-F]{6}$/);
+    expect(failing).toEqual([]);
+  });
+});

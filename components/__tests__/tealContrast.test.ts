@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { brand, Colors } from '@/constants/Colors';
+import { TIER_META } from '@/constants/pricing';
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -60,5 +61,62 @@ describe('teal text contrast', () => {
       .filter(({ line }) => pattern.test(line))
       .map(({ at, line }) => `${at} ${line.trim()}`);
     expect(offenders).toEqual([]);
+  });
+});
+
+// CHG-162 (axe scan of the six-hourly QA round): the amber #D97706 was used as text with a
+// comment claiming 4.52:1; it is 3.19:1 on white and 3.07:1 on the amber surface.
+describe('amber text contrast', () => {
+  it('the fill amber is below AA as text, the text amber passes on white and on the amber surface', () => {
+    expect(contrast(brand.accentDark, '#FFFFFF')).toBeLessThan(4.5);
+    expect(contrast(brand.accentText, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(brand.accentText, brand.accentSurface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('no style uses the fill amber as a text colour', () => {
+    const pattern = /\b(color|fg|badgeColor): (brand\.accentDark|'#D97706')/i;
+    const offenders = DIRS.flatMap((dir) => sources(path.join(ROOT, dir)))
+      .flatMap((file) =>
+        fs
+          .readFileSync(file, 'utf8')
+          .split('\n')
+          .map((line, i) => ({ line, at: `${path.relative(ROOT, file)}:${i + 1}` })),
+      )
+      .filter(({ line }) => pattern.test(line))
+      .map(({ at, line }) => `${at} ${line.trim()}`);
+    expect(offenders).toEqual([]);
+  });
+});
+
+
+describe('plan label colors', () => {
+  // TIER_META colors are drawn as text in the plan headers (PricingModal, CapabilityMatrix)
+  // on white and on the Slate 100 row tint. Gratis was #6B7280 at 4.41:1 on Slate 100.
+  it.each(Object.entries(TIER_META))('%s reaches 4.5:1 on white and on Slate 100', (_tier, meta) => {
+    expect(contrast(meta.color, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(meta.color, Colors.light.surfaceSecondary)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('error text contrast', () => {
+  // Error text sits on white and on the error surface (an armed "Tap again to remove").
+  // Red 600 #DC2626 was 4.38:1 on #FEF2F2; QA round 4's axe scan found it (CHG-163).
+  it('light error text reaches 4.5:1 on white and on the error surface', () => {
+    expect(contrast(Colors.light.error, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(Colors.light.error, Colors.light.errorSurface)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('warning text in both themes', () => {
+  // Warnings on a themed card use colors.warning, not a fixed amber: Amber 700 on the dark card
+  // is 2.91:1 (Codex review, PR 101; CHG-162).
+  it('reaches 4.5:1 on the card surface in light and in dark', () => {
+    expect(contrast(Colors.light.warning, Colors.light.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(Colors.dark.warning, Colors.dark.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(brand.accentText, Colors.dark.surface)).toBeLessThan(4.5);
+  });
+  it('the demand step warning follows the theme', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../scheduler/DemandSection.tsx'), 'utf8');
+    expect(src).toMatch(/warningText: \{ color: colors\.warning/);
   });
 });

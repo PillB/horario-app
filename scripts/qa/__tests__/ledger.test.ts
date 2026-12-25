@@ -13,6 +13,8 @@ import {
   passChance,
   SEED_BLOCK,
   solverFailures,
+  parseOuterChecks,
+  withinAppBudget,
   type Claim,
   type RoundRecord,
   type SeriesScore,
@@ -159,5 +161,48 @@ describe('report', () => {
     expect(html).toMatch(/^<!DOCTYPE html>/);
     expect(html).toContain('<table>');
     expect(bandChart('a < b', [{ round: 1, mean: 0.5, low: 0.4, high: 0.6 }], { low: 0.4, high: 0.6 }, String)).toContain('a &lt; b');
+  });
+});
+
+describe('withinAppBudget', () => {
+  const c = (workers: number, ms: number) => ({ workers, seed: 1, positions: 70, greedyFilled: 40, ilpFilled: 43, bound: 43, dropped: 0, ms, status: 'optimal' });
+  it('counts per size, pooled over rounds, the instances solved within the app budget', () => {
+    const r1 = { ...record(1, 100_000, []), solver: [c(10, 200), c(50, 1400), c(50, 1999)] };
+    const r2 = { ...record(2, 101_000, []), solver: [c(10, 65), c(50, 2623), c(50, 2000)] };
+    const out = withinAppBudget([r1, r2]);
+    expect(out.map(({ workers, within, n }) => ({ workers, within, n }))).toEqual([
+      { workers: 10, within: 2, n: 2 },
+      { workers: 50, within: 3, n: 4 },
+    ]);
+  });
+  it('gives a Wilson interval that contains the observed share and stays inside 0..1', () => {
+    const [b] = withinAppBudget([{ ...record(1, 100_000, []), solver: [c(50, 100), c(50, 100), c(50, 100), c(50, 3000)] }]);
+    // Wilson 95 % for 3 of 4: 0.301 to 0.954.
+    expect(b.low).toBeCloseTo(0.301, 3);
+    expect(b.high).toBeCloseTo(0.954, 3);
+    const [all] = withinAppBudget([{ ...record(1, 100_000, []), solver: [c(10, 1), c(10, 1)] }]);
+    expect(all.high).toBe(1);
+    expect(all.low).toBeGreaterThan(0.3);
+  });
+  it('is in the markdown report', () => {
+    const md = renderMarkdown([{ ...record(1, 100_000, [0.85]), solver: [c(50, 2623), c(50, 900)] }]);
+    expect(md).toContain("Exact solver finished within the app's 2 s budget (all rounds): 50 workers 1 of 2");
+  });
+});
+
+describe('parseOuterChecks', () => {
+  it('reads known checks as booleans', () => {
+    expect(parseOuterChecks('{"tsc":true,"explorer":false}')).toEqual({ tsc: true, explorer: false });
+    expect(parseOuterChecks(undefined)).toEqual({});
+  });
+  it('refuses a string outcome, which a Brier score would count as a pass (round 3)', () => {
+    expect(() => parseOuterChecks('{"tsc":"pass"}')).toThrow('"tsc" must be true or false, got "pass"');
+  });
+  it('refuses an unknown or misspelt check name', () => {
+    expect(() => parseOuterChecks('{"explore":false}')).toThrow('unknown check "explore"');
+  });
+  it('refuses anything but an object', () => {
+    expect(() => parseOuterChecks('[true]')).toThrow('must be a JSON object');
+    expect(() => parseOuterChecks('null')).toThrow('must be a JSON object');
   });
 });
