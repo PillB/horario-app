@@ -17,6 +17,8 @@
 - "This is me" (`MyRequestsCard`): the name starts with the visible text.
 - Team CSV export (`useTeamSetup.exportWorkersCSV`) now uses `csvCell` from `utils/csv.ts`: a cell starting with =, +, -, @, tab or carriage return gets a leading apostrophe (OWASP CSV injection). A name such as `=HYPERLINK(...)` was exported as a live formula, and a phone `+51…` was turned into a number by Excel. The import reads the apostrophe back off (`unguardCell`, only before a formula start), so export then import gives the stored values.
 
+**QA ledger:** `withinAppBudget` (`scripts/qa/ledger.ts`) reports, per size and pooled over rounds, how many fresh solver instances finished within the app's 2 s budget, with a Wilson 95 % interval; `ledger.md` prints it. Round 3 needed 2.6 s on one 50-worker week: the round's 10 s let it pass, the app would have stopped at 2 s with the best schedule found by then. Reported, not a gate.
+
 **Trade-offs:** a label that did not contain the visible text now repeats some words ("Create one free, Create account"); the alternative, rewriting 19 strings in 9 languages by hand, would drift again with the next translation. The CSV guard changes how the exported phone looks in a plain text editor ("'+51…"); spreadsheets show it as text without the apostrophe.
 
 ---
