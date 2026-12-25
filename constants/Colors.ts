@@ -24,7 +24,7 @@ export const brand = {
   // Accent — amber: attention for gaps / warnings
   accent: '#F59E0B',        // Amber 400
   accentDark: '#D97706',    // Amber 600: fills, dots and borders only (3.19:1 on white as text)
-  accentText: '#B45309',    // Amber 700: amber text, 5.02:1 on white, 4.84:1 on accentSurface (CHG-155)
+  accentText: '#B45309',    // Amber 700: amber text, 5.02:1 on white, 4.84:1 on accentSurface (CHG-162)
   accentSurface: '#FFFBEB', // Amber 50
 
   // Pro — violet: premium, aspirational
@@ -70,7 +70,7 @@ export const Colors = {
     // Semantic — all values are minimum AA-compliant as TEXT on white (#FFFFFF)
     success: '#15803D',        // Green 700  — 5.44:1 ✓ AA  (was #10B981 Emerald 500, only 2.88:1)
     successSurface: brand.successSurface,
-    error: '#B91C1C',          // Red 700 — 6.47:1 on white, 5.91:1 on errorSurface (Red 600 #DC2626 was 4.38:1 there, QA round 4, CHG-156)
+    error: '#B91C1C',          // Red 700 — 6.47:1 on white, 5.91:1 on errorSurface (Red 600 #DC2626 was 4.38:1 there, QA round 4, CHG-163)
     errorSurface: brand.errorSurface,
     warning: '#B45309',        // Amber 700  — 4.82:1 ✓ AA  (was #F59E0B Amber 400, only 2.08:1)
     warningSurface: brand.accentSurface,

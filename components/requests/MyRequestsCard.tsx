@@ -146,7 +146,7 @@ function ClaimPicker({ state, people, t }: { state: StaffRequestsState; people: 
       <TextActionButton
         label={t('requests.me.send')}
         onPress={() => (chosen ? void state.claimMe(chosen) : undefined)}
-        // Starts with the visible text (WCAG 2.5.3 Label in Name, CHG-156).
+        // Starts with the visible text (WCAG 2.5.3 Label in Name, CHG-163).
         accessibilityLabel={`${t('requests.me.send')}: ${chosen ? name : t('requests.me.pickFirst')}`}
         accessibilityHint={t('requests.me.sendHint')}
         testID="claim-send"
@@ -225,7 +225,13 @@ const statusText = (s: ShiftSwapRequest, t: T): string =>
 
 function MyShifts({ state, viewer, team, lookup, t }: SectionProps) {
   const me = viewer.worker;
-  const mine = useMemo(() => team.shifts.filter((s) => s.workerId === me?.id).sort((a, b) => a.date.localeCompare(b.date)), [team.shifts, me?.id]);
+  // By date, then start time: two shifts on one day were in stored order, the evening first (CHG-156).
+  const mine = useMemo(() => {
+    const start = (s: DbRosterShift) => lookup.template(s.templateId)?.startTime ?? '';
+    return team.shifts
+      .filter((s) => s.workerId === me?.id)
+      .sort((a, b) => a.date.localeCompare(b.date) || start(a).localeCompare(start(b)));
+  }, [team.shifts, me?.id, lookup]);
   if (!me) return null;
   return (
     <View>

@@ -57,7 +57,7 @@ const ActionButton = ({ label, a11yLabel, hint, onPress, disabled, testID, style
     onPress={onPress}
     disabled={disabled}
     accessibilityRole="button"
-    accessibilityLabel={labelInName(label, a11yLabel)} // WCAG 2.5.3 in every language (CHG-156)
+    accessibilityLabel={labelInName(label, a11yLabel)} // WCAG 2.5.3 in every language (CHG-163)
     accessibilityHint={hint}
     accessibilityState={{ disabled: Boolean(disabled) }}
     style={({ pressed }) => [styles.actionBtn, disabled && styles.disabled, pressed && styles.pressed]}

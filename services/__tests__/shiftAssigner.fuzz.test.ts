@@ -16,8 +16,9 @@
  *   I4  no two shifts of a worker overlap (new vs new and new vs existing, across midnight)
  *   I5  min rest between every new shift and every other shift of the worker (when set)
  *   I6  daily / ISO-weekly hours (attributed to the start date) within limits (when set)
- *   I7  per template: assigned + missing === required, assigned <= required, and the
- *       shortfall entry exists iff assigned < required, with consistent numbers
+ *   I7  per template: stored + assigned + missing === required, assigned <= the positions
+ *       stored shifts left open, and the shortfall entry exists iff a position stays open,
+ *       with consistent numbers (a stored shift on the slot fills a position, CHG-156)
  *   I8  no open slot while some worker could still legally take it (greedy completeness)
  *
  * The same invariants are checked on the ILP optimizer's output (CHG-085, real HiGHS),
@@ -322,18 +323,20 @@ const checkInvariants = (input: AssignmentInput, result: AssignmentResult): stri
   // I7–I8
   for (const t of templates) {
     const required = requiredOf(t);
+    const stored = existingRoster.filter((sh) => sh.date === date && sh.templateId === t.id).length;
+    const open = Math.max(0, required - stored);
     const count = result.assignments.filter((a) => a.templateId === t.id).length;
     const shortfalls = result.unassigned.filter((u) => u.templateId === t.id);
     const missing = shortfalls.reduce((s, u) => s + u.missing, 0);
-    if (count + missing !== required) errors.push(`I7 ${t.id}: assigned ${count} + missing ${missing} != required ${required}`);
-    if (count > required) errors.push(`I7 ${t.id}: over-assigned ${count}/${required}`);
-    if ((count < required) !== (shortfalls.length === 1)) errors.push(`I7 ${t.id}: shortfall entry mismatch`);
+    if (count + missing !== open) errors.push(`I7 ${t.id}: assigned ${count} + missing ${missing} != open ${open} (required ${required}, stored ${stored})`);
+    if (count > open) errors.push(`I7 ${t.id}: over-assigned ${count}/${open} open`);
+    if ((count < open) !== (shortfalls.length === 1)) errors.push(`I7 ${t.id}: shortfall entry mismatch`);
     for (const s of shortfalls) {
-      if (s.assigned !== count || s.required !== required || s.date !== date || s.missing < 1 || !s.reasonCode) {
+      if (s.assigned !== stored + count || s.required !== required || s.date !== date || s.missing < 1 || !s.reasonCode) {
         errors.push(`I7 ${t.id}: inconsistent shortfall ${JSON.stringify(s)}`);
       }
     }
-    if (count < required) {
+    if (count < open) {
       const taker = workers.find((w) => legal(w, t, date, all, clock, constraints));
       if (taker) errors.push(`I8 ${t.id} left open although ${taker.id} could take it`);
     }
@@ -398,7 +401,9 @@ const bruteForceCoverage = (input: AssignmentInput): number => {
     const t = catalog.get(s.templateId);
     return t ? [{ workerId: s.workerId, date: s.date, ...absInterval(t, s.date, clock), isNew: false }] : [];
   });
-  const positions = input.templates.flatMap((t) => Array.from({ length: requiredOf(t) }, () => t));
+  // Positions stored shifts on the date already fill are not open (CHG-156).
+  const storedOn = (t: ShiftTemplate) => input.existingRoster.filter((sh) => sh.date === input.date && sh.templateId === t.id).length;
+  const positions = input.templates.flatMap((t) => Array.from({ length: Math.max(0, requiredOf(t) - storedOn(t)) }, () => t));
   let best = 0;
   const search = (i: number, entries: RefEntry[], filled: number, lastWorker: Map<string, number>): void => {
     if (filled + (positions.length - i) <= best) return;
@@ -581,13 +586,15 @@ const checkMultiInvariants = (input: MultiInput, result: AssignmentResult): stri
   for (const date of input.dates) {
     for (const t of input.templates) {
       const required = requiredOf(t);
+      const stored = input.existingRoster.filter((sh) => sh.date === date && sh.templateId === t.id).length;
+      const open = Math.max(0, required - stored);
       const count = counts.get(`${date}|${t.id}`) ?? 0;
       const missing = result.unassigned
         .filter((u) => u.date === date && u.templateId === t.id)
         .reduce((s, u) => s + u.missing, 0);
-      if (count > required) errors.push(`I7 over-covered ${date} ${t.id} ${count}/${required}`);
-      if (count + missing !== required) errors.push(`I7 ${date} ${t.id}: ${count} + ${missing} != ${required}`);
-      if (count < required) {
+      if (count > open) errors.push(`I7 over-covered ${date} ${t.id} ${count}/${open} open (stored ${stored})`);
+      if (count + missing !== open) errors.push(`I7 ${date} ${t.id}: ${count} + ${missing} != open ${open}`);
+      if (count < open) {
         const taker = input.workers.find(
           (w) => !seen.has(`${w.id}|${date}|${t.id}`) && legal(w, t, date, all, clock, input.constraints),
         );

@@ -366,7 +366,7 @@ const styles = StyleSheet.create({
   closeText: {
     fontSize: 13,
     fontWeight: '600',
-    // Colors.light.surface (#FFFFFF): 5.47:1 on brand.primaryDark (on brand.primary it was 3.74:1; CHG-155)
+    // Colors.light.surface (#FFFFFF): 5.47:1 on brand.primaryDark (on brand.primary it was 3.74:1; CHG-162)
     color: Colors.light.surface,
   },
 });

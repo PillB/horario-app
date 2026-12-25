@@ -35,6 +35,36 @@ import { labelInName } from '@/utils/labelInName';
 const schedulerHref = (section?: SchedulerSection): Href =>
   (section ? { pathname: '/scheduler', params: { section } } : '/scheduler') as Href;
 
+type HomeState = {
+  isMember: boolean;
+  rosterLoading: boolean;
+  rosterError: boolean;
+  setupLeft: boolean;
+  needsLocation: boolean;
+  habitsHidden: boolean;
+};
+
+/**
+ * Which Home sections show. Staff (members) cannot set up the account or change the
+ * schedule, so the setup checklist, location setup, quick actions, suggested actions,
+ * habits and the "build your first shifts" button are a manager's (CHG-156). While the
+ * role is unknown, `isMember` is false and the manager view shows, as before.
+ */
+function homeSections(s: HomeState) {
+  const loaded = !s.rosterLoading && !s.rosterError;
+  const manager = !s.isMember;
+  const setup = manager && loaded && s.setupLeft;
+  return {
+    loaded,
+    setup,
+    managerActions: manager,
+    locationSetup: manager && s.needsLocation,
+    quickActions: manager && !setup,
+    feed: manager && loaded,
+    habits: manager && !s.habitsHidden,
+  };
+}
+
 export default function HomeScreen() {
   const { t } = useT();
   const router = useRouter();
@@ -64,6 +94,8 @@ export default function HomeScreen() {
     void staffRequests.reload();
   });
   const { inviteModalVisible, openInvite, closeInvite } = useTeamInvite();
+  // Staff see no manager sections (`homeSections`, CHG-156).
+  const isMember = staffRequests.viewer?.canManage === false;
 
   // Suggested next actions, built from what is stored: open gaps, unpublished
   // drafts, missing availability or demand. Nothing is listed that is not true.
@@ -167,7 +199,11 @@ export default function HomeScreen() {
       },
     ];
   }, [habit, postingHabit.goal.days, setupDone, setupSteps.length, staffingGaps.length, t, windowTargets]);
-  const showSetup = !rosterLoading && !rosterError && setupDone < setupSteps.length;
+  const show = homeSections({
+    isMember, rosterLoading, rosterError: rosterError !== null, setupLeft: setupDone < setupSteps.length,
+    needsLocation: locationsLoaded && locations.length === 0, habitsHidden: habitsCard.hidden,
+  });
+  const showSetup = show.setup;
 
   return (
     <>
@@ -191,7 +227,9 @@ export default function HomeScreen() {
         </View>
         {rosterLoading ? <SkeletonCard rows={1} /> : rosterError ? (
           <View style={styles.errorBox} accessibilityRole="alert">
-            <ThemedText style={styles.errorText}>{t('errors.networkError')}</ThemedText>
+            {/* The detail line already says what failed (a network error says so); the title
+                said "network error" for every failure and repeated it (CHG-156). */}
+            <ThemedText style={styles.errorText}>{t('home.loadError')}</ThemedText>
             <ThemedText style={styles.mutedText}>{rosterError}</ThemedText>
             <Pressable
               accessibilityRole="button"
@@ -226,7 +264,7 @@ export default function HomeScreen() {
         onOpen={() => router.push(schedulerHref('workers'))}
       />
 
-      {locationsLoaded && locations.length === 0 ? (
+      {show.locationSetup ? (
         <ErrorBoundary>
           <LocationSetupCard onSave={saveLocation} />
         </ErrorBoundary>
@@ -246,6 +284,7 @@ export default function HomeScreen() {
           ) : upcomingShifts.length === 0 ? (
             <>
               <ThemedText style={styles.mutedText}>{t('home.upcomingShifts.empty')}</ThemedText>
+              {show.managerActions ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={labelInName(t('home.upcomingShifts.buildFirst'), t('home.upcomingShifts.buildFirstA11y'))}
@@ -254,6 +293,7 @@ export default function HomeScreen() {
                 style={styles.emptyStateCta}>
                 <ThemedText style={styles.emptyStateCtaText}>{t('home.upcomingShifts.buildFirst')}</ThemedText>
               </Pressable>
+              ) : null}
             </>
           ) : (
             upcomingShifts.map((shift) => (
@@ -300,7 +340,7 @@ export default function HomeScreen() {
       ) : null}
 
       {/* The setup checklist already links to the same places. */}
-      {showSetup ? null : (
+      {show.quickActions ? (
       <ThemedView style={styles.card}>
         <ThemedText type="subtitle">{t('home.quickActions.title')}</ThemedText>
         <View style={isWideLayout ? styles.columns : styles.actions}>
@@ -312,7 +352,7 @@ export default function HomeScreen() {
             <Pressable
               key={key}
               accessibilityRole="button"
-              // No separate label: the name is the visible title and description (WCAG 2.5.3, CHG-155).
+              // No separate label: the name is the visible title and description (WCAG 2.5.3, CHG-162).
               accessibilityHint={t(`home.quickActions.${key}Hint`)}
               onPress={() => router.push(schedulerHref(section))}
               style={({ pressed }) => [styles.actionButton, isWideLayout && styles.column, pressed && styles.actionPressed]}>
@@ -322,9 +362,9 @@ export default function HomeScreen() {
           ))}
         </View>
       </ThemedView>
-      )}
+      ) : null}
 
-      {!rosterLoading && !rosterError ? (
+      {show.feed ? (
         <ThemedView style={styles.card}>
           <PersonalizedFeed
             items={feedItems}
@@ -333,16 +373,16 @@ export default function HomeScreen() {
         </ThemedView>
       ) : null}
 
-      {habitsCard.hidden ? null : (
+      {show.habits ? (
         <HomeHabits
           postingHabit={postingHabit}
           milestones={milestones}
-          showMilestones={!rosterLoading && !rosterError}
+          showMilestones={show.loaded}
           onOpenRoster={() => router.push(schedulerHref('shifts'))}
           onHide={() => habitsCard.setHidden(true)}
           styles={styles}
         />
-      )}
+      ) : null}
 
       <ThemedView style={styles.card}>
         <ThemedText type="defaultSemiBold">{t('home.invite.title')}</ThemedText>

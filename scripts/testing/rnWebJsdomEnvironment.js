@@ -1,5 +1,5 @@
 /**
- * jsdom for tests that render React Native components through react-native-web (CHG-156).
+ * jsdom for tests that render React Native components through react-native-web (CHG-163).
  *
  * The react-native Jest preset's setup file (since Expo SDK 58) defines `window` on the
  * global object. Under jsdom `window` is the global itself and cannot be redefined, so the

@@ -87,7 +87,7 @@ export const TemplateBreakFields = ({ form, update }: Props) => {
             accessibilityHint={t('scheduler.templates.breakPaidA11yHint')}
             // react-native-web renders Switch as a checkbox input with role="switch" that carries the name
             // and the checked state itself; a role or aria-checked here went on the wrapper and made a
-            // switch inside a switch (axe nested-interactive, CHG-155).
+            // switch inside a switch (axe nested-interactive, CHG-162).
             aria-label={t('scheduler.templates.breakPaidLabel')}
             testID="template-break-paid"
           />

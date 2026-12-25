@@ -40,7 +40,7 @@ describe('LanguageSelector', () => {
       expect(typeof radio.props['aria-checked']).toBe('boolean');
       expect(radio.props.accessibilityHint).toBeTruthy();
     }
-    // Each option is named by the names it shows (no separate label since CHG-156).
+    // Each option is named by the names it shows (no separate label since CHG-163).
     const shownText = (r: (typeof radios)[number]) => r.findAll((n) => typeof n.children?.[0] === 'string').map((n) => n.children[0]).join(' ');
     const checked = radios.filter((r) => r.props['aria-checked']).map(shownText);
     expect(checked).toHaveLength(1);
@@ -58,7 +58,7 @@ describe('LanguageSelector', () => {
   });
 });
 
-describe('LanguageSelector sheet structure (QA round 5, CHG-156)', () => {
+describe('LanguageSelector sheet structure (QA round 5, CHG-163)', () => {
   it('the backdrop close button contains no other control', () => {
     const tree = renderOpen();
     const close = tree.root.findAllByType(PressableType).find((n) => n.props.accessibilityLabel === en.ui.closeLanguageA11y)!;

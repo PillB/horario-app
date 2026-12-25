@@ -108,7 +108,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     },
     chipSubText: {
       fontSize: 10,
-      color: brand.primaryDeep, // no opacity: faded text fell below 4.5:1 (CHG-156)
+      color: brand.primaryDeep, // no opacity: faded text fell below 4.5:1 (CHG-163)
     },
     chipSelectedSubText: {
       color: colorScheme === 'dark' ? Colors.dark.textSecondary : Colors.light.surface,
@@ -150,7 +150,7 @@ export const TemplateIdPicker = ({
         placeholder={t('scheduler.templatePicker.placeholder')}
         placeholderTextColor={placeholderColor}
         style={[styles.input, isUnknown && { borderColor: colors.error }]}
-        // No accessibilityRole: "none" made RNW render role="presentation" on a text box (CHG-156).
+        // No accessibilityRole: "none" made RNW render role="presentation" on a text box (CHG-163).
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={accessibilityHint ?? t('scheduler.templatePicker.hint')}
         autoCapitalize="none"
@@ -196,11 +196,11 @@ export const TemplateIdPicker = ({
                   onPress={() => onChangeText(tpl.id)}
                   style={[styles.chip, selected && styles.chipSelected]}
                   accessibilityRole="button"
-                  // The name holds all the chip's visible text, in order (WCAG 2.5.3 Label in Name, CHG-156).
+                  // The name holds all the chip's visible text, in order (WCAG 2.5.3 Label in Name, CHG-163).
                   accessibilityLabel={`${t('scheduler.templatePicker.selectTemplate')} ${tpl.name} ${tpl.role}${tpl.start && tpl.end ? ` · ${tpl.start}–${tpl.end}` : ''}`}
                   accessibilityState={{ selected }}
                 >
-                  {/* One text with a line break, so the page reads "Closing\nSales", not "ClosingSales" (CHG-156). */}
+                  {/* One text with a line break, so the page reads "Closing\nSales", not "ClosingSales" (CHG-163). */}
                   <ThemedText style={[styles.chipText, selected && styles.chipSelectedText]}>
                     {tpl.name}
                     <ThemedText style={[styles.chipSubText, selected && styles.chipSelectedSubText]}>

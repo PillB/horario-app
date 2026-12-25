@@ -112,7 +112,7 @@ test('explore the app with hostile input and check every step', async ({ page, r
   const scan = async () => {
     // Scan a settled page: on the first paint the dev server's page has no title yet and a
     // half-hydrated tree (round 5's canary saw document-title, button-name and nested-interactive
-    // 300 ms after load and none 3 s later, CHG-156). The title is set on mount by PageTitle.
+    // 300 ms after load and none 3 s later, CHG-163). The title is set on mount by PageTitle.
     await page.waitForFunction(() => document.title !== '', null, { timeout: 10_000 }).catch(() => undefined);
     await page.waitForTimeout(1000);
     // A scan that fails is a finding: an unscanned page must not pass as a clean one (Codex review, PR 101).

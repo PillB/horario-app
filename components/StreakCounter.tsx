@@ -132,7 +132,7 @@ export function StreakCounter({ habit, goal, loading = false, error = null, onRe
         {habit.weeks.map((w) => (
           <View
             key={w.weekStart}
-            // A list's children are list items (axe aria-required-children, CHG-155).
+            // A list's children are list items (axe aria-required-children, CHG-162).
             role="listitem"
             accessibilityLabel={t('home.habit.weekA11y', { date: w.weekStart, verdict: verdictLabel(w) })}
             style={[styles.week, styles[`week_${w.verdict}`]]}>

@@ -221,7 +221,7 @@ function GuideModePicker({ colors }: { colors: ThemeColors }) {
                   onPress={() => startTourMode(mode)}
                   accessibilityRole="button"
                   // No accessibilityLabel: the name comes from the title and description shown, so
-                  // it always holds the visible words (WCAG 2.5.3, found by QA round 4, CHG-156).
+                  // it always holds the visible words (WCAG 2.5.3, found by QA round 4, CHG-163).
                   style={({ pressed }) => [
                     styles.modeButton,
                     pressed && styles.modeButtonPressed,

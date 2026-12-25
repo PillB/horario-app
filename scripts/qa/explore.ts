@@ -101,7 +101,7 @@ export const NEVER_PRESS = /sign out|log out|cerrar sesi|delete account|eliminar
 
 export { seededRandom };
 
-/** The WCAG 2.x A and AA rule tags the explorer asks axe-core to check (CHG-155). */
+/** The WCAG 2.x A and AA rule tags the explorer asks axe-core to check (CHG-162). */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** The part of an axe-core violation the explorer reads. */
@@ -118,7 +118,7 @@ export function axeFindings(violations: AxeViolation[]): { kind: string; detail:
     .map((v) => ({
       kind: `accessibility: ${v.id}`,
       // The first element's markup and axe's reason, so a finding can be fixed without a rerun
-      // (round 4's findings named only class selectors, CHG-156).
+      // (round 4's findings named only class selectors, CHG-163).
       detail: [
         `${v.help} (${v.nodes.length} element${v.nodes.length === 1 ? '' : 's'}, first ${String(v.nodes[0]?.target.join(' ') ?? '?')})`,
         v.nodes[0]?.html ? `html: ${v.nodes[0].html.slice(0, 200)}` : '',

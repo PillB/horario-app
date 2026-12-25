@@ -111,7 +111,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     },
     chipSubText: {
       fontSize: 10,
-      color: brand.primaryDeep, // no opacity: faded text fell below 4.5:1 (CHG-156)
+      color: brand.primaryDeep, // no opacity: faded text fell below 4.5:1 (CHG-163)
     },
     chipSelectedSubText: {
       color: colorScheme === 'dark' ? Colors.dark.textSecondary : Colors.light.surface,
@@ -197,11 +197,11 @@ export const WorkerIdPicker = ({
                   onPress={() => onChangeText(worker.displayId)}
                   style={[styles.chip, selected && styles.chipSelected]}
                   accessibilityRole="button"
-                  // The name holds all the chip's visible text, in order (WCAG 2.5.3 Label in Name, CHG-156).
+                  // The name holds all the chip's visible text, in order (WCAG 2.5.3 Label in Name, CHG-163).
                   accessibilityLabel={`${t('scheduler.workerPicker.selectWorker')} ${worker.name}${worker.role ? ` ${worker.role}` : ''}`}
                   accessibilityState={{ selected }}
                 >
-                  {/* One text with a line break, so the page reads "Ana\nCook", not "AnaCook" (CHG-156). */}
+                  {/* One text with a line break, so the page reads "Ana\nCook", not "AnaCook" (CHG-163). */}
                   <ThemedText style={[styles.chipText, selected && styles.chipSelectedText]}>
                     {worker.name}
                     {worker.role ? (

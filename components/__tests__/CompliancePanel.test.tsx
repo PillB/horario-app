@@ -117,7 +117,7 @@ describe('WorkerLaborFields', () => {
     expect(switches).toHaveLength(3);
     for (const s of switches) {
       // No accessibilityRole: RNW's Switch renders its own input role="switch", and a role on
-      // the wrapper nested one switch in another (axe nested-interactive, CHG-155).
+      // the wrapper nested one switch in another (axe nested-interactive, CHG-162).
       expect(s.props.accessibilityRole).toBeUndefined();
       expect(s.props.accessibilityLabel).toBeTruthy();
       expect(s.props.accessibilityHint).toBeTruthy();

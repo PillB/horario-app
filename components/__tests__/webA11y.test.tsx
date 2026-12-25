@@ -1,9 +1,9 @@
 /**
  * @jest-environment ./scripts/testing/rnWebJsdomEnvironment.js
  *
- * Accessibility of the web build (CHG-155). The components are rendered through
+ * Accessibility of the web build (CHG-162). The components are rendered through
  * react-native-web, as the web app renders them, and checked with axe-core, the engine the
- * six-hourly QA round found the problems with. Before CHG-155 every form field rendered as
+ * six-hourly QA round found the problems with. Before CHG-162 every form field rendered as
  * role="presentation" (InputField passed accessibilityRole="none"), so a screen reader was
  * told the field was not a text box.
  */
@@ -79,8 +79,8 @@ const switches = (node: React.ReactElement) =>
 const words = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /**
  * Text a sighted user reads, as axe computes it: aria-hidden text is still on screen, so it
- * counts (a step number in its marker did, round 5, CHG-156). Joined with no separator, as axe joins text nodes: two block texts "Ana" and "Cook" read
- * "AnaCook", which no label contains (round 4 found this in the browser, CHG-156).
+ * counts (a step number in its marker did, round 5, CHG-163). Joined with no separator, as axe joins text nodes: two block texts "Ana" and "Cook" read
+ * "AnaCook", which no label contains (round 4 found this in the browser, CHG-163).
  */
 const visibleText = (el: Element): string =>
   [...el.childNodes]
@@ -152,15 +152,15 @@ describe('web accessibility (react-native-web + axe-core)', () => {
     const button = <TextActionButton label="Marcar entrada" accessibilityLabel="Marcar la entrada de Ana" onPress={() => undefined} />;
     expect(await labelNotInName(button)).toEqual([]);
   });
-  it('a spinner is a named progress bar (round 5 found an unnamed one while saving, CHG-156)', async () => {
+  it('a spinner is a named progress bar (round 5 found an unnamed one while saving, CHG-163)', async () => {
     expect(await violations(<SyncStatusBar status="saving" />)).toEqual([]);
   });
 
-  it('a step tab is named with the number drawn in its marker (round 5, CHG-156)', async () => {
+  it('a step tab is named with the number drawn in its marker (round 5, CHG-163)', async () => {
     const fresh = <SectionNav active="workers" onSelect={() => undefined} done={{ workers: false, templates: false, forecast: false, shifts: false }} counts={{}} />;
     expect(await labelNotInName(fresh)).toEqual([]);
   });
-  it('the diagnostics buttons say their visible words (QA round 5, CHG-156)', async () => {
+  it('the diagnostics buttons say their visible words (QA round 5, CHG-163)', async () => {
     expect(await labelNotInName(<DiagnosticsPanel />)).toEqual([]);
   });
 });

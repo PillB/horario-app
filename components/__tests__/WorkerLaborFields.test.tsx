@@ -19,7 +19,7 @@ jest.mock('@/contexts/LocaleContext', () => {
 const form = { name: '', role: '', skills: '', birthDate: '', nightWorker: true, weeklyLimitOptOut: false, noFixedHours: false };
 
 // The web semantics (one switch, its name and state on the input react-native-web renders) are
-// checked with axe-core in webA11y.test.tsx (CHG-155); here the native props.
+// checked with axe-core in webA11y.test.tsx (CHG-162); here the native props.
 it('gives every switch its value and its name', () => {
   let tree: ReactTestRenderer | undefined;
   act(() => {

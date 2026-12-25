@@ -139,7 +139,7 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
           pressed && styles.triggerPressed,
         ]}
         accessibilityRole="button"
-        // Starts with the visible code (WCAG 2.5.3 Label in Name, CHG-155).
+        // Starts with the visible code (WCAG 2.5.3 Label in Name, CHG-162).
         accessibilityLabel={`${currentLang.toUpperCase()}, ${locale.language.selectorA11y}`}
         accessibilityHint={locale.language.selectorHint}
       >
@@ -156,7 +156,7 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
         <View style={styles.overlay}>
           {/* The backdrop is a sibling behind the sheet, not its parent: a close button that
               contained the language list nested every option inside it (axe nested-interactive,
-              QA round 5, CHG-156). */}
+              QA round 5, CHG-163). */}
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setOpen(false)}
@@ -181,7 +181,7 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
                     style={[styles.langRow, isSelected && styles.langRowSelected]}
                     accessibilityRole="radio"
                     aria-checked={isSelected}
-                    // No accessibilityLabel: the name comes from the two names shown (WCAG 2.5.3, CHG-156).
+                    // No accessibilityLabel: the name comes from the two names shown (WCAG 2.5.3, CHG-163).
                     accessibilityHint={locale.language.selectorHint}
                   >
                     <ThemedText style={styles.langFlag} aria-hidden>{meta.flag}</ThemedText>

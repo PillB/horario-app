@@ -212,8 +212,8 @@ export function finalizeSchedule(model: AssignmentModel, proposed: AssignedShift
     unassigned.push({
       templateId: slot.template.id,
       date: slot.date,
-      required: slot.required,
-      assigned: count,
+      required: slot.filled + slot.required,
+      assigned: slot.filled + count,
       missing: slot.required - count,
       reasonCode,
       reason: describeReason(reasonCode, slot.template, slot.date),
@@ -228,6 +228,35 @@ export function finalizeSchedule(model: AssignmentModel, proposed: AssignedShift
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
+
+type RunStage = (stage: Stage, share: number) => Promise<Record<string, number> | null>;
+
+/**
+ * Stages 2–4 after coverage: fairness, soft overtime (CHG-156), continuity. Each runs only when
+ * it can change something, and keeps the earlier stages' results within a minute of rounding.
+ * Returns the coverage schedule followed by each later stage's schedule.
+ */
+async function laterStages(model: AssignmentModel, first: AssignedShift[], runStage: RunStage): Promise<AssignedShift[][]> {
+  const proposals = [first];
+  const minCoverage = first.length;
+  const hasContinuity = model.candidates.some((c) => c.continuity > 0);
+  const hasOvertime = model.overtime.vars.length > 0;
+  let previous = first;
+  const next = (values: Record<string, number> | null) => {
+    if (!values) return false;
+    previous = decodeSolution(model, values);
+    proposals.push(previous);
+    return true;
+  };
+  if (model.groups.length > 0) next(await runStage({ kind: 'fairness', minCoverage }, hasContinuity || hasOvertime ? 0.7 : 1));
+  const maxSpread = model.groups.length > 0 ? scoreSchedule(model, previous).spreadMinutes + 1 : 0;
+  let maxOvertime: number | undefined;
+  if (hasOvertime && next(await runStage({ kind: 'overtime', minCoverage, maxSpread }, hasContinuity ? 0.6 : 1))) {
+    maxOvertime = scoreSchedule(model, previous).overtimeMinutes + 1;
+  }
+  if (hasContinuity) next(await runStage({ kind: 'continuity', minCoverage, maxSpread, maxOvertime }, 1));
+  return proposals;
+}
 
 const PROVEN = 'Optimal';
 
@@ -292,7 +321,7 @@ export async function optimizeAssignments(
   let lastError: string | undefined;
   let optimal = true;
 
-  const runStage = async (stage: Stage, share: number): Promise<Record<string, number> | null> => {
+  const runStage: RunStage = async (stage, share) => {
     const remaining = budget - (now() - started);
     if (remaining < 25) return null;
     const limit = Math.max(25, remaining * share);
@@ -315,25 +344,7 @@ export async function optimizeAssignments(
   };
 
   const coverage = await runStage({ kind: 'coverage' }, model.groups.length > 0 ? 0.5 : 1);
-  if (coverage) {
-    const first = decodeSolution(model, coverage);
-    proposals.push(first);
-    const minCoverage = first.length;
-    const hasContinuity = model.candidates.some((c) => c.continuity > 0);
-    let previous = first;
-    if (model.groups.length > 0) {
-      const fair = await runStage({ kind: 'fairness', minCoverage }, hasContinuity ? 0.7 : 1);
-      if (fair) {
-        previous = decodeSolution(model, fair);
-        proposals.push(previous);
-      }
-    }
-    if (hasContinuity) {
-      const maxSpread = model.groups.length > 0 ? scoreSchedule(model, previous).spreadMinutes + 1 : 0;
-      const cont = await runStage({ kind: 'continuity', minCoverage, maxSpread }, 1);
-      if (cont) proposals.push(decodeSolution(model, cont));
-    }
-  }
+  if (coverage) proposals.push(...(await laterStages(model, decodeSolution(model, coverage), runStage)));
   report.solveMs = now() - started;
   report.optimal = optimal && report.stages.length > 0;
   report.coverageBound = coverageBoundOf(report.stages);

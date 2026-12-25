@@ -10,7 +10,7 @@ import { open } from './helpers';
  * of time, so the button can be on screen before it reacts: click until it does.
  */
 const openGuidePicker = async (page: Page, guide: string) => {
-  // The guide button is named by its title and description (CHG-156), so match the title at the start.
+  // The guide button is named by its title and description (CHG-163), so match the title at the start.
   const start = page.getByRole('button', { name: new RegExp(`^${guide}\\b`) });
   await expect(async () => {
     if (!(await start.isVisible())) await page.getByRole('button', { name: 'Start app tour' }).click();

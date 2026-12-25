@@ -55,6 +55,6 @@ export const toCsv = (rows: readonly (readonly (string | number)[])[], dialect: 
 
 /**
  * Reads back a cell that csvCell guarded: "'=SUM(A1)" → "=SUM(A1)", "'+51…" → "+51…". Only an
- * apostrophe in front of a formula start is removed, so "'Tis" stays as typed (CHG-156).
+ * apostrophe in front of a formula start is removed, so "'Tis" stays as typed (CHG-163).
  */
 export const unguardCell = (value: string): string => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);

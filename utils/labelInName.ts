@@ -1,5 +1,5 @@
 /**
- * Accessible name that contains the visible text (WCAG 2.5.3 Label in Name, CHG-156).
+ * Accessible name that contains the visible text (WCAG 2.5.3 Label in Name, CHG-163).
  *
  * A voice-control user says what they see ("click Clock in"). When a translated
  * label such as "Marcar la entrada de Ana" does not contain the button's visible

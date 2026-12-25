@@ -43,10 +43,10 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
           const selected = key === active;
           const label = t(`scheduler.sections.${key}`);
           const count = counts?.[key];
-          // The spoken name contains the visible text, count included (WCAG 2.5.3 Label in Name, CHG-155).
+          // The spoken name contains the visible text, count included (WCAG 2.5.3 Label in Name, CHG-162).
           const shown = typeof count === 'number' && count > 0 ? `${label} · ${count}` : label;
           // The step number is drawn in the marker; axe counts it as visible text, so the name
-          // starts with it too ("1 Team · 3"). Found on a fresh account by round 5 (CHG-156).
+          // starts with it too ("1 Team · 3"). Found on a fresh account by round 5 (CHG-163).
           const named = `${index + 1} ${shown}`;
           return (
             <Pressable
@@ -70,7 +70,7 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
               <View style={[styles.marker, done[key] && styles.markerDone, selected && !done[key] && styles.markerSelected]} aria-hidden>
                 <ThemedText style={[styles.markerText, (done[key] || selected) && styles.markerTextOn]}>
                   {/* A zero-width space ends the marker, so the page text is "1 Team", not one word
-                      "1Team" that no name can contain (axe, round 5, CHG-156). It draws nothing. */}
+                      "1Team" that no name can contain (axe, round 5, CHG-163). It draws nothing. */}
                   {done[key] ? '✓' : `${index + 1}\u200B`}
                 </ThemedText>
               </View>

@@ -27,7 +27,7 @@ const LIST_MAX_HEIGHT = 400;
 const LEVEL_COLORS: Record<LogLevel, { bg: string; fg: string }> = {
   DEBUG: { bg: '#E2E8F0', fg: '#475569' }, // slate
   INFO:  { bg: '#DBEAFE', fg: '#1D4ED8' }, // blue
-  WARN:  { bg: '#FFFBEB', fg: '#B45309' }, // amber 700, 4.84:1 (#D97706 was 3.07:1, CHG-155)
+  WARN:  { bg: '#FFFBEB', fg: '#B45309' }, // amber 700, 4.84:1 (#D97706 was 3.07:1, CHG-162)
   ERROR: { bg: '#FEF2F2', fg: '#DC2626' }, // red
 };
 
@@ -119,9 +119,9 @@ function ActionButton({
 }: ActionButtonProps): React.JSX.Element {
   const bgColor =
     variant === 'primary'
-      ? brand.primaryDark // white text 5.47:1 (brand.primary was 3.74:1, QA round 5, CHG-156)
+      ? brand.primaryDark // white text 5.47:1 (brand.primary was 3.74:1, QA round 5, CHG-163)
       : variant === 'danger'
-      ? Colors.light.error // Red 700: white text 6.47:1 (brand.error Red 500 was 3.76:1, CHG-156)
+      ? Colors.light.error // Red 700: white text 6.47:1 (brand.error Red 500 was 3.76:1, CHG-163)
       : brand.primarySurface;
 
   const fgColor =

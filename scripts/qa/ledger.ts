@@ -221,13 +221,13 @@ export function solverFailures(cases: readonly SolverCase[], budgetMs: number): 
   return out;
 }
 
-/** The checks a round reports from outside the ML run (CHG-156). */
+/** The checks a round reports from outside the ML run (CHG-163). */
 export const OUTER_CHECKS = ['tsc', 'lint', 'complexity', 'jest', 'explorer', 'drift'] as const;
 
 /**
  * Reads QA_CHECKS: a JSON object of known check names to true / false. Round 3 passed strings
  * ("pass", "17 a11y findings") under a misspelt name, and a string counted as a pass in the
- * Brier score; anything but a boolean under a known name is refused (CHG-156).
+ * Brier score; anything but a boolean under a known name is refused (CHG-163).
  */
 export function parseOuterChecks(json: string | undefined): Record<string, boolean> {
   const raw: unknown = JSON.parse(json ?? '{}');
@@ -247,7 +247,7 @@ export const APP_SOLVER_BUDGET_MS = 2_000;
 /**
  * Share of fresh instances per size that the exact engine finished within the app's budget,
  * pooled over rounds, with a Wilson 95 % interval (round 3 needed 2.6 s on one 50-worker week,
- * which the round's 10 s let pass but the app's 2 s would have cut; CHG-156). Reported, not a
+ * which the round's 10 s let pass but the app's 2 s would have cut; CHG-163). Reported, not a
  * gate: a miss in the app means the best schedule found by 2 s, not a wrong one.
  */
 export function withinAppBudget(records: readonly RoundRecord[], budgetMs = APP_SOLVER_BUDGET_MS): { workers: number; within: number; n: number; low: number; high: number }[] {

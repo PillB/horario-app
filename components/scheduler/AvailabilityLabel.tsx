@@ -3,6 +3,15 @@ import { View, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, brand, ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { useT } from '@/contexts/LocaleContext';
+
+const DAY_KEYS: Readonly<Record<string, string>> = { Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' };
+
+/** A stored weekday code ('Mon') in the user's language; anything else as stored. */
+export const weekdayLabel = (day: string, t: (key: string) => string): string => {
+  const key = DAY_KEYS[day];
+  return key ? t(`weekday.${key}`) || day : day;
+};
 
 type Status = 'available' | 'unavailable' | 'conflict';
 
@@ -81,10 +90,11 @@ export const AvailabilityLabel = ({ day, from, to, status = 'available' }: Props
   // Derive live theme colours so all tokens respect light/dark mode (finding [6])
   const colors = Colors[colorScheme ?? 'light'];
   const styles = makeStyles(colors, status);
+  const { t } = useT();
 
   return (
     <View style={styles.badge}>
-      <ThemedText style={styles.badgeText}>{day}</ThemedText>
+      <ThemedText style={styles.badgeText}>{weekdayLabel(day, t)}</ThemedText>
       <ThemedText style={styles.mutedText}>
         {from} - {to}
       </ThemedText>

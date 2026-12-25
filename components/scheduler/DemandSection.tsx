@@ -159,7 +159,7 @@ const makeLocalStyles = (colors: ThemeColors) =>
       fontWeight: '500',
     },
     toggleChipTextActive: {
-      // white on brand.primaryDark #0F766E → 5.47:1 (on brand.primary it was 3.74:1, CHG-155)
+      // white on brand.primaryDark #0F766E → 5.47:1 (on brand.primary it was 3.74:1, CHG-162)
       color: '#FFFFFF',
       fontSize: 13,
       fontWeight: '600',
@@ -172,7 +172,7 @@ const makeLocalStyles = (colors: ThemeColors) =>
       paddingHorizontal: 16,
       alignItems: 'center',
     },
-    // Text for secondary button: white on brand.primaryDark, 5.47:1 (CHG-155)
+    // Text for secondary button: white on brand.primaryDark, 5.47:1 (CHG-162)
     secondaryButtonText: {
       color: '#FFFFFF',
       fontSize: 14,
@@ -262,7 +262,7 @@ const makeLocalStyles = (colors: ThemeColors) =>
     ratioToggleTextActive: { fontSize: 11, color: '#FFFFFF', fontWeight: '600' },
     roleMixDeleteBtn: { width: 24, alignItems: 'center', justifyContent: 'center' },
     // Theme warning: light Amber 700 #B45309 (5.02:1 on white; #D97706 was 3.19:1), dark #FCD34D on the
-    // dark card. A fixed amber 700 fell to 2.91:1 in dark mode (Codex review, PR 101; CHG-155).
+    // dark card. A fixed amber 700 fell to 2.91:1 in dark mode (Codex review, PR 101; CHG-162).
     warningText: { color: colors.warning, fontSize: 13, marginTop: 4 },
   });
 
@@ -688,7 +688,7 @@ export const DemandSection = ({
               placeholder={t('scheduler.demand.notesPlaceholder')}
               onChangeText={updateFallbackField('notes')}
             />
-            {/* secondaryButton: white text on brand.primaryDark, 5.47:1 (CHG-155) */}
+            {/* secondaryButton: white text on brand.primaryDark, 5.47:1 (CHG-162) */}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('scheduler.demand.saveBaseline')}

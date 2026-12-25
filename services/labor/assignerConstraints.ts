@@ -111,6 +111,17 @@ const overtimeLimits = (pack: RulePack, date: DateKey): OvertimeLimits | undefin
 };
 
 /**
+ * The daily hours after which the law counts overtime it allows (excess 'overtime'), on
+ * `date`. Per-kind limits (Mexico's day / night / mixed shifts) are left to `overtime`.
+ */
+const ordinaryDailyHours = (pack: RulePack, date: DateKey): number | undefined => {
+  const ordinary = pack.dailyOrdinaryMax;
+  if (!ordinary || ordinary.excess !== 'overtime') return undefined;
+  const hours = typeof ordinary.hours === 'number' || !Array.isArray(ordinary.hours) ? ordinary.hours : resolveDated(ordinary.hours, date);
+  return typeof hours === 'number' ? hours : undefined;
+};
+
+/**
  * `overrides` are the location's own stricter limits (services/labor/overrides.ts);
  * applied ones are hard limits, so rest, daily and weekly overrides become constraints.
  */
@@ -127,6 +138,7 @@ export const legalConstraintsFor = (
     weeklyRestHours: isViolation(pack.weeklyRest) ? pack.weeklyRest.minHours : undefined,
     weeklyRestDays: weeklyRestDays(pack),
     overtime: overtimeLimits(pack, date),
+    ordinaryDailyHours: ordinaryDailyHours(pack, date),
   };
 };
 
@@ -139,4 +151,5 @@ export const mergeConstraints = (business: LaborConstraints | undefined, legal: 
   weeklyRestDays: stricterRestDays(business?.weeklyRestDays, legal.weeklyRestDays),
   // The business has no overtime settings of its own; a location override tightens the pack.
   overtime: legal.overtime,
+  ordinaryDailyHours: legal.ordinaryDailyHours,
 });
