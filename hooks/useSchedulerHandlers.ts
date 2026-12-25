@@ -273,6 +273,20 @@ const noAssignmentText = (
   });
 
 /**
+ * Why a run suggested nobody. Stored shifts count toward coverage since CHG-156, so a week
+ * whose positions are all filled is now a normal outcome: before, it said "no templates
+ * configured yet" (the only case it knew without a shortfall).
+ */
+export const nothingToSuggestText = (
+  unassigned: { templateId: string; date: string; reasonCode: string }[],
+  templates: { id: string; name: string }[],
+  t: (key: string, params?: Record<string, string>) => string,
+): string => {
+  if (unassigned.length > 0) return noAssignmentText(unassigned[0], templates, t);
+  return templates.length === 0 ? t('scheduler.msg.autoAssignNoTemplates') : t('scheduler.msg.autoAssignAllFilled');
+};
+
+/**
  * What a refused edit leaves in the form: the message, and the `updatedAt` the
  * next save sends. After a 409 that is the version now stored, so saving again
  * replaces it with the form's values (on purpose, after the message said so);
@@ -395,6 +409,7 @@ export function useSchedulerHandlers() {
     truncated: rosterTruncated,
     refresh: refreshRoster,
     getRoster,
+    writesSettled: rosterWritesSettled,
   } = useRoster(accountId);
   const { canAutoAssign, count: usageCount, refresh: refreshUsage } = useUsageLimit(userId, accountId);
   const { acknowledgeBreak, dismissPrompt, minutesActive, promptVisible, recordInteraction } =
@@ -1138,7 +1153,8 @@ export function useSchedulerHandlers() {
     const checks = (days.length > 0 ? days : ['']).map((day) =>
       validateAvailabilitySubmission({ ...availabilityForm, day }, workers),
     );
-    const messages = [...new Set(checks.flatMap((c) => c.errors.map((e) => e.message)))];
+    // In the user's language: `.message` is English (CHG-156).
+    const messages = [...new Set(checks.flatMap((c) => (c.errors.length ? [readinessMessage(c.errors, t)] : [])))];
     if (messages.length > 0 || checks.some((c) => !c.normalizedDay)) {
       setAvailabilityError(messages.join(' '));
       setAvailabilitySuccessPromptVisible(false);
@@ -1716,6 +1732,8 @@ export function useSchedulerHandlers() {
           existingRoster: getRoster(),
           constraints: settings.constraints,
           timeZone: settings.timeZone,
+          // Stored shifts of the chosen location count toward each template's coverage (CHG-156).
+          coverageLocation: autoAssignLocationId ?? '',
         },
         { signal: run.signal },
       );
@@ -1731,12 +1749,7 @@ export function useSchedulerHandlers() {
     setAutoAssignShortfalls(result.unassigned.length > 0 ? result.unassigned : null);
     setAutoAssignProof(shortfallProof(result.assignments.length, result.solver.coverageBound));
     if (result.assignments.length === 0) {
-      showActionBanner(
-        lead + (result.unassigned.length > 0
-          ? noAssignmentText(result.unassigned[0], shiftTemplates, t)
-          : t('scheduler.msg.autoAssignNoTemplates')),
-        'info'
-      );
+      showActionBanner(lead + nothingToSuggestText(result.unassigned, shiftTemplates, t), 'info');
       return;
     }
     setAutoAssignRun({
@@ -1933,6 +1946,7 @@ export function useSchedulerHandlers() {
     workersLoaded,
     templatesLoaded,
     rosterLoaded,
+    rosterWritesSettled,
     syncStatus,
     retrySync,
     lastSyncedAt,

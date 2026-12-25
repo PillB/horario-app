@@ -258,6 +258,8 @@ export const useRoster = (accountId: string, filters?: RosterFilters) => {
     loaded: list.loaded,
     error: list.error,
     truncated: list.truncated,
+    /** Roster writes that have answered; reads that depend on stored side effects key on it. */
+    writesSettled: list.writesSettled,
     addShift,
     addShifts,
     updateShift,

@@ -7,7 +7,14 @@
 import { en } from '@/locales/en';
 import { es } from '@/locales/es';
 import { upsertWorker } from '@/services/rosterService';
-import { fetchOrNetworkError, setServerErrorLocale } from '@/services/serverErrorLocale';
+import {
+  LOCALE_WAIT_MS,
+  expectServerErrorLocale,
+  fetchOrNetworkError,
+  markServerErrorLocaleReady,
+  resetServerErrorLocaleForTests,
+  setServerErrorLocale,
+} from '@/services/serverErrorLocale';
 import { deleteLocation } from '@/services/locationService';
 
 const BROWSER_FAILURES = [
@@ -23,8 +30,54 @@ const rejectWith = (err: Error) => {
 
 beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => undefined));
 afterEach(() => {
-  setServerErrorLocale(en);
+  resetServerErrorLocaleForTests();
   jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+/**
+ * CHG-156: the first loads of a screen start before the stored language is read, so their
+ * failures were worded in English and stayed English on a Spanish screen (Home, Analytics).
+ */
+describe('a failure before the first language is known', () => {
+  it('waits for the language and is worded in it', async () => {
+    expectServerErrorLocale(); // LocaleProvider mounted; the language is still loading
+    rejectWith(new TypeError('Failed to fetch'));
+    const pending = upsertWorker({ id: 'w1', accountId: 'a', name: 'Ana', role: 'Cook', skills: [] });
+    await Promise.resolve();
+    setServerErrorLocale(es);
+    markServerErrorLocaleReady();
+    expect(await pending).toEqual({ success: false, error: es.errors.networkError });
+  });
+
+  it('a refusal waits too, so its coded sentence is in the language', async () => {
+    expectServerErrorLocale();
+    (global as unknown as { fetch: jest.Mock }).fetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'x', code: 'TIME_OFF_PAST' }), { status: 400 }),
+    );
+    let settled = false;
+    const pending = fetchOrNetworkError('/api/secure-proxy').then((r) => { settled = true; return r; });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false);
+    markServerErrorLocaleReady();
+    expect((await pending).status).toBe(400);
+  });
+
+  it('never waits longer than LOCALE_WAIT_MS, and not at all without a provider or on success', async () => {
+    jest.useFakeTimers();
+    expectServerErrorLocale();
+    rejectWith(new TypeError('Failed to fetch'));
+    const pending = fetchOrNetworkError('/x').catch((e: Error) => e.message);
+    await jest.advanceTimersByTimeAsync(LOCALE_WAIT_MS);
+    expect(await pending).toBe(en.errors.networkError);
+    jest.useRealTimers();
+
+    (global as unknown as { fetch: jest.Mock }).fetch = jest.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    await expect(fetchOrNetworkError('/x')).resolves.toBeInstanceOf(Response);
+    resetServerErrorLocaleForTests();
+    rejectWith(new TypeError('Failed to fetch'));
+    await expect(fetchOrNetworkError('/x')).rejects.toThrow(en.errors.networkError);
+  });
 });
 
 describe.each(BROWSER_FAILURES.map((e) => [e.message, e] as const))('fetch failed with %j', (_m, err) => {

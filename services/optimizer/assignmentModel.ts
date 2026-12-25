@@ -16,7 +16,8 @@
  *          its mean hours, in minutes.
  *
  * Hard constraints (the same as the greedy's)
- *   cov[s]:  Σ_w x[w,s] ≤ required(s)
+ *   cov[s]:  Σ_w x[w,s] ≤ required(s), the template's coverage minus the stored shifts
+ *            already on that date and template (CHG-156)
  *   clq:     for each worker, every maximal clique of mutually conflicting slots, where
  *            two slots conflict when they overlap or the gap between them is under the
  *            minimum rest: Σ x ≤ 1. Conflicts form an interval graph on the intervals
@@ -33,7 +34,7 @@
  *   come from `shiftInterval`, so a span inside a DST gap is moved after the gap the
  *   same way as in the greedy (CHG-087).
  *
- * Objective: lexicographic, solved as three stages (see shiftOptimizer):
+ * Objective: lexicographic, solved as up to four stages (see shiftOptimizer):
  *   1. coverage    maximize Σ x
  *   2. fairness    minimize Σ_g d[g] subject to Σ x ≥ stage-1 coverage, where for each
  *                  role group g (workers of one role with at least one candidate) and
@@ -41,7 +42,12 @@
  *                  minutes in the run's ISO weeks (existing roster + new shifts).
  *                  The mean is linear in x, so both sides stay linear:
  *                  n·H[w] − Σ_v H[v] ≤ n·d[g] and Σ_v H[v] − n·H[w] ≤ n·d[g].
- *   3. continuity  maximize Σ c[w,s]·x[w,s] subject to stages 1 and 2, where c is 2 when
+ *   3. overtime    minimize Σ e[w,d] subject to stages 1 and 2, where e[w,d] ≥ the worker's
+ *                  minutes on day d (stored + new) − the ordinary daily minutes (Peru 8 h):
+ *                  overtime the law allows but prices. Skipped when no worker can go over
+ *                  (CHG-156). Before, two shifts back to back on one person (14 h) scored the
+ *                  same as one shift each for two people.
+ *   4. continuity  maximize Σ c[w,s]·x[w,s] subject to stages 1 to 3, where c is 2 when
  *                  the existing roster has w on the same template on the same weekday,
  *                  1 when on the same template another day, else 0. Skipped when every
  *                  c is 0. Workers carry no preference data yet, so this is the only
@@ -51,6 +57,7 @@ import {
   buildCatalog,
   buildCheckContext,
   checkEligibility,
+  filledBefore,
   getWeekBounds,
   requiredSlots,
   resolveRoster,
@@ -81,7 +88,10 @@ export type OptimizeInput = AssignmentInput & {
 export type Slot = {
   date: string;
   template: ShiftTemplate;
+  /** Positions this run may fill: the template's coverage minus the stored shifts on it. */
   required: number;
+  /** Positions stored shifts already fill (CHG-156). */
+  filled: number;
   start: number;
   end: number;
   /** The template's unpaid break, absolute (CHG-128). */
@@ -108,6 +118,9 @@ export type Row = {
 
 export type RoleGroup = { role: string; name: string; members: number[] };
 
+/** A worker-day with a soft overtime row, and the minutes already stored on it. */
+export type OvertimeDay = { workerId: string; date: string; storedMinutes: number };
+
 export type AssignmentModel = {
   input: OptimizeInput;
   dates: string[];
@@ -119,6 +132,12 @@ export type AssignmentModel = {
   /** Binary columns besides the x[w,s] that the rows use (weekly rest). */
   binaries: string[];
   groups: RoleGroup[];
+  /**
+   * Soft overtime (CHG-156): rows e ≥ minutes of a worker's day − the ordinary daily minutes,
+   * and the e columns (continuous, ≥ 0), for days where a worker could go over. Empty when the
+   * law sets no ordinary daily hours or nobody can exceed them.
+   */
+  overtime: { rows: Row[]; vars: string[]; days: OvertimeDay[] };
   /** Minutes each worker already has in the run's ISO weeks. */
   existingMinutes: number[];
   existing: Entry[];
@@ -129,14 +148,20 @@ export type AssignmentModel = {
 export type Stage =
   | { kind: 'coverage' }
   | { kind: 'fairness'; minCoverage: number }
-  | { kind: 'continuity'; minCoverage: number; maxSpread: number };
+  | { kind: 'overtime'; minCoverage: number; maxSpread: number }
+  | { kind: 'continuity'; minCoverage: number; maxSpread: number; maxOvertime?: number };
 
-/** Lexicographic schedule quality: more coverage, then a smaller spread, then more continuity. */
+/**
+ * Lexicographic schedule quality: more coverage, then a smaller spread, then fewer overtime
+ * minutes, then more continuity.
+ */
 export type ScheduleScore = {
   /** Positions filled. */
   filled: number;
   /** Σ over role groups of the largest |hours − group mean|, in minutes. */
   spreadMinutes: number;
+  /** Σ over workers and run dates of the minutes above the ordinary daily hours (CHG-156). */
+  overtimeMinutes: number;
   continuity: number;
 };
 
@@ -168,7 +193,8 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
   for (const date of dates) {
     for (const template of templates) {
       const span = shiftInterval(template, date, at);
-      slots.push({ date, template, required: requiredSlots(template), ...span, minutes: spanWorked(span) });
+      const filled = Math.min(requiredSlots(template), filledBefore(input.existingRoster, date, template.id, input.coverageLocation));
+      slots.push({ date, template, required: requiredSlots(template) - filled, filled, ...span, minutes: spanWorked(span) });
     }
   }
 
@@ -278,6 +304,8 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
     binaries.push(...overtime.binaries);
   }
 
+  const overtime = softOvertimeRows(dates, slots, byWorker, existing, workers, constraints);
+
   // Role groups for fairness: workers of a role who can take at least one slot.
   const groupMembers = new Map<string, number[]>();
   for (const wi of [...byWorker.keys()].sort((a, b) => a - b)) {
@@ -288,7 +316,44 @@ export function buildAssignmentModel(input: OptimizeInput): AssignmentModel {
     .filter(([, members]) => members.length >= 2)
     .map(([role, members], gi) => ({ role, name: `d${gi}`, members }));
 
-  return { input, dates, workers, slots, candidates, rows, binaries, groups, existingMinutes, existing, contexts, at };
+  return { input, dates, workers, slots, candidates, rows, binaries, groups, overtime, existingMinutes, existing, contexts, at };
+}
+
+/** Minutes a worker already has on `date` (by start date), from the stored roster. */
+const storedDayMinutes = (existing: readonly Entry[], workerId: string, date: string): number =>
+  existing.reduce((sum, e) => (e.workerId === workerId && e.date === date ? sum + spanWorked(e) : sum), 0);
+
+/**
+ * e[w,d] ≥ Σ_{s on d} minutes(s)·x[w,s] + stored(w,d) − ordinary, only where the worker's
+ * candidates on that day could take them over the ordinary minutes.
+ */
+function softOvertimeRows(
+  dates: readonly string[],
+  slots: readonly Slot[],
+  byWorker: ReadonlyMap<number, Candidate[]>,
+  existing: readonly Entry[],
+  workers: readonly Worker[],
+  constraints: OptimizeInput['constraints'],
+): AssignmentModel['overtime'] {
+  const rows: Row[] = [];
+  const vars: string[] = [];
+  const days: OvertimeDay[] = [];
+  const ordinaryHours = constraints?.ordinaryDailyHours;
+  if (ordinaryHours === undefined) return { rows, vars, days };
+  const cap = ordinaryHours * 60;
+  for (const [wi, cs] of byWorker) {
+    dates.forEach((date, di) => {
+      const day = cs.filter((c) => slots[c.slot].date === date);
+      const stored = storedDayMinutes(existing, workers[wi].id, date);
+      const most = day.reduce((sum, c) => sum + slots[c.slot].minutes, stored);
+      if (day.length === 0 || most <= cap) return;
+      const e = `e${wi}_${di}`;
+      vars.push(e);
+      days.push({ workerId: workers[wi].id, date, storedMinutes: stored });
+      rows.push({ name: `ot${wi}_${di}`, terms: [...day.map((c): Term => [slots[c.slot].minutes, c.name]), [-1, e]], sense: '<=', rhs: cap - stored });
+    });
+  }
+  return { rows, vars, days };
 }
 
 // ─── LP text ──────────────────────────────────────────────────────────────────
@@ -334,6 +399,21 @@ export function fairnessRows(model: AssignmentModel): Row[] {
   return rows;
 }
 
+const objectiveOf = (sense: 'Maximize' | 'Minimize', terms: Term[]): string =>
+  `${sense}\n obj: ${terms.length > 0 ? fmtTerms(terms) : '0 x_none'}`;
+
+/** The objective of stages 2–4; adds the rows that fix the earlier stages' results to `rows`. */
+function laterStageObjective(model: AssignmentModel, stage: Exclude<Stage, { kind: 'coverage' }>, rows: Row[]): string {
+  const ds = model.groups.map((g): Term => [1, g.name]);
+  if (stage.kind === 'fairness') return objectiveOf('Minimize', ds);
+  if (ds.length > 0) rows.push({ name: 'spreadmax', terms: ds, sense: '<=', rhs: stage.maxSpread });
+  rows.push(...model.overtime.rows);
+  const es = model.overtime.vars.map((v): Term => [1, v]);
+  if (stage.kind === 'overtime') return objectiveOf('Minimize', es);
+  if (es.length > 0 && stage.maxOvertime !== undefined) rows.push({ name: 'otmax', terms: es, sense: '<=', rhs: stage.maxOvertime });
+  return objectiveOf('Maximize', model.candidates.filter((c) => c.continuity > 0).map((c): Term => [c.continuity, c.name]));
+}
+
 /** CPLEX LP text for one stage of the lexicographic objective. */
 export function buildLp(model: AssignmentModel, stage: Stage): string {
   const xs = model.candidates.map((c) => c.name);
@@ -344,17 +424,11 @@ export function buildLp(model: AssignmentModel, stage: Stage): string {
   } else {
     rows.push(...fairnessRows(model));
     rows.push({ name: 'covmin', terms: xs.map((v): Term => [1, v]), sense: '>=', rhs: stage.minCoverage });
-    const ds = model.groups.map((g): Term => [1, g.name]);
-    if (stage.kind === 'fairness') {
-      objective = `Minimize\n obj: ${ds.length > 0 ? fmtTerms(ds) : '0 x_none'}`;
-    } else {
-      if (ds.length > 0) rows.push({ name: 'spreadmax', terms: ds, sense: '<=', rhs: stage.maxSpread });
-      const cs = model.candidates.filter((c) => c.continuity > 0).map((c): Term => [c.continuity, c.name]);
-      objective = `Maximize\n obj: ${cs.length > 0 ? fmtTerms(cs) : '0 x_none'}`;
-    }
+    objective = laterStageObjective(model, stage, rows);
   }
   const lines = [objective, 'Subject To', ...rows.map(fmtRow), 'Bounds'];
   if (stage.kind !== 'coverage') for (const g of model.groups) lines.push(` ${g.name} >= 0`);
+  if (stage.kind === 'overtime' || stage.kind === 'continuity') for (const v of model.overtime.vars) lines.push(` ${v} >= 0`);
   lines.push('Binary');
   const bins = [...xs, ...model.binaries];
   for (let i = 0; i < bins.length; i += 20) lines.push(` ${bins.slice(i, i + 20).join(' ')}`);
@@ -393,12 +467,36 @@ export function scoreSchedule(model: AssignmentModel, assignments: AssignedShift
     const mean = group.members.reduce((sum, wi) => sum + minutes[wi], 0) / group.members.length;
     spread += Math.max(...group.members.map((wi) => Math.abs(minutes[wi] - mean)));
   }
-  return { filled, spreadMinutes: spread, continuity: cont };
+  return { filled, spreadMinutes: spread, overtimeMinutes: overtimeOf(model, assignments), continuity: cont };
+}
+
+/**
+ * Minutes above the ordinary daily hours, per worker and run date, stored shifts included.
+ * Every worker-day with an overtime row starts at its stored minutes, as `e` does in the LP:
+ * a day already over the limit counts even when this run adds nothing to it. Before, only
+ * days with a new shift counted, so the score was below the LP's optimum and the continuity
+ * stage's cap (`maxOvertime`) made it infeasible (Codex review of PR 102).
+ */
+function overtimeOf(model: AssignmentModel, assignments: readonly AssignedShift[]): number {
+  const ordinary = model.input.constraints?.ordinaryDailyHours;
+  if (ordinary === undefined) return 0;
+  const slotIndex = new Map(model.slots.map((s, i) => [slotKey(s.date, s.template.id), i]));
+  const day = new Map<string, number>(model.overtime.days.map((d) => [`${d.workerId}|${d.date}`, d.storedMinutes]));
+  for (const a of assignments) {
+    const si = slotIndex.get(slotKey(a.date, a.templateId));
+    if (si === undefined) continue;
+    const key = `${a.workerId}|${a.date}`;
+    day.set(key, (day.get(key) ?? storedDayMinutes(model.existing, a.workerId, a.date)) + model.slots[si].minutes);
+  }
+  let total = 0;
+  for (const minutes of day.values()) total += Math.max(0, minutes - ordinary * 60);
+  return total;
 }
 
 /** Negative when `a` is better than `b`, positive when worse, 0 when equal (lexicographic). */
 export function compareScores(a: ScheduleScore, b: ScheduleScore): number {
   if (a.filled !== b.filled) return b.filled - a.filled;
   if (Math.abs(a.spreadMinutes - b.spreadMinutes) > 0.5) return a.spreadMinutes - b.spreadMinutes;
+  if (Math.abs(a.overtimeMinutes - b.overtimeMinutes) > 0.5) return a.overtimeMinutes - b.overtimeMinutes;
   return b.continuity - a.continuity;
 }
