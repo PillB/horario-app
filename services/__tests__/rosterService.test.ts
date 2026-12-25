@@ -131,7 +131,8 @@ describe('upsertWorker', () => {
     mockFetchReject('timeout');
     const result = await upsertWorker(worker);
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/timeout/);
+    // The browser's own text never reaches the screen (CHG-153).
+    expect(result.error).toBe('Network error. Please check your connection.');
     warn.mockRestore();
   });
 });

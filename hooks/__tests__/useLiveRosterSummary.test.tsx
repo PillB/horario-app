@@ -201,7 +201,7 @@ describe('useLiveRosterSummary', () => {
 
     await act(async () => { renderer.create(<TestHook accountId="demo" />); });
 
-    expect(capturedHook!.error).toBe('network error');
+    expect(capturedHook!.error).toBe('Network error. Please check your connection.');
     expect(capturedHook!.upcomingShifts).toHaveLength(0);
     expect(capturedHook!.loading).toBe(false);
   });

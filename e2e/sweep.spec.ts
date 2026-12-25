@@ -12,9 +12,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { dateIn, open } from './helpers';
+import { open } from './helpers';
+import { seedAccount } from './seedAccount';
 
 test.skip(process.env.HORARIO_SWEEP !== '1', 'Set HORARIO_SWEEP=1 with a fresh HORARIO_DEV_ACCOUNT_ID to run the click sweep');
 // 16 pages and about 400 controls, each pressed from a fresh load: well over an hour.
@@ -51,41 +52,6 @@ const CONTROLS =
 
 type Problem = { page: string; control: string; kind: string; detail: string };
 type Press = { page: string; control: string; effect: 'url' | 'screen' | 'state' | 'none' | 'skipped' | 'gone' | 'disabled' | 'error' };
-
-const proxy = async (request: APIRequestContext, body: Record<string, unknown>) => {
-  const res = await request.post('/api/secure-proxy', { data: body });
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  expect(res.status(), `seed ${String(body.action)}: ${JSON.stringify(json).slice(0, 200)}`).toBeLessThan(300);
-  return json;
-};
-
-/** A small account: one location, three people with availability, two templates, a week of shifts, one override. */
-const seed = async (request: APIRequestContext) => {
-  const loc = (await proxy(request, {
-    action: 'upsertLocation',
-    location: { name: 'Sweep Lima', countryCode: 'PE', jurisdictionCode: 'PE', timeZone: 'America/Lima', industry: 'food_service', employerHeadcount: 3 },
-  })).location as { id: string };
-  const people: string[] = [];
-  for (const name of ['Sweep Ana', 'Sweep Ben', 'Sweep Cris']) {
-    const w = (await proxy(request, { action: 'upsertWorker', worker: { id: crypto.randomUUID(), name, role: 'Cook', skills: ['Grill'] } })).worker as { id: string };
-    people.push(w.id);
-    await proxy(request, {
-      action: 'addAvailabilitySlots',
-      availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({ id: crypto.randomUUID(), workerId: w.id, dayOfWeek: day, fromTime: '00:00', toTime: '23:59' })),
-    });
-  }
-  const templates: string[] = [];
-  for (const [name, start, end] of [['Sweep AM', '08:00', '16:00'], ['Sweep PM', '16:00', '23:00']]) {
-    const t = (await proxy(request, { action: 'upsertShiftTemplate', template: { id: crypto.randomUUID(), name, role: 'Cook', startTime: start, endTime: end, coverage: 1 } })).template as { id: string };
-    templates.push(t.id);
-  }
-  await proxy(request, {
-    action: 'addRosterShifts',
-    shifts: [1, 2, 3].map((d, i) => ({ id: crypto.randomUUID(), date: dateIn(d), workerId: people[i], templateId: templates[i % 2], location: loc.id, status: 'Draft' })),
-  });
-  await proxy(request, { action: 'upsertTargets', targets: [{ date: dateIn(1), role: 'Cook', required: 2, source: 'override' }] });
-  await proxy(request, { action: 'upsertTimeOff', timeOff: { workerId: people[2], date: dateIn(5), reason: 'Sweep' } });
-};
 
 const label = async (page: Page, i: number) =>
   page.locator(CONTROLS).nth(i).evaluate((el) => {
@@ -164,7 +130,7 @@ const writeReport = (problems: Problem[], presses: Press[]) => {
 };
 
 test('every control on every page responds without an error', async ({ page, request }) => {
-  await seed(request);
+  await seedAccount(request);
   const problems: Problem[] = [];
   const presses: Press[] = [];
   let current = { page: '', control: '' };

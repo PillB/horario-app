@@ -40,7 +40,7 @@ describe('useShiftTemplates', () => {
   it('reports a network failure', async () => {
     (global as unknown as { fetch: jest.Mock }).fetch = jest.fn().mockRejectedValue(new Error('Network down'));
     const hook = await renderHook(useShiftTemplates, 'acc-1');
-    expect(hook.result.error).toBe('Network down');
+    expect(hook.result.error).toBe('Network error. Please check your connection.');
   });
 
   it('adds an overnight template and keeps the stored row', async () => {

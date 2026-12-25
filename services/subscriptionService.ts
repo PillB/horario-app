@@ -7,7 +7,7 @@
  * only when Paddle's signed webhook reaches the server, a few seconds later.
  */
 import { getSessionToken } from '@/services/authToken';
-import { proxyErrorText } from '@/services/serverErrorLocale';
+import { fetchOrNetworkError, proxyErrorText } from '@/services/serverErrorLocale';
 import { isSubscriptionTier, type SubscriptionTier } from '@/constants/pricing';
 import type { HealthAlert, OpsHealth } from '@/server/opsHealth';
 
@@ -79,7 +79,7 @@ export type CreatePortalSessionResult = ServiceResult<{ portalUrl: string }>;
 
 async function proxyPost<T>(body: Record<string, unknown>): Promise<T> {
   const token = await getSessionToken();
-  const res = await fetch(SECURE_PROXY_URL, {
+  const res = await fetchOrNetworkError(SECURE_PROXY_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

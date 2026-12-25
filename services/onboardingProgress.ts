@@ -1,4 +1,5 @@
 import { getSessionToken } from '@/services/authToken';
+import { fetchOrNetworkError } from '@/services/serverErrorLocale';
 
 export type OnboardingProgress = {
   workers: boolean;
@@ -18,7 +19,7 @@ const postToProxy = async <T>(body: Record<string, unknown>): Promise<T | null> 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(proxyUrl(), { method: 'POST', headers, body: JSON.stringify(body) });
+  const response = await fetchOrNetworkError(proxyUrl(), { method: 'POST', headers, body: JSON.stringify(body) });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({ error: 'Unknown error' }));
     console.warn(`Onboarding ${String(body.action)} failed`, payload?.error ?? response.status);

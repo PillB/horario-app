@@ -16,7 +16,7 @@
 import { coalesceRead } from '@/services/readCoalescer';
 import { getSessionToken } from '@/services/authToken';
 import { reportPlanRefusal } from '@/services/planSignal';
-import { proxyErrorText } from '@/services/serverErrorLocale';
+import { fetchOrNetworkError, proxyErrorText } from '@/services/serverErrorLocale';
 import type { AttendanceEntry } from '@/utils/attendanceValidation';
 
 import type { OutboxKind, OutboxPayload } from '@/utils/messageText';
@@ -143,7 +143,7 @@ export const proxyPost = async <T>(body: Record<string, unknown>): Promise<T> =>
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const response = await fetch(SECURE_PROXY_URL, {
+  const response = await fetchOrNetworkError(SECURE_PROXY_URL, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),

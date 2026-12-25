@@ -10,7 +10,7 @@
  */
 import { coalesceRead } from '@/services/readCoalescer';
 import { getSessionToken } from '@/services/authToken';
-import { proxyErrorText } from '@/services/serverErrorLocale';
+import { fetchOrNetworkError, proxyErrorText } from '@/services/serverErrorLocale';
 import type { ForecastModelName } from '@/services/forecasting/models';
 import {
   DEFAULT_INTERVAL_LEVEL,
@@ -155,7 +155,7 @@ const handleSecureFetch = async <T>(payload: Record<string, unknown>): Promise<T
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(SECURE_PROXY_URL, {
+  const response = await fetchOrNetworkError(SECURE_PROXY_URL, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),

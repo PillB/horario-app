@@ -20,7 +20,8 @@
     "bench:assign": "jest --runInBand --testPathIgnorePatterns \"<rootDir>/node_modules/\" -- scripts/benchmark",
     "eval:forecast": "jest --runInBand --testPathIgnorePatterns \"<rootDir>/node_modules/\" -- scripts/eval",
     "test:mutation": "stryker run",
-    "test:mutation:core": "stryker run stryker.core.config.json"
+    "test:mutation:core": "stryker run stryker.core.config.json",
+    "qa:ml-round": "jest --runInBand --ci --testMatch '<rootDir>/scripts/qa/mlRound.check.ts' --"
   },
   "dependencies": {
     "@clerk/expo": "^3.7.8",
