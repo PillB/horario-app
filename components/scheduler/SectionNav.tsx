@@ -43,7 +43,7 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
           const selected = key === active;
           const label = t(`scheduler.sections.${key}`);
           const count = counts?.[key];
-          // The spoken name contains the visible text, count included (WCAG 2.5.3 Label in Name, CHG-154).
+          // The spoken name contains the visible text, count included (WCAG 2.5.3 Label in Name, CHG-155).
           const shown = typeof count === 'number' && count > 0 ? `${label} · ${count}` : label;
           return (
             <Pressable

@@ -139,7 +139,7 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
           pressed && styles.triggerPressed,
         ]}
         accessibilityRole="button"
-        // Starts with the visible code (WCAG 2.5.3 Label in Name, CHG-154).
+        // Starts with the visible code (WCAG 2.5.3 Label in Name, CHG-155).
         accessibilityLabel={`${currentLang.toUpperCase()}, ${locale.language.selectorA11y}`}
         accessibilityHint={locale.language.selectorHint}
       >

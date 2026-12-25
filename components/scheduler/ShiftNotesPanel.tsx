@@ -46,7 +46,7 @@ const STATUS_COLORS: Record<TaskStatus, string> = {
   todo: '#475569',
   done: '#15803D',
   blocked: '#DC2626',
-  delayed: '#B45309', // amber 700, 5.02:1 on white (#D97706 was 3.19:1, CHG-154)
+  delayed: '#B45309', // amber 700, 5.02:1 on white (#D97706 was 3.19:1, CHG-155)
 };
 
 const STATUS_ICONS: Record<TaskStatus, string> = {
@@ -239,7 +239,8 @@ export function ShiftNotesPanel({
             .filter(([, count]) => count > 0)
             .map(([status, count]) => (
               <View key={status} style={[styles.summaryChip, { backgroundColor: STATUS_COLORS[status] + '22' }]}>
-                <ThemedText style={[styles.summaryChipText, { color: STATUS_COLORS[status] }]}>
+                {/* The status hues are for light cards; on a dark card the chip text uses the theme's text (CHG-155). */}
+                <ThemedText style={[styles.summaryChipText, { color: colorScheme === 'dark' ? theme.text : STATUS_COLORS[status] }]}>
                   {STATUS_ICONS[status]} {count}
                 </ThemedText>
               </View>

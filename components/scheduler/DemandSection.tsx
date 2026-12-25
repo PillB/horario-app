@@ -159,7 +159,7 @@ const makeLocalStyles = (colors: ThemeColors) =>
       fontWeight: '500',
     },
     toggleChipTextActive: {
-      // white on brand.primaryDark #0F766E → 5.47:1 (on brand.primary it was 3.74:1, CHG-154)
+      // white on brand.primaryDark #0F766E → 5.47:1 (on brand.primary it was 3.74:1, CHG-155)
       color: '#FFFFFF',
       fontSize: 13,
       fontWeight: '600',
@@ -172,7 +172,7 @@ const makeLocalStyles = (colors: ThemeColors) =>
       paddingHorizontal: 16,
       alignItems: 'center',
     },
-    // Text for secondary button: white on brand.primaryDark, 5.47:1 (CHG-154)
+    // Text for secondary button: white on brand.primaryDark, 5.47:1 (CHG-155)
     secondaryButtonText: {
       color: '#FFFFFF',
       fontSize: 14,
@@ -261,8 +261,9 @@ const makeLocalStyles = (colors: ThemeColors) =>
     ratioToggleText: { fontSize: 11, color: colors.textSecondary },
     ratioToggleTextActive: { fontSize: 11, color: '#FFFFFF', fontWeight: '600' },
     roleMixDeleteBtn: { width: 24, alignItems: 'center', justifyContent: 'center' },
-    // amber 700 #B45309: 5.02:1 on white (#D97706 was 3.19:1, not the 4.52:1 once written here; CHG-154)
-    warningText: { color: brand.accentText, fontSize: 13, marginTop: 4 },
+    // Theme warning: light Amber 700 #B45309 (5.02:1 on white; #D97706 was 3.19:1), dark #FCD34D on the
+    // dark card. A fixed amber 700 fell to 2.91:1 in dark mode (Codex review, PR 101; CHG-155).
+    warningText: { color: colors.warning, fontSize: 13, marginTop: 4 },
   });
 
 const PRESET_KEYS: StaffingPresetKey[] = ['fine_dining', 'casual_dining', 'bar_cafe', 'qsr', 'custom'];
@@ -687,7 +688,7 @@ export const DemandSection = ({
               placeholder={t('scheduler.demand.notesPlaceholder')}
               onChangeText={updateFallbackField('notes')}
             />
-            {/* secondaryButton: white text on brand.primaryDark, 5.47:1 (CHG-154) */}
+            {/* secondaryButton: white text on brand.primaryDark, 5.47:1 (CHG-155) */}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('scheduler.demand.saveBaseline')}

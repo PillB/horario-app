@@ -68,7 +68,7 @@ type Translate = (key: string, params?: Record<string, string>) => string;
  * country code is read as Peru's, like the worker form.
  */
 export const readTeamRow = (cells: string[], row: number, t: Translate): { row: TeamRow } | { error: string } => {
-  // A cell the export guarded against formulas ("'=…", "'+51…") is read as it was saved (CHG-155).
+  // A cell the export guarded against formulas ("'=…", "'+51…") is read as it was saved (CHG-156).
   const [name = '', role = '', skillsRaw = '', phoneRaw = '', emailRaw = ''] = cells.map(unguardCell);
   if (!name) return { error: t('csvErrors.nameRequired', { row: String(row) }) };
   if (!role) return { error: t('csvErrors.roleRequired', { row: String(row), name }) };
@@ -212,7 +212,7 @@ export const useTeamSetup = (accountId: string) => {
 
     const rows = workers.map((w) =>
       // csvCell quotes like before and also guards a cell a spreadsheet would run as a formula
-      // (a name starting with "=", a phone starting with "+"; OWASP CSV injection, CHG-155).
+      // (a name starting with "=", a phone starting with "+"; OWASP CSV injection, CHG-156).
       [w.name, w.role, w.skills.join('|'), w.phone ?? '', w.email ?? ''].map((cell) => csvCell(cell, TEAM_CSV)).join(','),
     );
 

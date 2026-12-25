@@ -6,10 +6,10 @@
 
 ---
 
-### CHG-155 — 2026-12-25 UTC
+### CHG-156 — 2026-12-25 UTC
 **Type:** FIX + SECURITY (QA round 3 explorer and round 4 break attempt)
 
-**Why:** with the axe scan inside the explorer (CHG-154), round 3 reached pages with data and in other languages and found serious Label in Name (WCAG 2.5.3) and contrast violations the empty-page scan had not seen. The round 4 break attempt (hostile names through the team file) found that the team CSV export wrote cells a spreadsheet runs as formulas.
+**Why:** with the axe scan inside the explorer (CHG-155), round 3 reached pages with data and in other languages and found serious Label in Name (WCAG 2.5.3) and contrast violations the empty-page scan had not seen. The round 4 break attempt (hostile names through the team file) found that the team CSV export wrote cells a spreadsheet runs as formulas.
 
 **Fixed (each with a test that failed before the fix):**
 - `utils/labelInName.ts`: the spoken name keeps the visible text in every language. A translated label that already contains the visible words is used as it is; otherwise the visible text goes first ("Marcar entrada, Marcar la entrada de Ana"). Translations drift, so the rule lives in code: `TextActionButton` and the attendance `ActionButton` apply it to every caller, and 22 other buttons and links use it directly (sign-in / sign-up, Home, Profile, wellness, invite, locations, error retry, tooltip, auto-assign and save on the roster step). A scan of the locale files found 19 label / text pairs that failed in at least one of the 9 languages.
@@ -17,13 +17,17 @@
 - "This is me" (`MyRequestsCard`): the name starts with the visible text.
 - Team CSV export (`useTeamSetup.exportWorkersCSV`) now uses `csvCell` from `utils/csv.ts`: a cell starting with =, +, -, @, tab or carriage return gets a leading apostrophe (OWASP CSV injection). A name such as `=HYPERLINK(...)` was exported as a live formula, and a phone `+51…` was turned into a number by Excel. The import reads the apostrophe back off (`unguardCell`, only before a formula start), so export then import gives the stored values.
 
+**Round 4 (explorer seed 4, 169 steps, 11 findings, down from 17):** fixed the ones it located. Roster list rows and the guide picker's buttons had a fixed label that hid the row's or card's words; they now take their name from the text shown and say what pressing does in the hint (the emoji is aria-hidden). The light theme's error red moves from Red 600 #DC2626 (4.38:1 on the error surface of an armed "Tap again to remove") to Red 700 #B91C1C (5.91:1). The explorer's accessibility findings now carry the first element's markup and axe's reason, because round 4's named only class selectors.
+
+**Review (Codex, PR 101):** the demand step's warnings use `colors.warning` (a fixed amber 700 was 2.91:1 on the dark card); the shift-notes summary chips use the theme text on a dark card; an axe scan that fails on an app page is a finding, so an unscanned page cannot pass as clean.
+
 **QA ledger:** `withinAppBudget` (`scripts/qa/ledger.ts`) reports, per size and pooled over rounds, how many fresh solver instances finished within the app's 2 s budget, with a Wilson 95 % interval; `ledger.md` prints it. Round 3 needed 2.6 s on one 50-worker week: the round's 10 s let it pass, the app would have stopped at 2 s with the best schedule found by then. Reported, not a gate.
 
 **Trade-offs:** a label that did not contain the visible text now repeats some words ("Create one free, Create account"); the alternative, rewriting 19 strings in 9 languages by hand, would drift again with the next translation. The CSV guard changes how the exported phone looks in a plain text editor ("'+51…"); spreadsheets show it as text without the apostrophe.
 
 ---
 
-### CHG-154 — 2026-12-25 UTC
+### CHG-155 — 2026-12-25 UTC
 **Type:** FIX + QA (accessibility found by QA round 3, axe-core scan added to the explorer)
 
 **Why:** round 3 of the six-hourly QA rounds (CHG-153) ran axe-core 4.14.1 (WCAG 2.0 / 2.1 / 2.2 A and AA rules) on 8 pages at 1280 and 390 px. It found serious and critical violations the jsdom tests could not see.

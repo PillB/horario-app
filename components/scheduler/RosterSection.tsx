@@ -685,8 +685,9 @@ export const RosterSection = ({
               <Pressable
                 onPress={() => onSelectShiftForNotes?.(shift)}
                 accessibilityRole="button"
-                accessibilityLabel={t('shiftNotes.openNotes')}
-                accessibilityHint={`${shift.worker?.name ?? shift.workerId} · ${shift.date}`}
+                // The name comes from the row's text (person, template, date, status); the hint says
+                // what pressing does. A fixed label hid the row's words (WCAG 2.5.3, CHG-156).
+                accessibilityHint={t('shiftNotes.openNotes')}
               >
                 <View style={local.shiftRow}>
                   <View style={local.shiftRowLeft}>

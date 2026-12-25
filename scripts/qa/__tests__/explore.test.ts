@@ -101,4 +101,14 @@ describe('axeFindings', () => {
     expect(axeFindings([v('label', 'critical', 2)])[0].detail).toBe('label help (2 elements, first #el0)');
     expect(axeFindings([v('label', 'critical', 1)])[0].detail).toBe('label help (1 element, first #el0)');
   });
+
+  it('adds the first element\'s markup and axe\'s reason when axe gives them', () => {
+    const violation = {
+      id: 'color-contrast',
+      impact: 'serious',
+      help: 'Contrast',
+      nodes: [{ target: ['#b'], html: '<div class="x">Cook</div>', failureSummary: 'Fix any of the following:\n  Element has insufficient color contrast of 4.01' }],
+    };
+    expect(axeFindings([violation])[0].detail).toBe('Contrast (1 element, first #b) | html: <div class="x">Cook</div> | why: Element has insufficient color contrast of 4.01');
+  });
 });

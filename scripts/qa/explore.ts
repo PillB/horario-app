@@ -101,11 +101,11 @@ export const NEVER_PRESS = /sign out|log out|cerrar sesi|delete account|eliminar
 
 export { seededRandom };
 
-/** The WCAG 2.x A and AA rule tags the explorer asks axe-core to check (CHG-154). */
+/** The WCAG 2.x A and AA rule tags the explorer asks axe-core to check (CHG-155). */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** The part of an axe-core violation the explorer reads. */
-export type AxeViolation = { id: string; impact?: string | null; help: string; nodes: { target: unknown[] }[] };
+export type AxeViolation = { id: string; impact?: string | null; help: string; nodes: { target: unknown[]; html?: string; failureSummary?: string }[] };
 
 /**
  * Turns axe-core violations into findings: serious and critical only (a minor or moderate
@@ -117,6 +117,14 @@ export function axeFindings(violations: AxeViolation[]): { kind: string; detail:
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => ({
       kind: `accessibility: ${v.id}`,
-      detail: `${v.help} (${v.nodes.length} element${v.nodes.length === 1 ? '' : 's'}, first ${String(v.nodes[0]?.target.join(' ') ?? '?')})`,
+      // The first element's markup and axe's reason, so a finding can be fixed without a rerun
+      // (round 4's findings named only class selectors, CHG-156).
+      detail: [
+        `${v.help} (${v.nodes.length} element${v.nodes.length === 1 ? '' : 's'}, first ${String(v.nodes[0]?.target.join(' ') ?? '?')})`,
+        v.nodes[0]?.html ? `html: ${v.nodes[0].html.slice(0, 200)}` : '',
+        v.nodes[0]?.failureSummary ? `why: ${v.nodes[0].failureSummary.split('\n').slice(1).join(' ').trim().slice(0, 240)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | '),
     }));
 }

@@ -34,7 +34,7 @@ export function PersonalizedFeed({ items, onSelectItem }: PersonalizedFeedProps)
               pressed && { backgroundColor: colors.background, borderColor: colors.borderFocus },
             ]}
             accessibilityRole="button"
-            // The name is the visible title and summary (WCAG 2.5.3 Label in Name, CHG-154).
+            // The name is the visible title and summary (WCAG 2.5.3 Label in Name, CHG-155).
           >
             {/* The ranking score orders the list; shown as a percentage it read as progress. */}
             <ThemedText type="defaultSemiBold">{item.title}</ThemedText>

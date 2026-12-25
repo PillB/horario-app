@@ -312,7 +312,7 @@ export default function HomeScreen() {
             <Pressable
               key={key}
               accessibilityRole="button"
-              // No separate label: the name is the visible title and description (WCAG 2.5.3, CHG-154).
+              // No separate label: the name is the visible title and description (WCAG 2.5.3, CHG-155).
               accessibilityHint={t(`home.quickActions.${key}Hint`)}
               onPress={() => router.push(schedulerHref(section))}
               style={({ pressed }) => [styles.actionButton, isWideLayout && styles.column, pressed && styles.actionPressed]}>

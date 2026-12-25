@@ -38,7 +38,7 @@ export const TextActionButton = ({ label, onPress, accessibilityLabel, accessibi
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      // The spoken name holds the visible text in every language (WCAG 2.5.3, CHG-155).
+      // The spoken name holds the visible text in every language (WCAG 2.5.3, CHG-156).
       accessibilityLabel={labelInName(label, accessibilityLabel ?? '')}
       accessibilityHint={accessibilityHint}
       testID={testID}

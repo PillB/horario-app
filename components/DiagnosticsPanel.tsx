@@ -26,7 +26,7 @@ const LIST_MAX_HEIGHT = 400;
 const LEVEL_COLORS: Record<LogLevel, { bg: string; fg: string }> = {
   DEBUG: { bg: '#E2E8F0', fg: '#475569' }, // slate
   INFO:  { bg: '#DBEAFE', fg: '#1D4ED8' }, // blue
-  WARN:  { bg: '#FFFBEB', fg: '#B45309' }, // amber 700, 4.84:1 (#D97706 was 3.07:1, CHG-154)
+  WARN:  { bg: '#FFFBEB', fg: '#B45309' }, // amber 700, 4.84:1 (#D97706 was 3.07:1, CHG-155)
   ERROR: { bg: '#FEF2F2', fg: '#DC2626' }, // red
 };
 

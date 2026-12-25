@@ -48,7 +48,7 @@ describe('SyncStatusBar wording', () => {
 });
 
 /**
- * Contrast of every text on its bar (CHG-154, found by the axe scan of the six-hourly round:
+ * Contrast of every text on its bar (CHG-155, found by the axe scan of the six-hourly round:
  * "Last loaded" was #6B7280 on #E5E7EB, 3.9:1, and "Loading…" white on the teal fill, 3.74:1).
  * The ratio is computed here with the WCAG 2.2 formula, independently of the component.
  */

@@ -87,8 +87,8 @@ test('explore the app with hostile input and check every step', async ({ page, r
   let where = { page: '', width: 0 };
   const note = (kind: string, detail: string) => {
     // One finding per kind and text on a page: a repeated console error is one problem.
-    if (findings.some((f) => f.page === where.page && f.kind === kind && f.detail === detail.slice(0, 300))) return;
-    findings.push({ seed: SEED, ...where, kind, detail: detail.slice(0, 300), trail: trail.slice(-6) });
+    if (findings.some((f) => f.page === where.page && f.kind === kind && f.detail === detail.slice(0, 600))) return;
+    findings.push({ seed: SEED, ...where, kind, detail: detail.slice(0, 600), trail: trail.slice(-6) });
   };
   page.on('pageerror', (e) => note('page error', e.message));
   page.on('console', (m) => {
@@ -110,7 +110,16 @@ test('explore the app with hostile input and check every step', async ({ page, r
     if (overflow > 1) note('wider than the screen', `${overflow} px of horizontal scroll`);
   };
   const scan = async () => {
-    const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze().catch(() => null);
+    // A scan that fails is a finding: an unscanned page must not pass as a clean one (Codex review, PR 101).
+    const result = await new AxeBuilder({ page })
+      .withTags(AXE_TAGS)
+      .analyze()
+      .catch((e: unknown) => {
+        // A press that navigated away mid-scan is the app moving, not a broken scan.
+        if (!page.url().startsWith('http://localhost')) return null;
+        note('accessibility scan failed', e instanceof Error ? e.message : String(e));
+        return null;
+      });
     if (!result) return;
     for (const f of axeFindings(result.violations)) note(f.kind, f.detail);
   };

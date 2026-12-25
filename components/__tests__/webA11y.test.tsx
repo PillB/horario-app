@@ -1,9 +1,9 @@
 /**
  * @jest-environment jsdom
  *
- * Accessibility of the web build (CHG-154). The components are rendered through
+ * Accessibility of the web build (CHG-155). The components are rendered through
  * react-native-web, as the web app renders them, and checked with axe-core, the engine the
- * six-hourly QA round found the problems with. Before CHG-154 every form field rendered as
+ * six-hourly QA round found the problems with. Before CHG-155 every form field rendered as
  * role="presentation" (InputField passed accessibilityRole="none"), so a screen reader was
  * told the field was not a text box.
  */
@@ -78,7 +78,7 @@ const words = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^
 /**
  * Text a sighted user reads: aria-hidden decoration (a step number marker) is not part of it.
  * Joined with no separator, as axe joins text nodes: two block texts "Ana" and "Cook" read
- * "AnaCook", which no label contains (round 4 found this in the browser, CHG-155).
+ * "AnaCook", which no label contains (round 4 found this in the browser, CHG-156).
  */
 const visibleText = (el: Element): string =>
   [...el.childNodes]

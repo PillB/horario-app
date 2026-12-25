@@ -63,7 +63,7 @@ export const WorkerLaborFields = ({ workerForm, updateWorkerField }: Props) => {
             accessibilityHint={t(`workerLabor.${key}.hint`)}
             // react-native-web renders Switch as a checkbox input with role="switch" that carries the name
             // and the checked state itself; a role or aria-checked here went on the wrapper and made a
-            // switch inside a switch (axe nested-interactive, CHG-154).
+            // switch inside a switch (axe nested-interactive, CHG-155).
             aria-label={t(`workerLabor.${key}.label`)}
             testID={`worker-${key}-switch`}
           />
