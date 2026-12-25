@@ -713,7 +713,6 @@ export const tl = {
   },
   completed: {
     title: '🎉 Handa ka na!',
-    seedConfirmation: '✅ Naidagdag ang sample data — tuklasin ang iyong unang koponan, mga template, at shift!',
     desc: 'Nakumpleto mo na ang tour at mayroon ka nang lahat ng kailangan mo upang bumuo ng mas matalinong mga iskedyul, bawasan ang mga no-show, at panatilihing naka-sync ang iyong koponan. Nagsisimula na ngayon ang iyong unang mahusay na linggo.',
   },
 },

@@ -573,17 +573,6 @@ describe('former staff (CHG-110)', () => {
     expect(screen.h.actionBanner).toEqual({ type: 'error', message: 'scheduler.sync.saveFailed' });
     screen.unmount();
   });
-
-  it('adds no sample people to an account whose only people are former staff', async () => {
-    mockData.formerWorkers = [ZOE];
-    const screen = await render();
-    await act(async () => {
-      await screen.h.seedTourData();
-    });
-    expect(screen.h.workers).toEqual([]);
-    expect(screen.h.actionBanner).toBeNull();
-    screen.unmount();
-  });
 });
 
 // ─── D1 ───────────────────────────────────────────────────────────────────────

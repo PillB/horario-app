@@ -51,7 +51,7 @@
       "WorkerSection": 20
     },
     "contexts/WelcomeTourContext.tsx": {
-      "tourReducer": 19
+      "tourReducer": 17
     },
     "hooks/useCompliance.ts": {
       "evaluateCompliance": 29

@@ -244,7 +244,6 @@ export const de = {
   },
   completed: {
     title: '🎉 Alles bereit!',
-    seedConfirmation: '✅ Beispieldaten hinzugefügt — erkunde dein erstes Team, Vorlagen und Schichten!',
     desc: 'Sie haben die Tour abgeschlossen und verfügen über alles, was Sie benötigen, um intelligentere Dienstpläne zu erstellen, unentschuldigte Fehlzeiten zu reduzieren und Ihr Team synchron zu halten. Ihre erste großartige Woche beginnt jetzt.',
   },
 },

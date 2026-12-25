@@ -1,6 +1,5 @@
 /**
- * Sample rows are written into the real account, so they are offered only
- * right after a guide is finished, once (QA 2026-10-28).
+ * The tour writes nothing into the account (CHG-155), and its guides never block.
  */
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
@@ -31,28 +30,14 @@ const mount = async () => {
   return ref;
 };
 
-describe('WelcomeTour sample-data offer', () => {
-  it('is not offered when the guide is skipped', async () => {
-    const tour = await mount();
-    await act(async () => { tour.current.skipTour(); });
-    expect(tour.current.hasCompleted).toBe(true);
-    expect(tour.current.sampleDataOffered).toBe(false);
-    let taken = true;
-    act(() => { taken = tour.current.takeSampleDataOffer(); });
-    expect(taken).toBe(false);
-  });
-
-  it('is offered once after the guide is finished', async () => {
+describe('WelcomeTour end of a guide (CHG-155)', () => {
+  // Finishing a guide used to offer sample rows that the scheduler wrote into
+  // the real account (people, templates, published shifts that queued messages).
+  it('finishing or skipping a guide offers nothing to write', async () => {
     const tour = await mount();
     await act(async () => { tour.current.completeTour(); });
-    expect(tour.current.sampleDataOffered).toBe(true);
-    const takes: boolean[] = [];
-    act(() => {
-      takes.push(tour.current.takeSampleDataOffer());
-      takes.push(tour.current.takeSampleDataOffer());
-    });
-    expect(takes).toEqual([true, false]);
-    expect(tour.current.sampleDataOffered).toBe(false);
+    expect(tour.current.hasCompleted).toBe(true);
+    expect(Object.keys(tour.current).filter((key) => /sample/i.test(key))).toEqual([]);
   });
 });
 
@@ -127,7 +112,7 @@ describe('WelcomeTour guides (CHG-095)', () => {
   });
 
   it('ignores a delayed advance for another guide', () => {
-    const state = { isActive: true, currentStepIndex: 0, hasCompleted: false, sampleDataOffered: false, tourMode: 'overview' as const };
+    const state = { isActive: true, currentStepIndex: 0, hasCompleted: false, tourMode: 'overview' as const };
     expect(tourReducer(state, { type: 'ADVANCE_FROM', mode: 'scheduler', index: 0 })).toBe(state);
     expect(tourReducer(state, { type: 'ADVANCE_FROM', mode: 'overview', index: 0 }).currentStepIndex).toBe(1);
   });

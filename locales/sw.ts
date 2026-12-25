@@ -713,7 +713,6 @@ export const sw = {
   },
   completed: {
     title: '🎉 Umekamilisha kila kitu!',
-    seedConfirmation: '✅ Data ya mfano imeongezwa — chunguza timu yako ya kwanza, violezo, na zamu!',
     desc: 'Umekamilisha ziara na una kila kitu unachohitaji kujenga ratiba bora zaidi, kupunguza kutokuhudhuria, na kuweka timu yako katika usawa. Wiki yako nzuri ya kwanza inaanza sasa.',
   },
 },

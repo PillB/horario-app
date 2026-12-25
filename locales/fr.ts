@@ -729,7 +729,6 @@ export const fr = {
   },
   completed: {
     title: '🎉 Vous êtes prêt !',
-    seedConfirmation: '✅ Données exemples ajoutées — explorez votre première équipe, modèles et quarts de travail !',
     desc: 'Vous avez terminé la visite guidée et disposez de tout ce qu\'il vous faut pour créer des plannings plus intelligents, réduire les absences imprévues et maintenir votre équipe synchronisée. Votre première grande semaine commence maintenant.',
   },
 },

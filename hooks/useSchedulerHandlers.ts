@@ -70,14 +70,6 @@ type ActionBanner = { type: 'success' | 'error' | 'info'; message: string } | nu
 /** A person to remove with their shifts, counted before and from today (F-11). */
 export type WorkerRemoval = { workerId: string; name: string; upcoming: number; past: number };
 
-/**
- * True only when the stored people loaded, completely, and there are none: with a
- * failed, unfinished or cut-short load "no workers" is unknown (CHG-088). Former
- * staff count as people: the account is in use (CHG-110).
- */
-const isKnownEmptyTeam = (team: { loaded: boolean; error: string | null; truncated: boolean; people: number }): boolean =>
-  team.loaded && !team.error && !team.truncated && team.people === 0;
-
 /** A refusal tied to one roster row. */
 export type ShiftRowNotice = { shiftId: string; message: string } | null;
 
@@ -1861,62 +1853,6 @@ export function useSchedulerHandlers() {
     showActionBanner(msg, 'success');
   }, [seedBaselineTargets, showActionBanner, t]);
 
-  /**
-   * Seeds the app with realistic sample data after tour completion.
-   * Idempotent: only runs if no workers exist yet.
-   * Creates 3 workers, 2 templates, and 4 shifts across the current + next week.
-   */
-  const seedTourData = useCallback(async () => {
-    // Only into an account whose stored workers loaded and are empty: with a
-    // failed or unfinished load, "no workers" is unknown (CHG-088).
-    // A truncated list is not known to be empty either.
-    if (!isKnownEmptyTeam({ loaded: workersLoaded, error: workersError, truncated: workersTruncated, people: workers.length + formerWorkers.length })) return;
-
-    // Helper: YYYY-MM-DD for today + offset days
-    const dateOffset = (days: number): string => isoDate(days);
-
-    // Step 1 — add sample workers
-    const [w1, w2] = await Promise.all([
-      addWorker('Alex Johnson', 'Server', ['Tables', 'POS']),
-      addWorker('Maria Garcia', 'Barista', ['Espresso', 'Cold Brew']),
-    ]);
-    // Third worker added serially to avoid race on optimistic state
-    await addWorker('James Williams', 'Server', ['Tables', 'Bar']);
-
-    // Step 2 — add sample templates
-    const [tmpl1, tmpl2] = await Promise.all([
-      addShiftTemplate('Morning Server', 'Server', '08:00', '14:00', 2),
-      addShiftTemplate('Evening Barista', 'Barista', '16:00', '22:00', 1),
-    ]);
-
-    // Step 3 — build roster shifts using IDs from the result objects
-    const w1Id = w1.worker?.id;
-    const w2Id = w2.worker?.id;
-    const t1Id = tmpl1.template?.id;
-    const t2Id = tmpl2.template?.id;
-
-    const shiftPromises: ReturnType<typeof addShift>[] = [];
-    if (w1Id && t1Id) {
-      shiftPromises.push(
-        addShift({ date: dateOffset(1), workerId: w1Id, templateId: t1Id, location: '', status: 'Draft', notified: false }),
-        addShift({ date: dateOffset(3), workerId: w1Id, templateId: t1Id, location: '', status: 'Published', notified: true }),
-      );
-    }
-    if (w2Id && t2Id) {
-      shiftPromises.push(
-        addShift({ date: dateOffset(2), workerId: w2Id, templateId: t2Id, location: '', status: 'Draft', notified: false }),
-        addShift({ date: dateOffset(5), workerId: w2Id, templateId: t2Id, location: '', status: 'Published', notified: true }),
-      );
-    }
-    if (shiftPromises.length > 0) await Promise.all(shiftPromises);
-
-    // Celebrate with confetti + banner
-    if (!reduceMotionEnabled) {
-      setPublishCelebration({ badgeVisible: false, confettiBurst: true });
-    }
-    showActionBanner(t('tour.completed.seedConfirmation'), 'success');
-  }, [workersLoaded, workersError, workersTruncated, workers.length, formerWorkers.length, addWorker, addShiftTemplate, addShift, reduceMotionEnabled, setPublishCelebration, showActionBanner, t]);
-
   // ── Return all state and handlers for the screen ──────────────────────────
   // A second tap while a save is still on its way would add the row twice
   // (each save mints a new id).
@@ -2062,8 +1998,5 @@ export function useSchedulerHandlers() {
     usageCount,
     /** Bumped when the screen regains focus (not on mount): the plan banner reloads. */
     focusReloads,
-
-    // Tour
-    seedTourData,
   } as const;
 }

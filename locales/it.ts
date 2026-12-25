@@ -729,7 +729,6 @@ export const it = {
   },
   completed: {
     title: '🎉 È tutto pronto!',
-    seedConfirmation: '✅ Dati di esempio aggiunti — esplora il tuo primo team, modelli e turni!',
     desc: 'Ha completato il tour e ha tutto il necessario per creare pianificazioni più intelligenti, ridurre le assenze improvvise e mantenere il team sincronizzato. La sua prima grande settimana inizia adesso.',
   },
 },

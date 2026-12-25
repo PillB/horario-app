@@ -40,8 +40,21 @@ jest.mock('@/hooks/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
 
+// A guide the user just finished. Before CHG-155 this wrote three sample people,
+// two templates and four shifts (two published) into the real account.
+let mockGuideJustFinished = false;
 jest.mock('@/contexts/WelcomeTourContext', () => ({
-  useWelcomeTour: () => ({ registerTarget: jest.fn(), recordTourAction: jest.fn(), takeSampleDataOffer: () => false, sampleDataOffered: false }),
+  useWelcomeTour: () => ({
+    registerTarget: jest.fn(),
+    recordTourAction: jest.fn(),
+    // Taken once, as the real context does.
+    takeSampleDataOffer: () => {
+      const offered = mockGuideJustFinished;
+      mockGuideJustFinished = false;
+      return offered;
+    },
+    sampleDataOffered: mockGuideJustFinished,
+  }),
 }));
 
 jest.mock('@/contexts/LocaleContext', () => {
@@ -68,12 +81,16 @@ jest.mock('@/contexts/LocaleContext', () => {
   };
 });
 
+const mockAddWorker = jest.fn().mockResolvedValue({ success: true, worker: { id: 'w-new' } });
+const mockAddTemplate = jest.fn().mockResolvedValue({ success: true, template: { id: 't-new' } });
 jest.mock('@/hooks/useWorkers', () => ({
   useWorkers: () => ({
     workers: [],
     formerWorkers: [],
     loading: false,
+    loaded: true,
     error: null,
+    addWorker: mockAddWorker,
     addAvailability: jest.fn().mockResolvedValue({ success: true, availability: {} }),
     refresh: jest.fn(),
   }),
@@ -83,7 +100,9 @@ jest.mock('@/hooks/useShiftTemplates', () => ({
   useShiftTemplates: () => ({
     shiftTemplates: [],
     loading: false,
+    loaded: true,
     error: null,
+    addShiftTemplate: mockAddTemplate,
     refresh: jest.fn(),
   }),
 }));
@@ -320,6 +339,28 @@ describe('scheduler accessibility (QA spot check 2026-10-20)', () => {
       .find((node) => node.props.accessibilityLabel === 'Start date');
     expect(startDate?.props.value).toBe(todayKey());
     act(() => { tree.unmount(); });
+  });
+});
+
+describe('finishing a guide (UX walkthrough 2026-12-20, CHG-155)', () => {
+  beforeEach(() => {
+    (global as unknown as { fetch: jest.Mock }).fetch = jest
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    (getSupabaseClient as jest.Mock).mockReturnValue(null);
+  });
+  afterEach(() => { mockGuideJustFinished = false; });
+
+  it('writes no sample people or templates into an empty account', async () => {
+    mockGuideJustFinished = true;
+    mockAddWorker.mockClear();
+    mockAddTemplate.mockClear();
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<SchedulerScreen />); });
+    await act(async () => { await Promise.resolve(); });
+    expect(mockAddWorker.mock.calls).toEqual([]);
+    expect(mockAddTemplate.mock.calls).toEqual([]);
+    tree.unmount();
   });
 });
 

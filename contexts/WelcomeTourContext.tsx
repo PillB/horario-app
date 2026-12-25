@@ -50,12 +50,6 @@ type TourState = {
   isActive: boolean;
   currentStepIndex: number;
   hasCompleted: boolean;
-  /**
-   * True only after the user finished a guide in this session (not skipped,
-   * not restored from storage), until the scheduler takes the sample-data
-   * offer with `takeSampleDataOffer`. Sample rows are real rows in the account.
-   */
-  sampleDataOffered: boolean;
   /** null while the guide picker is showing. */
   tourMode: TourMode | null;
 };
@@ -69,8 +63,7 @@ type TourAction =
   | { type: 'COMPLETE_TOUR' }
   | { type: 'SKIP_TOUR' }
   | { type: 'RESET_TOUR' }
-  | { type: 'SET_HAS_COMPLETED'; payload: boolean }
-  | { type: 'TAKE_SAMPLE_DATA_OFFER' };
+  | { type: 'SET_HAS_COMPLETED'; payload: boolean };
 
 export type TourTargetRef = React.RefObject<ViewInstance | null>;
 
@@ -97,8 +90,6 @@ type WelcomeTourContextValue = TourState & {
   /** Called by <TourStep>; pass null on unmount. */
   registerTarget: (target: string, ref: TourTargetRef | null) => void;
   getTarget: (target: string) => TourTargetRef | null;
-  /** Returns whether sample data may be seeded now, and clears the offer. */
-  takeSampleDataOffer: () => boolean;
   /**
    * Tells the guide the user did what a step asks. If that step is the current
    * one, the guide moves on shortly after.
@@ -155,7 +146,6 @@ const initialState: TourState = {
   isActive: false,
   currentStepIndex: 0,
   hasCompleted: false,
-  sampleDataOffered: false,
   tourMode: null,
 };
 
@@ -163,7 +153,6 @@ const finished = (state: TourState): TourState => ({
   ...state,
   isActive: false,
   hasCompleted: true,
-  sampleDataOffered: true,
 });
 
 export function tourReducer(state: TourState, action: TourAction): TourState {
@@ -197,10 +186,7 @@ export function tourReducer(state: TourState, action: TourAction): TourState {
       return finished(state);
 
     case 'SKIP_TOUR':
-      return { ...state, isActive: false, hasCompleted: true, sampleDataOffered: false };
-
-    case 'TAKE_SAMPLE_DATA_OFFER':
-      return state.sampleDataOffered ? { ...state, sampleDataOffered: false } : state;
+      return { ...state, isActive: false, hasCompleted: true };
 
     case 'RESET_TOUR':
       return { ...initialState };
@@ -296,15 +282,6 @@ export function WelcomeTourProvider({ children }: { children: React.ReactNode })
   const completeTour = useCallback(() => dispatch({ type: 'COMPLETE_TOUR' }), []);
   const resetTour = useCallback(() => dispatch({ type: 'RESET_TOUR' }), []);
 
-  const sampleOfferRef = useRef(state.sampleDataOffered);
-  sampleOfferRef.current = state.sampleDataOffered;
-  const takeSampleDataOffer = useCallback(() => {
-    if (!sampleOfferRef.current) return false;
-    sampleOfferRef.current = false;
-    dispatch({ type: 'TAKE_SAMPLE_DATA_OFFER' });
-    return true;
-  }, []);
-
   // The latest position, read when an action is recorded (no stale closure).
   const positionRef = useRef({ mode: state.tourMode, index: state.currentStepIndex, step: currentStep });
   positionRef.current = { mode: state.tourMode, index: state.currentStepIndex, step: currentStep };
@@ -342,7 +319,6 @@ export function WelcomeTourProvider({ children }: { children: React.ReactNode })
       resetTour,
       registerTarget,
       getTarget,
-      takeSampleDataOffer,
       recordTourAction,
     }),
     [
@@ -362,7 +338,6 @@ export function WelcomeTourProvider({ children }: { children: React.ReactNode })
       resetTour,
       registerTarget,
       getTarget,
-      takeSampleDataOffer,
       recordTourAction,
     ],
   );
