@@ -119,7 +119,7 @@ export function InsightsPanel({ accountId, reloadSignal, range }: Props) {
                 <ThemedText style={styles.muted}>{gap.date}</ThemedText>
               </View>
               <ThemedText style={gap.risk === 'critical' ? styles.bad : styles.warn}>
-                {t('analytics.insights.gapRow', { available: String(gap.available), required: String(gap.required) })}
+                {t('analytics.insights.gapRow', { scheduled: String(gap.scheduled), available: String(gap.available), required: String(gap.required) })}
               </ThemedText>
             </View>
           ))}

@@ -28,7 +28,7 @@ describe('usePostingHabit', () => {
     let last: PostingHabitState | null = null;
     await act(async () => { renderer.create(<Probe onState={(s) => { last = s; }} />); });
     await flush();
-    expect(mockFetchRoster).toHaveBeenCalledWith({ fromDate: '2026-09-28', toDate: '2026-12-06' });
+    expect(mockFetchRoster).toHaveBeenCalledWith({ fromDate: '2026-09-21', toDate: '2026-12-06' });
     expect(last!.loading).toBe(false);
     expect(last!.goal).toEqual({ days: 7, lawDays: null, ifCoveredDays: 14 });
     expect(last!.habit?.weeks.find((w) => w.weekStart === '2026-11-16')?.verdict).toBe('ahead');

@@ -46,6 +46,7 @@ app-example
 # Test artefacts and auth state (never commit session cookies)
 .playwright-auth/
 playwright-report/
+e2e-pictures/
 test-results/
 
 # Local agent worktrees

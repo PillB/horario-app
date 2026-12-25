@@ -6,7 +6,7 @@
       "SignUpScreen": 17
     },
     "app/(tabs)/index.tsx": {
-      "HomeScreen": 27
+      "HomeScreen": 26
     },
     "app/(tabs)/profile.tsx": {
       "ProfileScreen": 20
@@ -51,7 +51,7 @@
       "WorkerSection": 20
     },
     "contexts/WelcomeTourContext.tsx": {
-      "tourReducer": 19
+      "tourReducer": 17
     },
     "hooks/useCompliance.ts": {
       "evaluateCompliance": 29

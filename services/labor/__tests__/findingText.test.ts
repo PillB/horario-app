@@ -58,6 +58,11 @@ describe('labor finding text', () => {
     expect(findingText(keyed.find((f) => f.text!.key === 'dailyOvertime' && f.shiftIds.includes('am'))!, lookup(es))).toBe('6 h por encima del límite de 8 h son sobretiempo.');
   });
 
+  it('Christmas is named in Spanish with its hours and pay (CHG-160 on top of CHG-156)', () => {
+    const christmas = findings.find((f) => f.rule === 'holiday.work')!;
+    expect(findingText(christmas, lookup(es))).toBe('10 h en Navidad (2026-12-25), feriado: se paga a 2×, salvo que se dé un descanso sustitutorio.');
+  });
+
   it('every key the engine can emit exists in English and Spanish', () => {
     const engineSource = readFileSync(join(__dirname, '../engine.ts'), 'utf8');
     const keys = [...engineSource.matchAll(/key: (?:span \? )?'(\w+)'(?: : '(\w+)')?/g)].flatMap((m) => [m[1], m[2]].filter(Boolean));

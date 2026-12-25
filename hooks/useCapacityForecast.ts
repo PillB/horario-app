@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import {
   fetchRoster,
   fetchShiftTemplates,
+  fetchWorkerAvailability,
   fetchWorkers,
+  type DbAvailability,
   type DbRosterShift,
   type DbWorker,
   type DbShiftTemplate,
@@ -12,6 +14,7 @@ import { isoDate, parseTimeToMinutes } from '@/utils/schedulerUtils';
 import { addDaysToKey, todayKey, weekdayOfKey } from '@/utils/dateKeys';
 import { workedWallMinutes } from '@/utils/shiftBreak';
 import { useReloadOnSignal } from '@/hooks/useRefreshOnFocus';
+import { publishedByDateRole, slotKey } from '@/utils/staffingGaps';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -21,6 +24,9 @@ export type CapacityGap = {
   date: string;
   role: string;
   required: number;
+  /** People on the published schedule in this role that day (one shift = one person). */
+  scheduled: number;
+  /** People with this role whose stored availability includes that weekday. */
   available: number;
   gap: number;
   risk: CapacityRisk;
@@ -125,22 +131,10 @@ export function computeCapacityGaps(
   workers: DbWorker[],
   availability: WorkerAvailability[],
 ): CapacityGap[] {
-  const templateMap = new Map<string, DbShiftTemplate>(
-    templates.map((t) => [t.id, t]),
-  );
-  const workerMap = new Map<string, DbWorker>(workers.map((w) => [w.id, w]));
-
-  // Count published coverage per (date, role)
-  const coverageByKey = new Map<string, number>();
-  for (const shift of roster) {
-    if (shift.status !== 'Published') continue;
-    const template = templateMap.get(shift.templateId);
-    if (!template) continue;
-    const worker = workerMap.get(shift.workerId);
-    if (!worker) continue;
-    const key = `${shift.date}::${template.role}`;
-    coverageByKey.set(key, (coverageByKey.get(key) ?? 0) + (template.coverage ?? 1));
-  }
+  // Published people per (date, role): the rule Home, the Scheduler and Analytics
+  // share (utils/staffingGaps.ts). Before CHG-159 each shift counted its template's
+  // coverage, so a template needing 2 made one person look like two.
+  const coverageByKey = publishedByDateRole(roster, templates);
 
   // Count total available workers per (date, role) across the roster window
   // "available" = workers whose role matches AND who have availability on that date
@@ -148,7 +142,8 @@ export function computeCapacityGaps(
   const dateRolePairs = new Set<string>(
     demandTargets.map((t) => `${t.date}::${t.role}`),
   );
-  for (const [key] of dateRolePairs) {
+  // A Set of strings: `for (const [key] of …)` took each key's first character (CHG-159).
+  for (const key of dateRolePairs) {
     const [date, role] = key.split('::');
     const eligibleWorkers = workers.filter(
       (w) => w.role === role && availableHoursOnDate(w.id, date, availability) > 0,
@@ -158,13 +153,14 @@ export function computeCapacityGaps(
 
   return demandTargets.map((target) => {
     const key = `${target.date}::${target.role}`;
-    const covered = coverageByKey.get(key) ?? 0;
+    const scheduled = coverageByKey.get(slotKey(target.date, target.role)) ?? 0;
     const available = availableByKey.get(key) ?? 0;
-    const gap = Math.max(0, target.required - covered);
+    const gap = Math.max(0, target.required - scheduled);
     return {
       date: target.date,
       role: target.role,
       required: target.required,
+      scheduled,
       available,
       gap,
       risk: deriveRisk(target.required, gap),
@@ -372,6 +368,7 @@ export function useCapacityForecast(accountId: string, reloadSignal?: number): U
         fetchOverrideTargets(),
         fetchWorkers(),
         fetchShiftTemplates(),
+        fetchWorkerAvailability(),
       ]);
 
       if (requestId !== requestIdRef.current) return;
@@ -379,21 +376,16 @@ export function useCapacityForecast(accountId: string, reloadSignal?: number): U
       // A failed list is an error, not an empty account (CHG-109).
       const failed = results.find((r) => !r.ok);
       if (failed && !failed.ok) throw new Error(failed.error);
-      const [futureResult, pastResult, targetsResult, workersResult, templatesResult] = results;
+      const [futureResult, pastResult, targetsResult, workersResult, templatesResult, availabilityResult] = results;
       const futureRoster = futureResult.ok ? futureResult.data : [];
       const pastRoster = pastResult.ok ? pastResult.data : [];
       const demandTargets = targetsResult.ok ? targetsResult.targets : [];
       const workers = workersResult.ok ? workersResult.data : [];
       const templates = templatesResult.ok ? templatesResult.data : [];
 
-      // We do not have a real availability service imported here, so we derive
-      // a best-effort availability list from historical roster patterns.
-      // In production this would call a dedicated listAvailability(accountId).
-      const derivedAvailability = deriveAvailabilityFromRoster(
-        [...pastRoster, ...futureRoster],
-        templates,
-        workers,
-      );
+      // The stored weekly availability (CHG-159). Before, it was guessed from the
+      // shifts people already had, so nobody without a shift that weekday counted.
+      const derivedAvailability = toWeekdayAvailability(availabilityResult.ok ? availabilityResult.data : []);
 
       const gaps = computeCapacityGaps(
         demandTargets.filter((target) => target.date >= today && target.date <= futureDate),
@@ -455,69 +447,14 @@ export function useCapacityForecast(accountId: string, reloadSignal?: number): U
 
 // ─── Internal helper ──────────────────────────────────────────────────────────
 
-/**
- * deriveAvailabilityFromRoster
- *
- * In the absence of a dedicated availability API, infer each worker's
- * availability from their historical (and future) shift assignments.
- * Each unique (workerId, dayOfWeek) combination gets an availability window
- * equal to the broadest start/end times seen across all their templates on
- * that weekday.
- *
- * This is a graceful fallback; replace with a real listAvailability() call
- * when the service is available.
- */
-function deriveAvailabilityFromRoster(
-  roster: DbRosterShift[],
-  templates: DbShiftTemplate[],
-  workers: DbWorker[],
-): WorkerAvailability[] {
-  const templateMap = new Map<string, DbShiftTemplate>(
-    templates.map((t) => [t.id, t]),
-  );
-  const workerIds = new Set(workers.map((w) => w.id));
+const WEEKDAY_NUMBER: Record<DbAvailability['dayOfWeek'], number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
-  type Window = { startTime: string; endTime: string };
-  const windowMap = new Map<string, Window>();
-
-  for (const shift of roster) {
-    if (!workerIds.has(shift.workerId)) continue;
-    const template = templateMap.get(shift.templateId);
-    if (!template) continue;
-
-    const dayOfWeek = weekdayOfKey(shift.date);
-    const key = `${shift.workerId}::${dayOfWeek}`;
-    const existing = windowMap.get(key);
-
-    if (!existing) {
-      windowMap.set(key, {
-        startTime: template.startTime,
-        endTime: template.endTime,
-      });
-    } else {
-      // Expand to broadest window seen
-      windowMap.set(key, {
-        startTime:
-          template.startTime < existing.startTime
-            ? template.startTime
-            : existing.startTime,
-        endTime:
-          template.endTime > existing.endTime
-            ? template.endTime
-            : existing.endTime,
-      });
-    }
-  }
-
-  const availability: WorkerAvailability[] = [];
-  for (const [key, window] of windowMap) {
-    const [workerId, dayStr] = key.split('::');
-    availability.push({
-      workerId,
-      dayOfWeek: parseInt(dayStr, 10),
-      startTime: window.startTime,
-      endTime: window.endTime,
-    });
-  }
-  return availability;
+/** Stored availability slots in the form the capacity figures read (0 = Sunday). */
+export function toWeekdayAvailability(slots: readonly DbAvailability[]): WorkerAvailability[] {
+  return slots.map((slot) => ({
+    workerId: slot.workerId,
+    dayOfWeek: WEEKDAY_NUMBER[slot.dayOfWeek],
+    startTime: slot.fromTime,
+    endTime: slot.toTime,
+  }));
 }

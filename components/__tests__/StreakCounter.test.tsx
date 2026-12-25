@@ -78,6 +78,16 @@ describe('StreakCounter (weekly posting habit)', () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
+  // CHG-161: a new owner started on "0 of 1 weeks"; with nothing decided it would read "0 of 0".
+  it('says when the count starts instead of a zero for a first schedule', () => {
+    const first = computePostingHabit([published('2026-11-16', '2026-11-14')], { today: '2026-11-18', noticeDays: 7, timeZone: 'UTC' });
+    const tree = render(<StreakCounter habit={first} goal={GOAL} />);
+    expect(texts(tree)).toContain('home.habit.notStarted');
+    expect(texts(tree).filter((s) => s.startsWith('home.habit.ofWeeks'))).toEqual([]);
+    const labels = tree.root.findAll((n) => n.type === View).map((n) => n.props.accessibilityLabel);
+    expect(labels).toContain('home.habit.weekA11y(date=2026-11-16,verdict=home.habit.verdict.start)');
+  });
+
   it('recognises a run with informational copy', () => {
     const run = computePostingHabit([
       published('2026-10-26', '2026-10-01'), published('2026-11-02', '2026-10-01'),

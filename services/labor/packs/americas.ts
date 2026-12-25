@@ -393,6 +393,42 @@ export const AMERICAS: Record<string, RulePack> = {
       cite: { source: 'D.S. 007-2002-TR art. 8 (night pay ≥ RMV + 35%); RMV S/ 1,230 from 2026-10-01 (D.S. 015-2026-TR), S/ 1,130 before (D.S. 006-2024-TR)', url: 'https://elperuano.pe/noticia/305879-desde-hoy-rige-la-nueva-rmv-sueldo-minimo-sube-a-s-1230-y-cambia-otros-conceptos-laborales', confidence: 'high' },
     },
     weeklyRest: { minHours: 24, cite: { source: 'D.Leg. 713', confidence: 'medium' } },
+    // The 16 national holidays of D. Leg. 713 art. 6 as amended by Ley 31822 (2023-07-08),
+    // which added 7 June, 23 July, 6 August and 9 December (CHG-160). Work on one without a
+    // substitute rest day: the work plus a 100 % surcharge (art. 9), on top of the day's pay.
+    // For 2027 an executive bill (El Peruano, 2026-12-16) would move six of the rest days
+    // to a Monday or Tuesday; it is not law, so the dates below stand. `knownTo` makes the
+    // drift monitor ask again before the list runs out.
+    holidays: {
+      fixed: [
+        { monthDay: '01-01', name: 'Año Nuevo' },
+        { monthDay: '05-01', name: 'Día del Trabajo' },
+        { monthDay: '06-07', name: 'Batalla de Arica y Día de la Bandera' },
+        { monthDay: '06-29', name: 'San Pedro y San Pablo' },
+        { monthDay: '07-23', name: 'Día de la Fuerza Aérea (Quiñones)' },
+        { monthDay: '07-28', name: 'Fiestas Patrias' },
+        { monthDay: '07-29', name: 'Fiestas Patrias' },
+        { monthDay: '08-06', name: 'Batalla de Junín' },
+        { monthDay: '08-30', name: 'Santa Rosa de Lima' },
+        { monthDay: '10-08', name: 'Combate de Angamos' },
+        { monthDay: '11-01', name: 'Todos los Santos' },
+        { monthDay: '12-08', name: 'Inmaculada Concepción' },
+        { monthDay: '12-09', name: 'Batalla de Ayacucho' },
+        { monthDay: '12-25', name: 'Navidad' },
+      ],
+      easter: [
+        { offset: -3, name: 'Jueves Santo' },
+        { offset: -2, name: 'Viernes Santo' },
+      ],
+      knownFrom: '2024-01-01',
+      knownTo: '2027-12-31',
+      premiumMultiplier: 2,
+      cite: {
+        source: 'D. Leg. 713 arts. 6 and 9 (list as amended by Ley 31822, 2023): work on a holiday without a substitute rest day is paid with a 100 % surcharge',
+        url: 'https://leyes.congreso.gob.pe/Documentos/2021_2026/ADLP/Texto_Consolidado/31822-TXM.pdf',
+        confidence: 'high',
+      },
+    },
   },
   MX: {
     code: 'MX',
