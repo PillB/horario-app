@@ -15,7 +15,7 @@ import { TourSpotlight } from '@/components/TourSpotlight';
 import { Colors, brand } from '@/constants/Colors';
 
 // expo-secure-store (used by @clerk/expo/token-cache) is a native-only module
-// and will crash during Vercel's Node.js / web bundle step. We therefore only
+// and will crash during the server (web) bundle step. We therefore only
 // import it on native platforms and pass `undefined` on web — Clerk handles web
 // auth automatically via cookies when no tokenCache is provided.
 import type { TokenCache } from '@clerk/expo';

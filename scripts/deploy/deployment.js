@@ -1,32 +1,34 @@
 #!/usr/bin/env node
 /**
- * The checks behind a production deploy (scripts/deploy/deploy.sh and
- * .github/workflows/deploy.yml). Plain Node, no dependencies, so it runs before
- * `npm ci` and inside the deploy script's own test.
+ * The checks behind a production deploy on Cloudflare Workers (scripts/deploy/deploy.sh and
+ * .github/workflows/deploy.yml; CHG-165, was Vercel). Plain Node, no dependencies, so it runs
+ * before `npm ci` and inside the deploy script's own test.
  *
- *   node scripts/deploy/deployment.js write <dir>
- *       Writes <dir>/deployment.json: the commit being built (HORARIO_DEPLOY_SHA,
- *       else VERCEL_GIT_COMMIT_SHA on Vercel's own Git builds) and the build time.
- *       vercel.json's buildCommand runs it after `expo export`, so every
- *       deployment serves /deployment.json naming its commit.
+ *   node scripts/deploy/deployment.js env-file <out>
+ *       Writes the Production environment as a dotenv file from this process's environment
+ *       (the GitHub environment "production" in CI): the names the app builds with or reads at
+ *       run time, never the server secrets, which live in the Worker (wrangler secret put).
  *   node scripts/deploy/deployment.js check-env <dotenv file>
- *       Refuses a Production environment (as `vercel pull` wrote it) that would
- *       build a broken or unsafe app: every problem is printed, then exit 1.
+ *       Refuses a Production environment that would build a broken or unsafe app: every
+ *       problem is printed, then exit 1. The CSP comes from worker/headers.json.
+ *   node scripts/deploy/deployment.js write <dir>
+ *       Writes <dir>/deployment.json (the commit in HORARIO_DEPLOY_SHA and the build time) and
+ *       <dir>/_headers (worker/headers.json for the static assets), after `expo export`.
  *   node scripts/deploy/deployment.js built <deployment.json> <sha>
  *       Exit 0 only when the built file names <sha>.
- *   node scripts/deploy/deployment.js deployment-url   (reads stdin)
- *       Prints the deployment URL from `vercel deploy` output (plain or JSON).
- *   node scripts/deploy/deployment.js smoke <sha> <deployment url> <dotenv file>
- *       The staged deployment, before it gets the domain: /deployment.json must
- *       name <sha>, and /api/health must say production with auth, database and
- *       (when checkout is on) live billing configured; sandbox billing passes only
- *       with HORARIO_ALLOW_TEST_KEYS=1, as check-env does.
+ *   node scripts/deploy/deployment.js wrangler-config <dotenv file> <out>
+ *       wrangler.jsonc with the environment (and HORARIO_DEPLOY_SHA) as plain-text `vars` and
+ *       equipara.app's custom domains, for the upload. The secrets are not in it.
+ *   node scripts/deploy/deployment.js version-upload <wrangler output file>
+ *       Prints "<version id> <preview url>" from `wrangler versions upload`'s output file.
+ *   node scripts/deploy/deployment.js smoke <sha> <preview url> <dotenv file>
+ *       The uploaded version, before it takes traffic: /deployment.json must name <sha>, and
+ *       /api/health must say production with auth, database and (when checkout is on) live
+ *       billing configured; sandbox billing passes only with HORARIO_ALLOW_TEST_KEYS=1.
  *   node scripts/deploy/deployment.js live-sha <sha> <site url>
  *       Waits until <site>/deployment.json names <sha>. Exit 0 same commit,
  *       1 another commit, 2 unreachable or unreadable.
  *
- * VERCEL_AUTOMATION_BYPASS_SECRET, when set, is sent as
- * x-vercel-protection-bypass so a protected deployment URL can be checked.
  * HORARIO_ALLOW_TEST_KEYS=1 lets check-env accept Clerk and Paddle test keys.
  * HORARIO_LIVE_ATTEMPTS / HORARIO_LIVE_INTERVAL_MS tune the waits.
  */
@@ -37,7 +39,7 @@ const path = require('node:path');
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 
-/** Built into the client bundle at `expo export`: must be readable (Config, not Secret) in Vercel. */
+/** Built into the client bundle at `expo export`. */
 const BUILD_REQUIRED = [
   'EXPO_PUBLIC_SUPABASE_URL',
   'EXPO_PUBLIC_SUPABASE_ANON_KEY',
@@ -48,9 +50,8 @@ const BUILD_REQUIRED = [
 /** Read by the API at run time; not secret, so they stay readable and are checked here. */
 const SERVER_CONFIG_REQUIRED = ['CLERK_JWKS_URL', 'CLERK_AUTHORIZED_PARTIES'];
 /**
- * Secrets the API reads at run time. Vercel keeps a Secret write-only, so
- * `vercel pull` brings it back empty; /api/health checks them on the staged
- * deployment instead (smoke).
+ * Secrets the API reads at run time. They are Worker secrets (wrangler secret put), never in
+ * the environment file or the upload; /api/health checks them on the uploaded version (smoke).
  */
 const SERVER_SECRETS = ['SUPABASE_SERVICE_ROLE_KEY', 'PADDLE_API_KEY', 'PADDLE_WEBHOOK_SECRET'];
 /** Development switches that must never reach production. */
@@ -66,7 +67,7 @@ const SECRET_PREFIXES = ['sb_secret_', 'pdl_live_apikey_', 'pdl_sdbx_apikey_', '
 
 const isSet = (v) => typeof v === 'string' && v.trim().length > 0;
 
-/** Parses a dotenv file as `vercel pull` writes it (KEY="value", JSON-style escapes). */
+/** Parses a dotenv file as env-file writes it (KEY="value", JSON-style escapes). */
 function parseDotenv(text) {
   const env = {};
   for (const raw of text.split(/\r?\n/)) {
@@ -121,11 +122,11 @@ function jwtRole(key) {
 function checkRequired(env, errors) {
   for (const name of BUILD_REQUIRED) {
     if (!isSet(env[name])) {
-      errors.push(`${name} is missing or empty. EXPO_PUBLIC_ values are built into the app, so in Vercel they must be "Config" variables (a "Secret" comes back empty from vercel pull and the app would ship without it).`);
+      errors.push(`${name} is missing or empty. EXPO_PUBLIC_ values are built into the app: set it as a variable (not a secret) of the GitHub environment "production".`);
     }
   }
   for (const name of SERVER_CONFIG_REQUIRED) {
-    if (!isSet(env[name])) errors.push(`${name} is missing or empty. Set it in Vercel (Production) as a "Config" variable; it is not secret.`);
+    if (!isSet(env[name])) errors.push(`${name} is missing or empty. Set it as a variable of the GitHub environment "production"; it is not secret.`);
   }
 }
 
@@ -230,12 +231,14 @@ function checkLeaks(env, errors) {
   }
 }
 
-/** The Content-Security-Policy value vercel.json sends on every page, or null. */
-function cspFromVercelJson(config) {
-  for (const rule of (config && config.headers) || []) {
-    for (const header of rule.headers || []) {
-      if (String(header.key).toLowerCase() === 'content-security-policy') return String(header.value);
-    }
+const HEADERS_FILE = path.join(__dirname, '..', '..', 'worker', 'headers.json');
+
+/** The Content-Security-Policy value worker/headers.json sends on every response, or null. */
+function cspFromHeaders(headers) {
+  const all = headers && headers.all;
+  if (!all || typeof all !== 'object') return null;
+  for (const [key, value] of Object.entries(all)) {
+    if (key.toLowerCase() === 'content-security-policy') return String(value);
   }
   return null;
 }
@@ -263,29 +266,29 @@ function cspAllowsHost(sources, host) {
  * The page's CSP against the Production environment (CHG-146). The app loads Clerk's script from
  * the publishable key's Frontend API host and talks to it and to Supabase; a CSP that does not name
  * them breaks sign-in, and a CSP that names a custom host the configuration does not use lets a
- * domain nobody here controls run script on the page (vercel.json named clerk.horario.app, a domain
+ * domain nobody here controls run script on the page (vercel.json, before CHG-165, named clerk.horario.app, a domain
  * of another company, until CHG-146).
  */
 function checkCsp(env, csp, errors) {
   if (!csp) {
-    errors.push('vercel.json sends no Content-Security-Policy header. Restore it before deploying.');
+    errors.push('worker/headers.json sends no Content-Security-Policy header. Restore it before deploying.');
     return;
   }
   const script = cspSources(csp, 'script-src');
   const connect = cspSources(csp, 'connect-src');
   const clerk = clerkKeyHost(env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
   if (clerk && !(cspAllowsHost(script, clerk.host) && cspAllowsHost(connect, clerk.host))) {
-    errors.push(`The CSP in vercel.json does not allow https://${clerk.host} (the publishable key's Clerk host) in script-src and connect-src, so sign-in would not load. Add it to both.`);
+    errors.push(`The CSP in worker/headers.json does not allow https://${clerk.host} (the publishable key's Clerk host) in script-src and connect-src, so sign-in would not load. Add it to both.`);
   }
   const supabase = httpsUrl(env.EXPO_PUBLIC_SUPABASE_URL);
   if (supabase && !cspAllowsHost(connect, supabase.hostname)) {
-    errors.push(`The CSP in vercel.json does not allow https://${supabase.hostname} in connect-src.`);
+    errors.push(`The CSP in worker/headers.json does not allow https://${supabase.hostname} in connect-src.`);
   }
   // A custom Clerk host (clerk.<domain>) in the CSP must be this configuration's own.
   for (const source of new Set([...script, ...connect])) {
     const m = /^https:\/\/(clerk\.[^/:*]+)/.exec(source);
     if (m && (!clerk || m[1] !== clerk.host)) {
-      errors.push(`The CSP in vercel.json lets https://${m[1]} run script or receive requests, but the publishable key's Clerk host is ${clerk ? clerk.host : 'not set'}. Remove the host you do not own.`);
+      errors.push(`The CSP in worker/headers.json lets https://${m[1]} run script or receive requests, but the publishable key's Clerk host is ${clerk ? clerk.host : 'not set'}. Remove the host you do not own.`);
     }
   }
 }
@@ -316,13 +319,13 @@ function checkHealth(payload, { checkoutEnabled, allowTestKeys = false }) {
   if (payload.databaseConfigured !== true) errors.push('/api/health says the database is not configured (EXPO_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing at run time).');
   const billingOk = payload.billing === 'live' || (allowTestKeys && payload.billing === 'sandbox');
   if (checkoutEnabled && !billingOk) {
-    errors.push(`Checkout is on, but /api/health says billing is "${payload.billing}". Set PADDLE_API_KEY (pdl_live_apikey_...), PADDLE_WEBHOOK_SECRET and the four PADDLE_PRICE_ ids in Vercel (Production).`);
+    errors.push(`Checkout is on, but /api/health says billing is "${payload.billing}". Set PADDLE_API_KEY (pdl_live_apikey_...) and PADDLE_WEBHOOK_SECRET as Worker secrets and the four PADDLE_PRICE_ ids as variables of the GitHub environment "production".`);
   }
   return errors;
 }
 
 function readCommit(env) {
-  const sha = (env.HORARIO_DEPLOY_SHA || env.VERCEL_GIT_COMMIT_SHA || '').trim().toLowerCase();
+  const sha = (env.HORARIO_DEPLOY_SHA || '').trim().toLowerCase();
   return SHA_RE.test(sha) ? sha : null;
 }
 
@@ -331,27 +334,92 @@ function writeDeployment(dir, env = process.env, now = new Date()) {
   if (!fs.existsSync(dir)) throw new Error(`${dir} does not exist: run expo export first.`);
   const body = { commit: readCommit(env), built_at: now.toISOString() };
   fs.writeFileSync(path.join(dir, 'deployment.json'), `${JSON.stringify(body)}\n`);
+  fs.writeFileSync(path.join(dir, '_headers'), assetHeadersFile(JSON.parse(fs.readFileSync(HEADERS_FILE, 'utf8'))));
   return body;
 }
 
-/** The deployment URL from `vercel deploy` output: a bare URL line or a JSON document. */
-function deploymentUrlFrom(stdout) {
-  const text = String(stdout || '').trim();
-  try {
-    const json = JSON.parse(text);
-    const url = json.url || (json.deployment && json.deployment.url);
-    if (typeof url === 'string') return url.startsWith('http') ? url : `https://${url}`;
-  } catch {
-    // Not JSON: the plain output prints the URL alone on a line.
+/**
+ * Workers Static Assets' `_headers` file for the files in dist/client (the Worker adds the same
+ * headers to what it answers itself, worker/securityHeaders.ts): every asset gets the security
+ * headers, hashed bundles and assets are cached for a year, anything else keeps Workers' default.
+ */
+function assetHeadersFile(headers) {
+  const lines = (block) => Object.entries(block).map(([k, v]) => `  ${k}: ${v}`);
+  // Cache-Control only on the hashed paths: the rules add up, and "/*" with its own Cache-Control
+  // gave bundles two values. Other assets keep Workers' default (revalidate with the ETag).
+  const out = ['# Written by scripts/deploy/deployment.js from worker/headers.json. Do not edit.', '/*', ...lines(headers.all)];
+  for (const pattern of headers.immutable.paths) out.push(pattern, ...lines(headers.immutable.headers));
+  return `${out.join('\n')}\n`;
+}
+
+/** The version id and preview URL from `wrangler versions upload` (WRANGLER_OUTPUT_FILE_PATH, one JSON per line). */
+function versionUploadFrom(text) {
+  let found = null;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    try {
+      const entry = JSON.parse(line);
+      if (entry && entry.type === 'version-upload') found = entry;
+    } catch {
+      // not a JSON line
+    }
   }
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^https:\/\/\S+$|^http:\/\/(127\.0\.0\.1|localhost)[:/]\S*$/.test(l));
-  return lines.length ? lines[lines.length - 1] : null;
+  if (!found || typeof found.version_id !== 'string' || !found.version_id) return null;
+  const url = typeof found.preview_url === 'string' && /^https?:\/\//.test(found.preview_url) ? found.preview_url : null;
+  return { versionId: found.version_id, previewUrl: url };
+}
+
+/** Names the environment file carries: what the app builds with or reads at run time, not the secrets. */
+const ENV_PREFIXES = ['EXPO_PUBLIC_', 'CLERK_', 'PADDLE_PRICE_'];
+const ENV_NAMES = ['HORARIO_PLATFORM_ADMIN_USER_IDS', ...FORBIDDEN_IN_PRODUCTION];
+
+/** The Production environment as a dotenv file, from `env` (the deploy's own environment). */
+function envFileFrom(env) {
+  const names = Object.keys(env)
+    .filter((n) => !SERVER_SECRETS.includes(n))
+    .filter((n) => ENV_NAMES.includes(n) || ENV_PREFIXES.some((p) => n.startsWith(p)))
+    .sort();
+  return names.map((n) => `${n}=${JSON.stringify(String(env[n]))}`).join('\n') + (names.length ? '\n' : '');
+}
+
+/** wrangler.jsonc without its comments (line comments only; no "//" inside its strings but URLs, kept). */
+function readJsonc(text) {
+  return JSON.parse(text.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n'));
+}
+
+/**
+ * The config for the upload: wrangler.jsonc, the environment as plain-text vars (process.env in
+ * the Worker, nodejs_compat), and the site's custom domains: the origin's host and its www name,
+ * which the Worker redirects to the origin.
+ */
+function wranglerConfig(baseText, env, sha) {
+  const config = readJsonc(baseText);
+  config.vars = { ...(config.vars || {}) };
+  for (const [name, value] of Object.entries(env)) if (!SERVER_SECRETS.includes(name)) config.vars[name] = value;
+  if (sha) config.vars.HORARIO_DEPLOY_SHA = sha; // /api/health names the commit
+  const origin = httpsUrl(env.EXPO_PUBLIC_APP_ORIGIN);
+  if (origin) {
+    config.routes = [
+      { pattern: origin.hostname, custom_domain: true },
+      { pattern: `www.${origin.hostname}`, custom_domain: true },
+    ];
+  }
+  return config;
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function bypassHeaders(env) {
-  return isSet(env.VERCEL_AUTOMATION_BYPASS_SECRET) ? { 'x-vercel-protection-bypass': env.VERCEL_AUTOMATION_BYPASS_SECRET } : {};
+/** GET a page: ok only for 200 text/html. */
+async function getPage(url, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl(url, { headers: { 'cache-control': 'no-cache' }, redirect: 'follow' });
+    const type = res.headers.get('content-type') || '';
+    await res.text();
+    return res.status === 200 && type.includes('text/html')
+      ? { ok: true, detail: 'HTML' }
+      : { ok: false, detail: `HTTP ${res.status} ${type || 'no content type'}` };
+  } catch (error) {
+    return { ok: false, detail: `unreachable (${error && error.message ? error.message : String(error)})` };
+  }
 }
 
 /** GET a JSON document; { status, body } or { error }. */
@@ -372,7 +440,7 @@ async function getJson(url, headers, fetchImpl = fetch) {
 function describe(result) {
   if (result.error) return `unreachable (${result.error})`;
   if (result.status === 401 || result.status === 403) {
-    return `HTTP ${result.status}: the deployment is protected. Add the project's "Protection Bypass for Automation" secret as VERCEL_AUTOMATION_BYPASS_SECRET.`;
+    return `HTTP ${result.status}: the URL is behind Cloudflare Access or refused. Version URLs must be reachable for the check.`;
   }
   if (!result.body) return `HTTP ${result.status}, not JSON: ${result.text || ''}`;
   return `HTTP ${result.status}`;
@@ -399,11 +467,13 @@ async function waitForCommit(base, sha, { attempts = 30, intervalMs = 10_000, he
 
 /** The staged deployment's commit and health, before promotion. */
 async function smoke(sha, base, env, { fetchImpl, attempts = 6, intervalMs = 5_000, pause = sleep } = {}) {
-  const headers = bypassHeaders(process.env);
+  const headers = {};
   const commit = await waitForCommit(base, sha, { attempts, intervalMs, headers, fetchImpl, pause });
   if (commit.code !== 0) return [`The staged deployment does not serve ${sha}: ${commit.detail}.`];
+  const page = await getPage(`${base.replace(/\/$/, '')}/`, fetchImpl);
+  if (!page.ok) return [`"/" on the uploaded version: ${page.detail}. The Worker must serve the pages (worker/index.ts, getHtml).`];
   const health = await getJson(`${base.replace(/\/$/, '')}/api/health`, headers, fetchImpl);
-  if (!health.body) return [`/api/health on the staged deployment: ${describe(health)}.`];
+  if (!health.body) return [`/api/health on the uploaded version: ${describe(health)}.`];
   return checkHealth(health.body, {
     checkoutEnabled: env.EXPO_PUBLIC_CHECKOUT_ENABLED === '1',
     allowTestKeys: process.env.HORARIO_ALLOW_TEST_KEYS === '1',
@@ -416,7 +486,7 @@ const intEnv = (name, fallback) => {
 };
 
 const readEnvFile = (file) => {
-  if (!fs.existsSync(file)) throw new Error(`${file} does not exist: vercel pull did not write the Production environment.`);
+  if (!fs.existsSync(file)) throw new Error(`${file} does not exist: env-file did not write the Production environment.`);
   return parseDotenv(fs.readFileSync(file, 'utf8'));
 };
 
@@ -426,47 +496,56 @@ const fail = (lines) => {
 };
 
 const COMMANDS = {
+  'env-file': ([out]) => {
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, envFileFrom(process.env), { mode: 0o600 });
+    console.log(`${out}: ${Object.keys(parseDotenv(fs.readFileSync(out, 'utf8'))).length} variables`);
+    return 0;
+  },
   write: ([dir]) => {
     const body = writeDeployment(dir);
-    console.log(`deployment.json: commit ${body.commit || 'unknown (null)'}`);
+    console.log(`deployment.json: commit ${body.commit || 'unknown (null)'}; _headers written`);
     return 0;
   },
   'check-env': ([file]) => {
-    const vercelJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8'));
     const errors = checkProductionEnv(readEnvFile(file), {
       allowTestKeys: process.env.HORARIO_ALLOW_TEST_KEYS === '1',
-      csp: cspFromVercelJson(vercelJson),
+      csp: cspFromHeaders(JSON.parse(fs.readFileSync(HEADERS_FILE, 'utf8'))),
     });
     if (!errors.length) return 0;
-    console.error(`REFUSED: Vercel's Production environment has ${errors.length} problem(s). Nothing was built or deployed.`);
+    console.error(`REFUSED: the Production environment has ${errors.length} problem(s). Nothing was built or deployed.`);
     return fail(errors);
   },
   built: ([file, sha]) => {
     const body = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
     if (body && body.commit === sha) return 0;
-    console.error(`REFUSED: ${file} names ${body ? body.commit : 'nothing (missing)'}, not ${sha}. The buildCommand in vercel.json must run scripts/deploy/deployment.js write. Nothing was deployed.`);
+    console.error(`REFUSED: ${file} names ${body ? body.commit : 'nothing (missing)'}, not ${sha}. The build must run with HORARIO_DEPLOY_SHA and then scripts/deploy/deployment.js write. Nothing was deployed.`);
     return 1;
   },
-  'deployment-url': () => {
-    const url = deploymentUrlFrom(fs.readFileSync(0, 'utf8'));
-    if (!url) {
-      console.error('Could not find the deployment URL in vercel deploy output.');
+  'wrangler-config': ([file, out]) => {
+    const base = fs.readFileSync(path.join(__dirname, '..', '..', 'wrangler.jsonc'), 'utf8');
+    fs.writeFileSync(out, `${JSON.stringify(wranglerConfig(base, readEnvFile(file), readCommit(process.env)), null, 2)}\n`, { mode: 0o600 });
+    return 0;
+  },
+  'version-upload': ([file]) => {
+    const found = versionUploadFrom(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+    if (!found || !found.previewUrl) {
+      console.error(`No ${found ? 'preview URL' : 'version'} in ${file}. Version URLs need the account's workers.dev subdomain and "preview_urls": true in wrangler.jsonc.`);
       return 1;
     }
-    console.log(url);
+    console.log(`${found.versionId} ${found.previewUrl}`);
     return 0;
   },
   smoke: async ([sha, base, file]) => {
     const errors = await smoke(sha, base, readEnvFile(file), { attempts: intEnv('HORARIO_LIVE_ATTEMPTS', 6), intervalMs: intEnv('HORARIO_LIVE_INTERVAL_MS', 5_000) });
     if (!errors.length) return 0;
-    console.error(`REFUSED: the staged deployment ${base} is not ready, so it was not given the domain.`);
+    console.error(`REFUSED: the uploaded version at ${base} is not ready, so it was not deployed.`);
     return fail(errors);
   },
   'live-sha': async ([sha, base]) => {
     const result = await waitForCommit(base, sha, {
       attempts: intEnv('HORARIO_LIVE_ATTEMPTS', 30),
       intervalMs: intEnv('HORARIO_LIVE_INTERVAL_MS', 10_000),
-      headers: bypassHeaders(process.env),
     });
     (result.code === 0 ? console.log : console.error)(result.detail);
     return result.code;
@@ -490,11 +569,14 @@ module.exports = {
   parseDotenv,
   clerkKeyHost,
   notOurDomain,
-  cspFromVercelJson,
+  cspFromHeaders,
   checkProductionEnv,
   checkHealth,
   writeDeployment,
-  deploymentUrlFrom,
+  assetHeadersFile,
+  versionUploadFrom,
+  envFileFrom,
+  wranglerConfig,
   waitForCommit,
   smoke,
   main,

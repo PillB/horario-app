@@ -41,9 +41,9 @@ Nothing was asked and nothing was deployed."
 # kind: plain (shown, edges trimmed), secret (hidden, edges trimmed), exact (hidden, kept as typed:
 # a database password may begin, end or be full of spaces, so only a pasted line ending is dropped)
 settings=(
-  "VERCEL_TOKEN|secret|Vercel token (Account Settings > Tokens)"
-  "VERCEL_ORG_ID|plain|Vercel team id, team_... (Project Settings > General)"
-  "VERCEL_PROJECT_ID|plain|Vercel project id, prj_... (Project Settings > General)"
+  "CLOUDFLARE_API_TOKEN|secret|Cloudflare API token (My Profile > API Tokens)"
+  "CLOUDFLARE_ACCOUNT_ID|plain|Cloudflare account id of horario (Account home > Account details)"
+  "HORARIO_PRODUCTION_ENV_FILE|plain|file with the Production variables, like ~/equipara-production.env"
 )
 if ! on HORARIO_SKIP_MIGRATIONS; then
   settings+=(
@@ -92,5 +92,14 @@ for entry in "${to_ask[@]+"${to_ask[@]}"}"; do
 done
 [ ${#to_ask[@]} -eq 0 ] || exec 3<&-
 [ ${#empty[@]} -eq 0 ] || die "no value was given for: ${empty[*]}. Nothing was deployed."
+
+# The Production variables (EXPO_PUBLIC_*, CLERK_*, ...; never the server secrets, which are
+# Worker secrets) come from the owner's own file, one NAME=value per line; deploy.sh checks them.
+ENV_PATH="${HORARIO_PRODUCTION_ENV_FILE/#\~/$HOME}"
+[ -f "$ENV_PATH" ] && [ -r "$ENV_PATH" ] || die "cannot read the Production variables file $ENV_PATH. Nothing was deployed."
+set -a
+# shellcheck disable=SC1090
+. "$ENV_PATH"
+set +a
 
 exec bash "$HERE/deploy.sh"

@@ -71,18 +71,19 @@ export function resetJwksCache(): void {
 
 const isProductionBuild = (): boolean => process.env.NODE_ENV === 'production';
 
-/** The live production deployment (Vercel previews are NODE_ENV=production too). */
-const isProductionDeployment = (): boolean =>
-  process.env.VERCEL_ENV === 'production' || process.env.EXPO_PUBLIC_APP_ENV === 'production';
+/** The live production deployment (a Worker version URL runs with NODE_ENV=production too). */
+const isProductionDeployment = (): boolean => process.env.EXPO_PUBLIC_APP_ENV === 'production';
 
 /**
  * The insecure mode trusts an account id sent by the client. It exists only so
  * a developer can run the app against a local database without Clerk. It is
- * never available in a production build (every Vercel deployment, preview
- * included, runs with NODE_ENV=production).
+ * never available in a production build: the Worker runs with NODE_ENV=production
+ * (a var in wrangler.jsonc, every version included), and a production app
+ * environment refuses it as well, so a Worker that lost that var still refuses
+ * (CHG-165; on Vercel NODE_ENV came from the platform).
  */
 export const insecureDevAuthEnabled = (): boolean =>
-  process.env.HORARIO_INSECURE_DEV_AUTH === '1' && !isProductionBuild();
+  process.env.HORARIO_INSECURE_DEV_AUTH === '1' && !isProductionBuild() && !isProductionDeployment();
 
 /** Issuer expected in tokens. Defaults to the JWKS URL's origin (Clerk's layout). */
 const expectedIssuer = (jwksUrl: string): string | null => {

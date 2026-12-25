@@ -53,15 +53,13 @@ If the dashboard refuses `.` as MX content, skip that row and say so; the SPF an
 
 Check: `curl -sI "https://equipara.dev/scheduler?x=1"` shows `301` and `location: https://equipara.app/scheduler?x=1`.
 
-## 2. When the host is chosen
+## 2. The host: Cloudflare Workers (chosen 2026-12-25)
 
 `equipara.app` is the canonical address and `www.equipara.app` redirects to it (one address keeps Clerk's authorized parties, the CSP and Paddle's approved domain to a single origin).
 
-**Cloudflare Workers.** The deploy script adds the Worker's custom domains for `equipara.app` and `www.equipara.app`, and Cloudflare creates their records. Do not add A or CNAME records for them by hand. Then a Redirect Rule on `equipara.app`: when hostname equals `www.equipara.app`, redirect to `concat("https://equipara.app", http.request.uri.path)`, 301, query string kept.
+The deploy script attaches the Worker's custom domains `equipara.app` and `www.equipara.app` (`wrangler triggers deploy`), and Cloudflare creates their records and certificates. Do not add A or CNAME records for them by hand. The Worker itself answers `www.equipara.app` with a 301 to `equipara.app`, path and query kept (`worker/routing.ts`), so no Redirect Rule is needed.
 
-**Vercel.** In the Vercel project → Settings → Domains add `equipara.app`, then `www.equipara.app` set to redirect to it. Vercel shows the exact records to create; add them in zone `equipara.app` as **DNS only** (grey cloud), because a proxied record hides the domain from Vercel's certificate check.
-
-Either way, the Production variables then use the domain: `EXPO_PUBLIC_APP_ORIGIN=https://equipara.app`, `CLERK_AUTHORIZED_PARTIES=https://equipara.app`, `HORARIO_PRODUCTION_URL=https://equipara.app` (DEPLOY_PRODUCTION.md).
+The Production variables then use the domain: `EXPO_PUBLIC_APP_ORIGIN=https://equipara.app`, `CLERK_AUTHORIZED_PARTIES=https://equipara.app`, `HORARIO_PRODUCTION_URL=https://equipara.app` (DEPLOY_PRODUCTION.md).
 
 ## 3. Clerk production instance
 
