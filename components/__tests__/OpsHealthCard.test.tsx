@@ -16,12 +16,13 @@ jest.mock('@/contexts/LocaleContext', () => ({ useT: () => ({ t: mockT }) }));
 jest.mock('@/services/subscriptionService', () => ({ adminOpsHealth: jest.fn() }));
 
 import React from 'react';
-import { Pressable } from 'react-native';
+
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { OpsHealthCard } from '@/components/admin/OpsHealthCard';
 import type { OpsHealth } from '@/server/opsHealth';
 import { adminOpsHealth } from '@/services/subscriptionService';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 const mockLoad = adminOpsHealth as jest.Mock;
 
@@ -71,7 +72,7 @@ describe('OpsHealthCard', () => {
     const tree = await mount();
     expect(tree.root.findByProps({ testID: 'ops-health-error' }).props.children).toBe('Platform admins only');
     mockLoad.mockResolvedValueOnce({ success: true, health, alerts: [] });
-    const button = tree.root.findByType(Pressable);
+    const button = tree.root.findByType(PressableType);
     expect(button.props.accessibilityLabel).toBe('Refresh');
     expect(button.props.accessibilityHint).toBeTruthy();
     await act(async () => {

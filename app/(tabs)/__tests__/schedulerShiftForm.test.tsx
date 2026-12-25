@@ -1,9 +1,10 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Pressable, TextInput } from 'react-native';
+import { TextInput } from 'react-native';
 
 import SchedulerScreen from '../scheduler';
 import { getSupabaseClient } from '@/services/supabaseClient';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 // The scheduler shows one step at a time; each test names the step it needs.
 let mockSection: string | undefined;
@@ -123,7 +124,7 @@ describe('scheduler shift form (QA 2026-10-28)', () => {
       tree = renderer.create(<SchedulerScreen />);
     });
     const root = tree!.root;
-    const pressables = () => root.findAllByType(Pressable);
+    const pressables = () => root.findAllByType(PressableType);
 
     // The shift form starts empty instead of a made-up "W-01" / "morning".
     expect(root.findAllByType(TextInput).some((input) => input.props.value === 'W-01' || input.props.value === 'morning')).toBe(false);
@@ -157,14 +158,14 @@ describe('scheduler shift form (QA 2026-10-28)', () => {
     let tree: renderer.ReactTestRenderer | null = null;
     await act(async () => { tree = renderer.create(<SchedulerScreen />); });
     const root = tree!.root;
-    const byTestId = (id: string) => root.findAllByType(Pressable).find((p) => p.props.testID === id)!;
-    const pick = root.findAllByType(Pressable).find((p) => p.props.accessibilityLabel === 'Select worker Bea')!;
+    const byTestId = (id: string) => root.findAllByType(PressableType).find((p) => p.props.testID === id)!;
+    const pick = root.findAllByType(PressableType).find((p) => p.props.accessibilityLabel === 'Select worker Bea')!;
     await act(async () => { pick.props.onPress(); });
     for (const day of ['Mon', 'Tue', 'Wed']) {
       await act(async () => { byTestId(`availability-day-${day}`).props.onPress(); });
     }
     expect(byTestId('availability-day-Tue').props['aria-checked']).toBe(true);
-    const add = root.findAllByType(Pressable).find((p) => p.props.accessibilityLabel === 'Add availability')!;
+    const add = root.findAllByType(PressableType).find((p) => p.props.accessibilityLabel === 'Add availability')!;
     await act(async () => { await add.props.onPress(); });
     const checked = ['Mon', 'Tue', 'Wed'].map((d) => byTestId(`availability-day-${d}`).props['aria-checked']);
     return { root, checked, unmount: () => act(() => { tree!.unmount(); }) };

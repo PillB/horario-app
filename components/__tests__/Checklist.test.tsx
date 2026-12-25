@@ -1,8 +1,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Pressable } from 'react-native';
+
 
 import { Checklist } from '../scheduler/Checklist';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 jest.mock('@/hooks/useColorScheme', () => ({ useColorScheme: () => 'light' }));
 jest.mock('@/contexts/LocaleContext', () => ({
@@ -16,7 +17,7 @@ describe('Checklist (QA 2026-10-28)', () => {
     });
     let tree: renderer.ReactTestRenderer | null = null;
     act(() => { tree = renderer.create(<Checklist steps={[step('workers', true), step('forecast', false)]} progress={0.5} />); });
-    const labels = tree!.root.findAllByType(Pressable).map((p) => p.props.accessibilityLabel);
+    const labels = tree!.root.findAllByType(PressableType).map((p) => p.props.accessibilityLabel);
     expect(labels).toContain('Add workers completed');
     expect(labels).toContain('Run forecast');
     expect(labels).not.toContain('Run forecast completed');

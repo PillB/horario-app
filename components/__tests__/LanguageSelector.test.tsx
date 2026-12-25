@@ -5,11 +5,12 @@
 jest.mock('@/hooks/useColorScheme', () => ({ useColorScheme: () => 'light' }));
 
 import React from 'react';
-import { Pressable } from 'react-native';
+
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { en } from '@/locales/en';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 function renderOpen(): ReactTestRenderer {
   let tree: ReactTestRenderer | undefined;
@@ -20,7 +21,7 @@ function renderOpen(): ReactTestRenderer {
   });
   const root = tree as ReactTestRenderer;
   const trigger = root.root
-    .findAllByType(Pressable)
+    .findAllByType(PressableType)
     .find((node) => node.props.accessibilityLabel === en.language.selectorA11y);
   act(() => {
     trigger?.props.onPress();
@@ -32,7 +33,7 @@ describe('LanguageSelector', () => {
   it('marks exactly the current language as checked', () => {
     const tree = renderOpen();
     const radios = tree.root
-      .findAllByType(Pressable)
+      .findAllByType(PressableType)
       .filter((node) => node.props.accessibilityRole === 'radio');
     expect(radios.length).toBe(9);
     for (const radio of radios) {

@@ -6,10 +6,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  TextInput,
-  Keyboard,
-} from 'react-native';
-import { type Router } from 'expo-router';
+  Keyboard, type TextInputInstance } from 'react-native';
+import { type ImperativeRouter } from 'expo-router';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { type Worker } from '@/types/scheduler';
@@ -68,7 +66,7 @@ type Props = {
   setAvailabilitySuccessPromptVisible: (v: boolean) => void;
   availabilityError: string | null;
   scrollToShiftSection: () => void;
-  router: Router;
+  router: ImperativeRouter;
 };
 
 const makeLocalStyles = (colors: ThemeColors) =>
@@ -154,9 +152,9 @@ export const WorkerSection = ({
   const localStyles = makeLocalStyles(colors);
 
   // Focus refs for worker form fields
-  const nameRef = useRef<TextInput | null>(null);
-  const roleRef = useRef<TextInput | null>(null);
-  const skillsRef = useRef<TextInput | null>(null);
+  const nameRef = useRef<TextInputInstance | null>(null);
+  const roleRef = useRef<TextInputInstance | null>(null);
+  const skillsRef = useRef<TextInputInstance | null>(null);
 
   // Editing starts from a row that can be far above the form: bring the form into view.
   useEffect(() => {
@@ -171,8 +169,8 @@ export const WorkerSection = ({
       : WEEK_DAYS.filter((d) => d === day || selectedDays.includes(d));
     updateAvailabilityField('day')(next.join(','));
   };
-  const fromRef = useRef<TextInput | null>(null);
-  const toRef = useRef<TextInput | null>(null);
+  const fromRef = useRef<TextInputInstance | null>(null);
+  const toRef = useRef<TextInputInstance | null>(null);
 
   // [8] Determine whether Add Worker button should be treated as disabled
   const isAddWorkerDisabled =
