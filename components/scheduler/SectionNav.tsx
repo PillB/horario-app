@@ -43,6 +43,8 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
           const selected = key === active;
           const label = t(`scheduler.sections.${key}`);
           const count = counts?.[key];
+          // The spoken name contains the visible text, count included (WCAG 2.5.3 Label in Name, CHG-154).
+          const shown = typeof count === 'number' && count > 0 ? `${label} · ${count}` : label;
           return (
             <Pressable
               key={key}
@@ -50,7 +52,7 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
               accessibilityRole="tab"
               aria-selected={selected}
               accessibilityLabel={
-                done[key] ? t('scheduler.sections.doneA11y', { step: label }) : label
+                done[key] ? t('scheduler.sections.doneA11y', { step: shown }) : shown
               }
               accessibilityHint={t('scheduler.sections.hint')}
               testID={`section-tab-${key}`}
@@ -61,14 +63,14 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
                 pressed && styles.tabPressed,
               ]}
             >
-              <View style={[styles.marker, done[key] && styles.markerDone, selected && !done[key] && styles.markerSelected]}>
+              {/* The step number and check mark are decoration: the tab's name and the "set up" state say it. */}
+              <View style={[styles.marker, done[key] && styles.markerDone, selected && !done[key] && styles.markerSelected]} aria-hidden>
                 <ThemedText style={[styles.markerText, (done[key] || selected) && styles.markerTextOn]}>
                   {done[key] ? '✓' : String(index + 1)}
                 </ThemedText>
               </View>
               <ThemedText style={[styles.label, compact && styles.labelCompact, selected && styles.labelSelected]} numberOfLines={1}>
-                {label}
-                {typeof count === 'number' && count > 0 ? ` · ${count}` : ''}
+                {shown}
               </ThemedText>
             </Pressable>
           );

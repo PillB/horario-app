@@ -23,7 +23,8 @@ export const brand = {
 
   // Accent — amber: attention for gaps / warnings
   accent: '#F59E0B',        // Amber 400
-  accentDark: '#D97706',    // Amber 600
+  accentDark: '#D97706',    // Amber 600: fills, dots and borders only (3.19:1 on white as text)
+  accentText: '#B45309',    // Amber 700: amber text, 5.02:1 on white, 4.84:1 on accentSurface (CHG-154)
   accentSurface: '#FFFBEB', // Amber 50
 
   // Pro — violet: premium, aspirational

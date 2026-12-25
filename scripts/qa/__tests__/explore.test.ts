@@ -2,7 +2,7 @@
  * Pure parts of the seeded explorer (CHG-153): what counts as leaked text, and how the next
  * control is chosen.
  */
-import { controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../explore';
+import { axeFindings, controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../explore';
 
 describe('textProblems', () => {
   it.each([
@@ -81,5 +81,24 @@ describe('inputs and refusals', () => {
   it('never presses sign out or payment controls', () => {
     for (const name of ['Sign out', 'Cerrar sesión', 'Checkout', 'Pay now']) expect(NEVER_PRESS.test(name)).toBe(true);
     expect(NEVER_PRESS.test('Publish week')).toBe(false);
+  });
+});
+
+describe('axeFindings', () => {
+  const v = (id: string, impact: string | null, n: number) => ({
+    id,
+    impact,
+    help: `${id} help`,
+    nodes: Array.from({ length: n }, (_, i) => ({ target: [`#el${i}`] })),
+  });
+
+  it('keeps serious and critical rules and drops minor, moderate and unrated ones', () => {
+    const out = axeFindings([v('color-contrast', 'serious', 3), v('image-alt', 'critical', 1), v('region', 'moderate', 9), v('x', 'minor', 1), v('y', null, 1)]);
+    expect(out.map((f) => f.kind)).toEqual(['accessibility: color-contrast', 'accessibility: image-alt']);
+  });
+
+  it('names the count and the first element so a finding can be found again', () => {
+    expect(axeFindings([v('label', 'critical', 2)])[0].detail).toBe('label help (2 elements, first #el0)');
+    expect(axeFindings([v('label', 'critical', 1)])[0].detail).toBe('label help (1 element, first #el0)');
   });
 });

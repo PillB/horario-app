@@ -184,7 +184,7 @@ export default function ProfileScreen() {
     if (subscription.isTrialing) {
       return {
         badge: t('profile.subscription.trialBadge'),
-        badgeColor: brand.accentDark,
+        badgeColor: brand.accentText, // text on accentSurface: 4.84:1 (accentDark was 3.07:1, CHG-154)
         badgeBg: brand.accentSurface,
         title,
         desc: t('profile.subscription.trialLeft', { n: String(subscription.trialDaysLeft ?? 1) }),
@@ -528,7 +528,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
       width: 56,
       height: 56,
       borderRadius: 28,
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -555,7 +555,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     devBadge: {
       fontSize: 12,
       fontWeight: '700',
-      color: brand.accentDark, // #D97706 · AA on white
+      color: brand.accentText, // #B45309: 4.84:1 on the amber surface (#D97706 was 3.07:1, CHG-154)
       letterSpacing: 0.4,
     },
 

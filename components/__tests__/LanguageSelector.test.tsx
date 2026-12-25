@@ -21,7 +21,7 @@ function renderOpen(): ReactTestRenderer {
   const root = tree as ReactTestRenderer;
   const trigger = root.root
     .findAllByType(Pressable)
-    .find((node) => node.props.accessibilityLabel === en.language.selectorA11y);
+    .find((node) => String(node.props.accessibilityLabel).endsWith(en.language.selectorA11y));
   act(() => {
     trigger?.props.onPress();
   });

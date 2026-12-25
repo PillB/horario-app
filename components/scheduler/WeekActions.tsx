@@ -18,7 +18,7 @@ import React, { useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, Share, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
-import { Colors, type ThemeColors } from '@/constants/Colors';
+import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useT } from '@/contexts/LocaleContext';
 import type { ComplianceResult } from '@/hooks/useCompliance';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -90,7 +90,7 @@ const makeStyles = (colors: ThemeColors) =>
     box: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, gap: 8, marginBottom: 12 },
     title: { fontSize: 14, fontWeight: '600', color: colors.text },
     row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    primary: { backgroundColor: colors.tint, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, minHeight: 36, justifyContent: 'center' },
+    primary: { backgroundColor: brand.primaryDark, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, minHeight: 36, justifyContent: 'center' },
     primaryText: { color: Colors.light.surface, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.5 },
     pressed: { opacity: 0.7 },

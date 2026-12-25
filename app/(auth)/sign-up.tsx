@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: brand.primary,
+    backgroundColor: brand.primaryDark,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     height: 50,
-    backgroundColor: brand.primary,
+    backgroundColor: brand.primaryDark,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

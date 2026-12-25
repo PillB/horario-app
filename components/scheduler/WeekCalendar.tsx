@@ -821,7 +821,7 @@ function makeStyles(colors: ThemeColors) {
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 8,
-      backgroundColor: colors.tint,
+      backgroundColor: brand.primaryDark,
     },
     todayButtonText: {
       fontSize: 13,
@@ -1025,7 +1025,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     monthDayNumberContainerToday: {
-      backgroundColor: colors.tint,
+      backgroundColor: brand.primaryDark,
     },
     monthDayNumber: {
       fontSize: 13,
@@ -1055,7 +1055,7 @@ function makeStyles(colors: ThemeColors) {
       minWidth: 14,
       height: 14,
       borderRadius: 7,
-      backgroundColor: colors.tint,
+      backgroundColor: brand.primaryDark,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: 2,

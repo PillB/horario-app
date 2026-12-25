@@ -14,9 +14,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../scripts/qa/explore';
+import { AXE_TAGS, axeFindings, controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../scripts/qa/explore';
 import { readIfPresent } from '../scripts/qa/files';
 import { open } from './helpers';
 import { seedAccount } from './seedAccount';
@@ -108,6 +109,11 @@ test('explore the app with hostile input and check every step', async ({ page, r
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth).catch(() => 0);
     if (overflow > 1) note('wider than the screen', `${overflow} px of horizontal scroll`);
   };
+  const scan = async () => {
+    const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze().catch(() => null);
+    if (!result) return;
+    for (const f of axeFindings(result.violations)) note(f.kind, f.detail);
+  };
 
   // Canary: plant one leaked value and one console error, and require that both are caught,
   // so a round with zero findings means the checks ran, not that they were blind.
@@ -119,12 +125,16 @@ test('explore the app with hostile input and check every step', async ({ page, r
     d.id = 'qa-canary';
     d.textContent = 'Total: NaN h';
     document.body.appendChild(d);
+    const img = document.createElement('img');
+    img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    document.body.appendChild(img);
     console.error('qa-canary console error');
   });
   await page.waitForTimeout(300);
   await check();
+  await scan();
   const canary = findings.filter((f) => f.page === '(canary)').map((f) => f.kind).sort();
-  expect(canary, 'the explorer failed to see its own planted problems').toEqual(['NaN shown', 'console error']);
+  expect(canary, 'the explorer failed to see its own planted problems').toEqual(['NaN shown', 'accessibility: image-alt', 'console error']);
   findings.length = 0;
 
   const log: string[][] = [];
@@ -173,6 +183,7 @@ test('explore the app with hostile input and check every step', async ({ page, r
       if (!page.url().startsWith('http://localhost')) break;
       await check();
     }
+    if (page.url().startsWith('http://localhost')) await scan();
   }
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });

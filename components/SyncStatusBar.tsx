@@ -92,7 +92,8 @@ export function SyncStatusBar({
 
   const barStyle = [
     styles.bar,
-    displayStatus === 'saving' && { backgroundColor: brand.primary },
+    // White text needs primaryDark (5.47:1); the primary fill gave 3.74:1 (axe color-contrast, CHG-154).
+    displayStatus === 'saving' && { backgroundColor: brand.primaryDark },
     displayStatus === 'saved' && styles.barSaved,
     displayStatus === 'error' && styles.barError,
     isIdle && styles.barIdle,
@@ -179,7 +180,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   textMuted: {
-    color: '#6B7280',
+    color: '#4B5563', // 6.1:1 on #E5E7EB; #6B7280 was 3.9:1 (axe color-contrast, CHG-154)
     fontSize: 13,
   },
   errorMessage: {

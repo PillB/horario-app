@@ -100,3 +100,23 @@ export function pickControl(controls: readonly Control[], touched: Readonly<Reco
 export const NEVER_PRESS = /sign out|log out|cerrar sesi|delete account|eliminar cuenta|checkout|pay now|pagar|subscribe|suscrib/i;
 
 export { seededRandom };
+
+/** The WCAG 2.x A and AA rule tags the explorer asks axe-core to check (CHG-154). */
+export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/** The part of an axe-core violation the explorer reads. */
+export type AxeViolation = { id: string; impact?: string | null; help: string; nodes: { target: unknown[] }[] };
+
+/**
+ * Turns axe-core violations into findings: serious and critical only (a minor or moderate
+ * rule is reported by the scan but does not fail a round), one per rule, naming how many
+ * elements break it and the first one.
+ */
+export function axeFindings(violations: AxeViolation[]): { kind: string; detail: string }[] {
+  return violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => ({
+      kind: `accessibility: ${v.id}`,
+      detail: `${v.help} (${v.nodes.length} element${v.nodes.length === 1 ? '' : 's'}, first ${String(v.nodes[0]?.target.join(' ') ?? '?')})`,
+    }));
+}

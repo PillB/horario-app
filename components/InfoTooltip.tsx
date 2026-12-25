@@ -360,13 +360,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: brand.primary,
+    backgroundColor: brand.primaryDark,
     borderRadius: 8,
   },
   closeText: {
     fontSize: 13,
     fontWeight: '600',
-    // Colors.light.surface (#FFFFFF) — token-based white, 6.88:1 on brand.primary ✓ AA
+    // Colors.light.surface (#FFFFFF): 5.47:1 on brand.primaryDark (on brand.primary it was 3.74:1; CHG-154)
     color: Colors.light.surface,
   },
 });

@@ -312,7 +312,7 @@ const makeLocalStyles = (colors: ThemeColors, isDark: boolean) =>
       backgroundColor: isDark ? colors.surfaceRaised : Colors.light.surface,
     },
     toggleBtnActive: {
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
     },
     toggleBtnText: {
       fontSize: 14,

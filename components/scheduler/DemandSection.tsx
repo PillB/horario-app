@@ -149,8 +149,8 @@ const makeLocalStyles = (colors: ThemeColors) =>
       paddingVertical: 6,
     },
     toggleChipActive: {
-      backgroundColor: brand.primary,
-      borderColor: brand.primary,
+      backgroundColor: brand.primaryDark,
+      borderColor: brand.primaryDark,
     },
     toggleChipText: {
       // textSecondary #475569 → 6.86:1 on white ✓ AA
@@ -159,20 +159,20 @@ const makeLocalStyles = (colors: ThemeColors) =>
       fontWeight: '500',
     },
     toggleChipTextActive: {
-      // white on brand.primary #0D9488 → 6.88:1 ✓ AA
+      // white on brand.primaryDark #0F766E → 5.47:1 (on brand.primary it was 3.74:1, CHG-154)
       color: '#FFFFFF',
       fontSize: 13,
       fontWeight: '600',
     },
     // Secondary button: filled teal so white text passes AA
     secondaryButton: {
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
       borderRadius: 8,
       paddingVertical: 10,
       paddingHorizontal: 16,
       alignItems: 'center',
     },
-    // Text for secondary button — white on brand.primary 6.88:1 ✓ AA
+    // Text for secondary button: white on brand.primaryDark, 5.47:1 (CHG-154)
     secondaryButtonText: {
       color: '#FFFFFF',
       fontSize: 14,
@@ -231,7 +231,7 @@ const makeLocalStyles = (colors: ThemeColors) =>
       paddingHorizontal: 10,
       paddingVertical: 5,
     },
-    presetChipActive: { backgroundColor: brand.primary, borderColor: brand.primary },
+    presetChipActive: { backgroundColor: brand.primaryDark, borderColor: brand.primaryDark },
     presetChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '500' },
     presetChipTextActive: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
     // Role mix table
@@ -257,12 +257,12 @@ const makeLocalStyles = (colors: ThemeColors) =>
       borderColor: colors.border,
     },
     ratioToggleOption: { paddingHorizontal: 5, paddingVertical: 4, backgroundColor: colors.surface },
-    ratioToggleOptionActive: { backgroundColor: brand.primary },
+    ratioToggleOptionActive: { backgroundColor: brand.primaryDark },
     ratioToggleText: { fontSize: 11, color: colors.textSecondary },
     ratioToggleTextActive: { fontSize: 11, color: '#FFFFFF', fontWeight: '600' },
     roleMixDeleteBtn: { width: 24, alignItems: 'center', justifyContent: 'center' },
-    // amber #D97706: 4.52:1 on white ✓ AA
-    warningText: { color: '#D97706', fontSize: 13, marginTop: 4 },
+    // amber 700 #B45309: 5.02:1 on white (#D97706 was 3.19:1, not the 4.52:1 once written here; CHG-154)
+    warningText: { color: brand.accentText, fontSize: 13, marginTop: 4 },
   });
 
 const PRESET_KEYS: StaffingPresetKey[] = ['fine_dining', 'casual_dining', 'bar_cafe', 'qsr', 'custom'];
@@ -687,7 +687,7 @@ export const DemandSection = ({
               placeholder={t('scheduler.demand.notesPlaceholder')}
               onChangeText={updateFallbackField('notes')}
             />
-            {/* [1][14] secondaryButton now uses filled teal with white text — 6.88:1 ✓ AA */}
+            {/* secondaryButton: white text on brand.primaryDark, 5.47:1 (CHG-154) */}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('scheduler.demand.saveBaseline')}

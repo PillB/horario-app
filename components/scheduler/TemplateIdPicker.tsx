@@ -95,7 +95,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
       borderColor: brand.primaryLight,
     },
     chipSelected: {
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
       borderColor: brand.primaryDark,
     },
     chipText: {

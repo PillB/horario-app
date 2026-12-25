@@ -98,7 +98,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
       borderColor: brand.primaryLight,
     },
     chipSelected: {
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
       borderColor: brand.primaryDark,
     },
     chipText: {
@@ -157,7 +157,6 @@ export const WorkerIdPicker = ({
         placeholder={t('scheduler.workerPicker.placeholder')}
         placeholderTextColor={placeholderColor}
         style={[styles.input, isUnknown && { borderColor: colors.error }]}
-        accessibilityRole="none"
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={accessibilityHint ?? t('scheduler.workerPicker.hint')}
         autoCapitalize="none"

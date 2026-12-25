@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   },
   disclaimerText: {
     fontSize: 12,
-    color: brand.accentDark,
+    color: brand.accentText,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

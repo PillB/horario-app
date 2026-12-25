@@ -464,7 +464,7 @@ export function PlaybookLibrary({
                         accessibilityState={{ disabled: saving, busy: saving }}
                         style={[
                           styles.importOneButton,
-                          { backgroundColor: brand.primary, opacity: saving ? 0.5 : 1 },
+                          { backgroundColor: brand.primaryDark, opacity: saving ? 0.5 : 1 },
                         ]}
                       >
                         <ThemedText style={styles.importOneButtonText}>+</ThemedText>
@@ -484,7 +484,7 @@ export function PlaybookLibrary({
                   accessibilityState={{ disabled: saving, busy: saving }}
                   style={({ pressed }) => [
                     styles.importAllButton,
-                    { backgroundColor: brand.primary, opacity: saving ? 0.5 : pressed ? 0.8 : 1 },
+                    { backgroundColor: brand.primaryDark, opacity: saving ? 0.5 : pressed ? 0.8 : 1 },
                   ]}
                 >
                   <ThemedText style={styles.importAllButtonText}>
@@ -503,7 +503,7 @@ export function PlaybookLibrary({
 function createDynamicStyles(theme: ThemeColors) {
   return StyleSheet.create({
     filterChipActive: {
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
     },
     filterChipInactive: {
       backgroundColor: theme.surface,
@@ -598,7 +598,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   fixesBadgeText: {
-    color: '#D97706',
+    color: brand.accentText,
     fontSize: 11,
     fontWeight: '600',
   },

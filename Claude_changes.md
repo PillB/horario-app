@@ -6,6 +6,27 @@
 
 ---
 
+### CHG-154 — 2026-12-25 UTC
+**Type:** FIX + QA (accessibility found by QA round 3, axe-core scan added to the explorer)
+
+**Why:** round 3 of the six-hourly QA rounds (CHG-153) ran axe-core 4.14.1 (WCAG 2.0 / 2.1 / 2.2 A and AA rules) on 8 pages at 1280 and 390 px. It found serious and critical violations the jsdom tests could not see.
+
+**Fixed (each with a test that failed before the fix):**
+- Text inputs rendered `role="presentation"` (`accessibilityRole="none"` on a TextInput): `InputField`, `WorkerIdPicker`. Removed.
+- Switches were nested in a second switch (`accessibilityRole="switch"` on RNW's Switch, which already renders `input role="switch"`): `WorkerLaborFields`, `TemplateBreakFields`. The label stays on the Switch. The sweep's `stateOf` also reads `input.checked`.
+- List items with no list role (`StreakCounter`), an unnamed progressbar (`ProfileAchievements`).
+- Label in Name (WCAG 2.5.3): `SectionNav` (label = the visible "Step · N", the check mark is aria-hidden), Home quick actions and `PersonalizedFeed` (name from the content), `LanguageSelector` (starts with the visible code).
+- Contrast: white text on the teal fill (`brand.primary`, 3.74:1) moved to `brand.primaryDark` (5.47:1) on 20 buttons and chips; amber text (`#D97706`, 3.19:1 on white, 3.07:1 on the amber surface) moved to the new `brand.accentText` `#B45309` (5.02:1 / 4.84:1); `SyncStatusBar` saving bar and muted text; the Gratis plan label (`TIER_META`, 4.41:1 on Slate 100 → `#475569`). Two comments that claimed false ratios corrected. Guards in `components/__tests__/tealContrast.test.ts` and `SyncStatusBar.test.tsx`.
+- `components/__tests__/webA11y.test.tsx` renders the fixed components through react-native-web in jsdom and runs axe on the rules jsdom can evaluate; Label in Name is checked directly because axe needs layout for it.
+
+**Explorer:** `e2e/explore.spec.ts` now runs an axe scan at the end of every visit, after the hostile input (`AXE_TAGS`, `axeFindings` in `scripts/qa/explore.ts`: serious and critical only). The canary plants an image without alt text and fails the run if the scan misses it. `@axe-core/playwright` 4.14.1 pinned as a dev dependency.
+
+**Still open (seen by the round 3 explorer with data on screen, next batch):** worker / template chips (label-content-name-mismatch, faint id text), the clock-in-without-shift button, a scrollable region without keyboard access on the roster step, a nested control on Profile, and labels in translated locales that do not contain the visible text.
+
+**Trade-off:** serious / critical only, so moderate rules (region, heading order) do not fail a round; they are in the raw axe report when needed. Static scans of empty pages miss states with data, so the scan runs inside the explorer, which costs about 1 s per visit.
+
+---
+
 ### CHG-153 — 2026-12-25 UTC
 **Six-hourly QA rounds: predictions vs reality for the forecaster and the solver, a seeded browser explorer, and the first finding fixed.** Pablo asked (2026-12-25) for a round at least every six hours that uses the app like a real user, tries to break it, fixes what breaks, and tracks predictions against reality for the AI/ML parts (here: the demand forecaster and the auto-assign solver; the app has no pose detection). Protocol and the six design passes: `docs/qa/ROUNDS.md`.
 - `scripts/qa/ledger.ts`: the claims of CLAUDE.md §4 written down before round 1 (`CLAIMS`: 80 % intervals cover 83–88 % on stable demand and 75–78 % after a level shift, the plan meets demand on ≥ 80 % of stable days, skill against seasonal naive > 0); fresh seed blocks from 100 000, never reused (`nextRound` refuses a ledger that reuses one); series as the unit, percentile bootstrap over series, Bonferroni over the round's checks, no verdict under 12 series; solver properties on every fresh instance (exact engine ≥ greedy, ≤ its proven bound, nothing dropped by the re-check, within budget); Brier score of each check's pass chance (rule of succession on its history).

@@ -46,7 +46,7 @@ const STATUS_COLORS: Record<TaskStatus, string> = {
   todo: '#475569',
   done: '#15803D',
   blocked: '#DC2626',
-  delayed: '#D97706',
+  delayed: '#B45309', // amber 700, 5.02:1 on white (#D97706 was 3.19:1, CHG-154)
 };
 
 const STATUS_ICONS: Record<TaskStatus, string> = {
@@ -302,7 +302,7 @@ export function ShiftNotesPanel({
               accessibilityLabel={t('shiftNotes.addTaskBtn')}
               style={({ pressed }) => [
                 styles.addButton,
-                { backgroundColor: brand.primary },
+                { backgroundColor: brand.primaryDark },
                 pressed && styles.pressedOpacity,
               ]}
             >
@@ -435,7 +435,7 @@ export function ShiftNotesPanel({
           accessibilityLabel={t('shiftNotes.doneBtn')}
           style={({ pressed }) => [
             styles.doneButton,
-            { backgroundColor: brand.primary },
+            { backgroundColor: brand.primaryDark },
             pressed && styles.pressedOpacity,
           ]}
         >
