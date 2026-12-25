@@ -31,6 +31,7 @@ import { HOURLY_RATE_MAX, parseHourlyRate } from '@/utils/workerPay';
 import { MIN_WORKER_AGE, validateBirthDate } from '@/utils/workerLaborValidation';
 import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
+import { useChangePerson } from '@/hooks/useChangePerson';
 import { fetchDaysOffOn } from '@/hooks/useTimeOff';
 import { displayStringProblem } from '@/utils/sanitize';
 import type { AssignedShift, CoverageShortfall } from '@/services/shiftAssigner';
@@ -381,6 +382,7 @@ export function useSchedulerHandlers() {
     setShiftsStatus,
     notifyShift,
     removeShift,
+    updateShift,
     loading: rosterLoading,
     loaded: rosterLoaded,
     error: rosterError,
@@ -1667,6 +1669,22 @@ export function useSchedulerHandlers() {
     [removeShift, reportRemoval, roster, workers]
   );
 
+  // ── Change the person on one shift (CHG-158) ─────────────────────────────
+  const changePersonApi = useChangePerson({
+    getRoster, workers, templates: shiftTemplates, locations, pickedLocation: autoAssignLocation, updateShift,
+  });
+  const loadReplacements = changePersonApi.loadOptions;
+  const handleChangePerson = useCallback(
+    async (shiftId: string, workerId: string) => {
+      const result = await changePersonApi.changePerson(shiftId, workerId);
+      const name = workers.find((w) => w.id === workerId)?.name ?? workerId;
+      if (result.success) showActionBanner(t('changePerson.saved', { name, date: result.shift.date }), 'success');
+      else showActionBanner(t('changePerson.failed', { error: result.error }), 'error');
+      return result;
+    },
+    [changePersonApi, showActionBanner, t, workers],
+  );
+
   // ── Auto-assign ───────────────────────────────────────────────────────────
 
   /**
@@ -1981,6 +1999,8 @@ export function useSchedulerHandlers() {
     handleRemoveOverride,
     handleRemoveTemplate,
     handleRemoveShift,
+    loadReplacements,
+    handleChangePerson,
     runForecast,
     handleAutoAssign,
     applyAutoAssign,

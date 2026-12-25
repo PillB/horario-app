@@ -20,6 +20,8 @@ import { LaborCostCard } from './LaborCostCard';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { PublishConfirm } from './PublishConfirm';
 import { WeekActions } from './WeekActions';
+import { ChangePersonSlot } from './ChangePerson';
+import type { ReplacementLoad } from '@/hooks/useChangePerson';
 import { MessagesToSend, OutboxMessageActions, useRosterMessages, type OutboxSender } from './MessagesToSend';
 import type { DbOutboxMessage } from '@/services/rosterService';
 import { needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek } from '@/utils/weekPublish';
@@ -69,6 +71,9 @@ type Props = {
   onAddPhone?: (workerId: string) => void;
   /** Publishes or unpublishes shifts of one week in one request (CHG-110). */
   onSetWeekStatus?: (ids: string[], status: 'Draft' | 'Published', weekStart: string) => Promise<{ success: boolean; error?: string }>;
+  /** "Change person" under each listed shift, for managers (CHG-158); both or neither. */
+  onLoadReplacements?: (shift: Shift) => Promise<ReplacementLoad>;
+  onChangePerson?: (shiftId: string, workerId: string) => Promise<{ success: boolean }>;
   /** Extra controls under a listed shift's buttons (attendance clock, CHG-111). */
   renderShiftExtra?: (shift: RosterShift) => React.ReactNode;
 };
@@ -493,6 +498,8 @@ export const RosterSection = ({
   workers,
   onMessagesSent,
   onAddPhone,
+  onLoadReplacements,
+  onChangePerson,
 }: Props) => {
   const { t } = useT();
   const colorScheme = useColorScheme();
@@ -746,6 +753,7 @@ export const RosterSection = ({
                 sender={sender}
                 onAddPhone={onAddPhone}
               />
+              <ChangePersonSlot canManage={canManage} shift={shift} onLoad={onLoadReplacements} onChange={onChangePerson} />
               <ShiftExtra render={renderShiftExtra} shift={shift} />
               <ShiftPublishQuestion pending={pendingPublish} shiftId={shift.id} onConfirm={confirmPublish} onCancel={() => setPendingPublish(null)} />
               <ShiftRowNoticeText notice={rowNotice} shiftId={shift.id} color={colors.error} />

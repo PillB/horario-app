@@ -178,6 +178,8 @@ export default function SchedulerScreen() {
     handleRemoveAvailability,
     handleRemoveTemplate,
     handleRemoveShift,
+    loadReplacements,
+    handleChangePerson,
     runForecast,
     handleAutoAssign,
     applyAutoAssign,
@@ -331,6 +333,8 @@ export default function SchedulerScreen() {
           onAddPhone={handleAddPhone}
           rowNotice={shiftRowNotice}
           onRemoveShift={handleRemoveShift}
+          onLoadReplacements={loadReplacements}
+          onChangePerson={handleChangePerson}
           rosterLoaded={rosterLoaded}
           staffingGaps={staffingGaps}
           demandTargets={demandTargets}
