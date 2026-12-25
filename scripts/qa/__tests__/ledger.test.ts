@@ -13,6 +13,7 @@ import {
   passChance,
   SEED_BLOCK,
   solverFailures,
+  parseOuterChecks,
   withinAppBudget,
   type Claim,
   type RoundRecord,
@@ -186,5 +187,22 @@ describe('withinAppBudget', () => {
   it('is in the markdown report', () => {
     const md = renderMarkdown([{ ...record(1, 100_000, [0.85]), solver: [c(50, 2623), c(50, 900)] }]);
     expect(md).toContain("Exact solver finished within the app's 2 s budget (all rounds): 50 workers 1 of 2");
+  });
+});
+
+describe('parseOuterChecks', () => {
+  it('reads known checks as booleans', () => {
+    expect(parseOuterChecks('{"tsc":true,"explorer":false}')).toEqual({ tsc: true, explorer: false });
+    expect(parseOuterChecks(undefined)).toEqual({});
+  });
+  it('refuses a string outcome, which a Brier score would count as a pass (round 3)', () => {
+    expect(() => parseOuterChecks('{"tsc":"pass"}')).toThrow('"tsc" must be true or false, got "pass"');
+  });
+  it('refuses an unknown or misspelt check name', () => {
+    expect(() => parseOuterChecks('{"explore":false}')).toThrow('unknown check "explore"');
+  });
+  it('refuses anything but an object', () => {
+    expect(() => parseOuterChecks('[true]')).toThrow('must be a JSON object');
+    expect(() => parseOuterChecks('null')).toThrow('must be a JSON object');
   });
 });

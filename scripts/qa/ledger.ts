@@ -221,6 +221,26 @@ export function solverFailures(cases: readonly SolverCase[], budgetMs: number): 
   return out;
 }
 
+/** The checks a round reports from outside the ML run (CHG-156). */
+export const OUTER_CHECKS = ['tsc', 'lint', 'complexity', 'jest', 'explorer', 'drift'] as const;
+
+/**
+ * Reads QA_CHECKS: a JSON object of known check names to true / false. Round 3 passed strings
+ * ("pass", "17 a11y findings") under a misspelt name, and a string counted as a pass in the
+ * Brier score; anything but a boolean under a known name is refused (CHG-156).
+ */
+export function parseOuterChecks(json: string | undefined): Record<string, boolean> {
+  const raw: unknown = JSON.parse(json ?? '{}');
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('QA_CHECKS must be a JSON object of check name to true / false');
+  const out: Record<string, boolean> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (!(OUTER_CHECKS as readonly string[]).includes(name)) throw new Error(`QA_CHECKS: unknown check "${name}"; known: ${OUTER_CHECKS.join(', ')}`);
+    if (typeof value !== 'boolean') throw new Error(`QA_CHECKS: "${name}" must be true or false, got ${JSON.stringify(value)}`);
+    out[name] = value;
+  }
+  return out;
+}
+
 /** The app's own solver budget (`runAutoAssign` default). Rounds give the solver 10 s so a slow week still yields a verdict. */
 export const APP_SOLVER_BUDGET_MS = 2_000;
 
