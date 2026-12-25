@@ -27,6 +27,8 @@
 
 **Ledger integrity:** round 3 was recorded with `QA_CHECKS` values as strings ("pass", "17 a11y findings") and the explorer under "explore", so a failed explorer counted as a pass in the Brier score. `parseOuterChecks` (`scripts/qa/ledger.ts`) now accepts only true / false under known names and runs before the round's work. The round 3 line in the project ledger was corrected by hand (explorer failed, p from rounds 1–2) and carries a `correction` note.
 
+**Explorer on SDK 58:** the canary failed because the scan ran 300 ms after load, on a page with no title and a half-hydrated tree (document-title, button-name, nested-interactive; none 3 s later). The scan now waits for the title PageTitle sets on mount, then 1 s; the canary requires its planted problems to be among the findings instead of being the only ones.
+
 **QA ledger:** `withinAppBudget` (`scripts/qa/ledger.ts`) reports, per size and pooled over rounds, how many fresh solver instances finished within the app's 2 s budget, with a Wilson 95 % interval; `ledger.md` prints it. Round 3 needed 2.6 s on one 50-worker week: the round's 10 s let it pass, the app would have stopped at 2 s with the best schedule found by then. Reported, not a gate.
 
 **Trade-offs:** a label that did not contain the visible text now repeats some words ("Create one free, Create account"); the alternative, rewriting 19 strings in 9 languages by hand, would drift again with the next translation. The CSV guard changes how the exported phone looks in a plain text editor ("'+51…"); spreadsheets show it as text without the apostrophe.

@@ -110,6 +110,11 @@ test('explore the app with hostile input and check every step', async ({ page, r
     if (overflow > 1) note('wider than the screen', `${overflow} px of horizontal scroll`);
   };
   const scan = async () => {
+    // Scan a settled page: on the first paint the dev server's page has no title yet and a
+    // half-hydrated tree (round 5's canary saw document-title, button-name and nested-interactive
+    // 300 ms after load and none 3 s later, CHG-156). The title is set on mount by PageTitle.
+    await page.waitForFunction(() => document.title !== '', null, { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForTimeout(1000);
     // A scan that fails is a finding: an unscanned page must not pass as a clean one (Codex review, PR 101).
     const result = await new AxeBuilder({ page })
       .withTags(AXE_TAGS)
@@ -143,7 +148,8 @@ test('explore the app with hostile input and check every step', async ({ page, r
   await check();
   await scan();
   const canary = findings.filter((f) => f.page === '(canary)').map((f) => f.kind).sort();
-  expect(canary, 'the explorer failed to see its own planted problems').toEqual(['NaN shown', 'accessibility: image-alt', 'console error']);
+  // The planted problems must all be seen; anything else on /welcome is reported by the visits.
+  expect(canary, 'the explorer failed to see its own planted problems').toEqual(expect.arrayContaining(['NaN shown', 'accessibility: image-alt', 'console error']));
   findings.length = 0;
 
   const log: string[][] = [];
