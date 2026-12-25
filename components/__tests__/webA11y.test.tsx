@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment ./scripts/testing/rnWebJsdomEnvironment.js
  *
  * Accessibility of the web build (CHG-155). The components are rendered through
  * react-native-web, as the web app renders them, and checked with axe-core, the engine the

@@ -18,7 +18,7 @@ jest.mock('@/contexts/LocaleContext', () => {
 });
 
 import React from 'react';
-import { Pressable, Switch } from 'react-native';
+import { Switch } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 
 import { CompliancePanel } from '@/components/scheduler/CompliancePanel';
@@ -26,6 +26,7 @@ import { WorkerLaborFields } from '@/components/scheduler/WorkerLaborFields';
 import { evaluateCompliance, type ComplianceShift } from '@/hooks/useCompliance';
 import type { WorkerFormState } from '@/hooks/useSchedulerHandlers';
 import type { BusinessLocation } from '@/utils/locationValidation';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 const MADRID: BusinessLocation = {
   id: '00000000-0000-0000-0000-0000000000e1', name: 'Madrid Centro', countryCode: 'ES', regionCode: null, cityCode: null,
@@ -54,7 +55,7 @@ describe('CompliancePanel', () => {
     });
     expect(tree.root.findAll((n) => n.props.testID === 'compliance-setup-prompt' && typeof n.type === 'string')).toHaveLength(1);
     expect(allText(tree)).toContain('Set up a location to check labor rules');
-    const link = tree.root.findAll((n) => n.type === Pressable)[0];
+    const link = tree.root.findAll((n) => n.type === PressableType)[0];
     expect(link.props.accessibilityRole).toBe('link');
     await act(async () => link.props.onPress());
     expect(mockPush).toHaveBeenCalledWith('/profile');

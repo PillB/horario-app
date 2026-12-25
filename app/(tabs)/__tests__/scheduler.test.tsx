@@ -1,10 +1,11 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Pressable, TextInput } from 'react-native';
+import { TextInput } from 'react-native';
 
 import SchedulerScreen, { findCoveringAvailability, getWeekdayFromDate, ShiftTemplate, Worker } from '../scheduler';
 import { getSupabaseClient } from '@/services/supabaseClient';
 import { todayKey } from '@/utils/dateKeys';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 // The scheduler shows one step at a time; each test names the step it needs.
 let mockSection: string | undefined;
@@ -170,7 +171,7 @@ describe('scheduler fallback quick setup', () => {
     }
 
     const saveButton = tree.root
-      .findAllByType(Pressable)
+      .findAllByType(PressableType)
       .find((node) =>
         node
           .findAll(
@@ -263,7 +264,7 @@ describe('scheduler accessibility (QA spot check 2026-10-20)', () => {
   }
 
   const radiosOf = (tree: renderer.ReactTestRenderer) =>
-    tree.root.findAllByType(Pressable).filter((node) => node.props.accessibilityRole === 'radio');
+    tree.root.findAllByType(PressableType).filter((node) => node.props.accessibilityRole === 'radio');
 
   // U5: role="radio" needs aria-checked; accessibilityState never reaches the DOM on web.
   it('gives every radio a name, a hint and a boolean aria-checked', async () => {
@@ -331,9 +332,9 @@ describe('scheduler steps', () => {
   });
 
   const labels = (tree: renderer.ReactTestRenderer) =>
-    tree.root.findAllByType(Pressable).map((node) => node.props.accessibilityLabel);
+    tree.root.findAllByType(PressableType).map((node) => node.props.accessibilityLabel);
   const tab = (tree: renderer.ReactTestRenderer, key: string) =>
-    tree.root.findAllByType(Pressable).find((node) => node.props.testID === `section-tab-${key}`)!;
+    tree.root.findAllByType(PressableType).find((node) => node.props.testID === `section-tab-${key}`)!;
 
   it('opens a new account on the team step and shows one step at a time', async () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});

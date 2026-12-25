@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TextInput, StyleSheet, type ReturnKeyTypeOptions } from 'react-native';
+import { View, TextInput, StyleSheet, type ReturnKeyTypeOptions, type TextInputInstance } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -37,7 +37,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
   });
 
-export const InputField = React.forwardRef<TextInput, Props>(({
+export const InputField = React.forwardRef<TextInputInstance, Props>(({
   label,
   value,
   placeholder,

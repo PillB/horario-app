@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import { View, type ViewStyle } from 'react-native';
+import { View, type ViewStyle, type ViewInstance } from 'react-native';
 import { useWelcomeTour } from '@/contexts/WelcomeTourContext';
 
 type Props = {
@@ -19,7 +19,7 @@ type Props = {
 
 export function TourStep({ target, children, style }: Props) {
   const { registerTarget } = useWelcomeTour();
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
 
   useEffect(() => {
     registerTarget(target, ref);

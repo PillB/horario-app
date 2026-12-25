@@ -21,6 +21,9 @@ if (now) {
       'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
       'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
       'setTimeout', 'clearTimeout',
+      // @sinonjs/fake-timers 15 (jest 30) also fakes Intl, with its own DateTimeFormat class, so a
+      // test spying on Intl.DateTimeFormat.prototype saw the native zone (CHG-154). Jest 29 left it.
+      'Intl',
     ],
   });
 }

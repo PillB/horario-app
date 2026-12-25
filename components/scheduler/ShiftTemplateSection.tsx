@@ -6,9 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  TextInput,
-  Keyboard,
-} from 'react-native';
+  Keyboard, type TextInputInstance } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { ShortfallProofNote } from '@/components/scheduler/ShortfallProofNote';
 import type { ShortfallProof } from '@/utils/autoAssignProof';
@@ -251,17 +249,17 @@ export const ShiftTemplateSection = ({
   const local = makeLocalStyles(colors, colorScheme ?? 'light');
 
   // Focus refs for template form fields
-  const templateNameRef = useRef<TextInput | null>(null);
+  const templateNameRef = useRef<TextInputInstance | null>(null);
   useEffect(() => {
     if (editingTemplateId) templateNameRef.current?.focus();
   }, [editingTemplateId]);
-  const templateRoleRef = useRef<TextInput | null>(null);
-  const templateStartRef = useRef<TextInput | null>(null);
-  const templateEndRef = useRef<TextInput | null>(null);
-  const templateCoverageRef = useRef<TextInput | null>(null);
+  const templateRoleRef = useRef<TextInputInstance | null>(null);
+  const templateStartRef = useRef<TextInputInstance | null>(null);
+  const templateEndRef = useRef<TextInputInstance | null>(null);
+  const templateCoverageRef = useRef<TextInputInstance | null>(null);
 
   // Focus ref for shift date field
-  const shiftDateRef = useRef<TextInput | null>(null);
+  const shiftDateRef = useRef<TextInputInstance | null>(null);
 
   return (
     <KeyboardAvoidingView

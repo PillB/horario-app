@@ -39,8 +39,7 @@ import {
   StyleSheet,
   Platform,
   useWindowDimensions,
-  type ViewStyle,
-} from 'react-native';
+  type ViewStyle, type ViewInstance } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, brand } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -82,7 +81,7 @@ export function InfoTooltip({ content, label: labelProp }: Props) {
   const [visible, setVisible] = useState(false);
   const [cardPos, setCardPos] = useState<{ x: number; y: number } | null>(null);
   const [focused, setFocused] = useState(false);
-  const buttonRef = useRef<View>(null);
+  const buttonRef = useRef<ViewInstance>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const colorScheme = useColorScheme();

@@ -3,7 +3,7 @@
  * for the Scheduler screen.  Extracted here to keep scheduler.tsx lean.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Platform, ScrollView } from 'react-native';
+import { AccessibilityInfo, Alert, Platform, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useDemandForecast } from '@/hooks/useDemandForecast';
@@ -523,7 +523,7 @@ export function useSchedulerHandlers() {
   const actionBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselineTargetsRef = useRef<DemandForecast[] | null>(null);
   const prevOnboardingFlagsRef = useRef({ workers: false, templates: false, forecast: false });
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   /** The running auto-assign: a newer run or unmount cancels it. */
   const autoAssignRunRef = useRef<AbortController | null>(null);
 

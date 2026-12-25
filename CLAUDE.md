@@ -21,9 +21,9 @@
 
 | Layer | Technology |
 |---|---|
-| Mobile/Web framework | Expo SDK 53, React Native 0.79.2, React 19 |
-| Routing | Expo Router v5 (file-based) |
-| Language | TypeScript 5.8 (strict) |
+| Mobile/Web framework | Expo SDK 58, React Native 0.88.2, React 19.3 |
+| Routing | Expo Router 58 (file-based; React Navigation is inside it: `expo-router/react-navigation`, `expo-router/js-tabs`) |
+| Language | TypeScript 6.0 (strict) |
 | Backend/DB | Supabase (PostgreSQL, RLS, realtime) |
 | Local storage | AsyncStorage (RN) / localStorage (web) |
 | Secure server actions | Expo Router API routes (`app/api/`) acting as a secure proxy with service-role Supabase key |

@@ -12,10 +12,11 @@ jest.mock('@/contexts/LocaleContext', () => ({
 
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { StreakCounter } from '../StreakCounter';
 import { computePostingHabit } from '@/utils/postingHabit';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 const GOAL = { days: 7, lawDays: null, ifCoveredDays: null };
 const published = (date: string, on: string) => ({ date, status: 'Published', publishedAt: `${on}T12:00:00.000Z` });
@@ -56,7 +57,7 @@ describe('StreakCounter (weekly posting habit)', () => {
     const onOpenRoster = jest.fn();
     const tree = render(<StreakCounter habit={habit} goal={GOAL} onOpenRoster={onOpenRoster} />);
     expect(texts(tree)).toContain('home.habit.next(week=2026-11-30,deadline=2026-11-23)');
-    const button = tree.root.find((n) => n.type === Pressable && String(n.props.accessibilityLabel).endsWith('home.habit.openRosterA11y'));
+    const button = tree.root.find((n) => n.type === PressableType && String(n.props.accessibilityLabel).endsWith('home.habit.openRosterA11y'));
     expect(button.props.accessibilityHint).toBe('home.habit.openRosterHint');
     act(() => button.props.onPress());
     expect(onOpenRoster).toHaveBeenCalled();
@@ -72,7 +73,7 @@ describe('StreakCounter (weekly posting habit)', () => {
     const onRetry = jest.fn();
     const tree = render(<StreakCounter habit={null} goal={GOAL} error="boom" onRetry={onRetry} />);
     expect(texts(tree)).toContain('home.habit.loadError');
-    const retry = tree.root.find((n) => n.type === Pressable && n.props.accessibilityLabel === 'common.tryAgain');
+    const retry = tree.root.find((n) => n.type === PressableType && n.props.accessibilityLabel === 'common.tryAgain');
     act(() => retry.props.onPress());
     expect(onRetry).toHaveBeenCalled();
   });

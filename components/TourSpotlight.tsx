@@ -408,7 +408,7 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     // Covers the screen but lets every touch through to the app.
     overlay: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       pointerEvents: 'box-none',
       zIndex: 1000,
     },
