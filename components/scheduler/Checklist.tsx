@@ -14,6 +14,10 @@ type Props = {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    intro: {
+      flex: 1,
+      minWidth: 0,
+    },
     // Fix [1] & [5]: mutedText uses textSecondary instead of textTertiary for informational body text
     mutedText: {
       color: colors.textSecondary,
@@ -80,7 +84,8 @@ export const Checklist = ({ steps, progress }: Props) => {
   return (
     <ThemedView style={schedulerStyles.onboardingCard}>
       <View style={schedulerStyles.rowBetween}>
-        <View>
+        {/* Takes the room beside the badge and wraps: on the web a row child keeps its text's full width otherwise. */}
+        <View style={styles.intro} testID="setup-intro">
           <ThemedText type="subtitle">{t('scheduler.onboarding.title')}</ThemedText>
           <ThemedText style={styles.mutedText}>
             {t('scheduler.onboarding.subtitle')}

@@ -70,12 +70,15 @@ const MAX_UPCOMING = 10;
 export const homeWindows = (today: string) => {
   const week = isoWeekDates(today);
   const upcomingTo = addDaysToKey(today, UPCOMING_DAYS - 1);
+  // Gaps run to the end of next week (CHG-159): on a Saturday the week being planned
+  // is next week, and "all full" for the one day left read as the whole picture.
+  const nextSunday = addDaysToKey(week[6], 7);
   return {
     week: { from: week[0], to: week[6] },
-    gaps: { from: today, to: week[6] },
+    gaps: { from: today, to: nextSunday },
     upcoming: { from: today, to: upcomingTo },
-    // One read covers all three: Monday is never after today, Sunday never after today + 6.
-    fetch: { from: week[0], to: upcomingTo },
+    // One read covers all three: Monday is never after today, today + 6 never after next Sunday.
+    fetch: { from: week[0], to: nextSunday },
   };
 };
 
@@ -147,7 +150,9 @@ export function useLiveRosterSummary(accountId: string): LiveRosterSummary {
 
       // Staffing gaps: one rule for every screen (utils/staffingGaps.ts).
       const inWindow = targets.filter((target) => within(target.date, windows.gaps));
-      const gaps: LiveStaffingGap[] = computeStaffingGaps(inWindow, weekShifts, dbTemplates);
+      const gapShifts = fetched.filter((shift) => within(shift.date, windows.gaps));
+      const gaps: LiveStaffingGap[] = computeStaffingGaps(inWindow, gapShifts, dbTemplates)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.role.localeCompare(b.role));
 
       setUpcomingShifts(resolved);
       setCounts({

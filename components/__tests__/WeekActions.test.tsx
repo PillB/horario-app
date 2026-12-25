@@ -24,6 +24,7 @@ jest.mock('@/contexts/LocaleContext', () => {
   };
 });
 
+import { weekStartOf } from '@/utils/planningWeek';
 import React from 'react';
 import { Linking, Platform } from 'react-native';
 import renderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
@@ -328,7 +329,7 @@ describe('RosterSection: a single Publish asks when its shift breaks a labor rul
           handlePublishShift={handlePublishShift}
           handleUnpublishShift={jest.fn()}
           handleNotifyShift={jest.fn()}
-          upcomingShifts={shifts}
+          weekStart={shifts.length > 0 ? weekStartOf(shifts[0].date) : undefined}
           staffingGaps={[]}
           scheduleLocations={{ locations: [MADRID], loaded: true }}
         />,

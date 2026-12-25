@@ -112,8 +112,9 @@ export function generateTacticalRecommendations(
       priority: priorityCounter++,
       category: 'staffing',
       title: msg('criticalGap.title', { role: gap.role, date: gap.date }),
-      description: msg('criticalGap.desc', { required: gap.required, available: gap.available, gap: gap.gap, role: gap.role, date: gap.date }),
-      action: msg('criticalGap.action', { gap: gap.gap, role: gap.role, date: gap.date }),
+      description: msg('criticalGap.desc', { required: gap.required, scheduled: gap.scheduled, gap: gap.gap, role: gap.role, date: gap.date }),
+      // Auto-assign cannot help when everyone who can work that day is already on it (CHG-159).
+      action: msg(gap.available > gap.scheduled ? 'criticalGap.action' : 'criticalGap.actionNobody', { gap: gap.gap, role: gap.role, date: gap.date }),
       estimatedRevenueImpact: revenueImpact,
       effort: gap.gap === 1 ? 'low' : gap.gap <= 3 ? 'medium' : 'high',
       timeframe: 'immediate',

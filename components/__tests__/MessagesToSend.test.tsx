@@ -29,6 +29,7 @@ jest.mock('@/services/rosterService', () => ({
   dismissMessage: (...args: unknown[]) => mockDismiss(...args),
 }));
 
+import { weekStartOf } from '@/utils/planningWeek';
 import React from 'react';
 import { Linking } from 'react-native';
 import renderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
@@ -82,7 +83,7 @@ const render = async (shifts: RosterShift[], props: Partial<React.ComponentProps
         handlePublishShift={jest.fn()}
         handleUnpublishShift={jest.fn()}
         handleNotifyShift={jest.fn()}
-        upcomingShifts={shifts}
+        weekStart={shifts.length > 0 ? weekStartOf(shifts[0].date) : undefined}
         staffingGaps={[]}
         workers={[ana, ben]}
         {...props}

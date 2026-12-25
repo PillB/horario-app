@@ -19,6 +19,8 @@ import { WorkerSection } from '@/components/scheduler/WorkerSection';
 import { ShiftTemplateSection } from '@/components/scheduler/ShiftTemplateSection';
 import { DemandSection } from '@/components/scheduler/DemandSection';
 import { RosterSection } from '@/components/scheduler/RosterSection';
+import { WeekPicker } from '@/components/scheduler/WeekPicker';
+import { usePlanningWeek } from '@/hooks/usePlanningWeek';
 import { UpgradeBanner } from '@/components/UpgradeBanner';
 import { PlanLimitNotice } from '@/components/PlanLimitNotice';
 import { TimezoneBar } from '@/components/scheduler/TimezoneBar';
@@ -46,7 +48,6 @@ import { makeSchedulerStyles } from '@/styles/scheduler.styles';
 import { FREE_AUTO_ASSIGN_LIMIT } from '@/hooks/useUsageLimit';
 import { useT } from '@/contexts/LocaleContext';
 import { TourStep } from '@/components/TourStep';
-import { useWelcomeTour } from '@/contexts/WelcomeTourContext';
 import { Colors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 
@@ -140,7 +141,6 @@ export default function SchedulerScreen() {
     // Derived
     rosterByDate,
     scheduleLocations,
-    upcomingShifts,
     staffingGaps,
 
     // Forecast UI
@@ -179,6 +179,8 @@ export default function SchedulerScreen() {
     handleRemoveAvailability,
     handleRemoveTemplate,
     handleRemoveShift,
+    loadReplacements,
+    handleChangePerson,
     runForecast,
     handleAutoAssign,
     applyAutoAssign,
@@ -194,19 +196,13 @@ export default function SchedulerScreen() {
     // Freemium
     usageCount,
     focusReloads,
-
-    // Tour
-    seedTourData,
   } = useSchedulerHandlers();
 
-  // ── Seed sample data right after the user finishes a guide ─────────────
-  // Only once the stored workers have loaded (CHG-088), only into an account
-  // with none, and only for a guide finished just now: skipping the guide, a
-  // completion restored from storage or a later visit to an account whose
-  // workers were all removed must not write sample rows (QA 2026-10-28).
-  const { sampleDataOffered, takeSampleDataOffer } = useWelcomeTour();
   // First-schedule milestone and time-to-schedule, measured on this device:
   // the target is defined once a template exists, reached on the first publish.
+  // The week the roster step plans: picker, cards, list, calendar and the form's date (CHG-157).
+  const planning = usePlanningWeek(roster, rosterLoaded, { date: shiftForm.date, setDate: updateShiftField('date') });
+
   const { activationState, markTargetDefined, markActivationReached, showSuccessFeedback, dismissSuccessFeedback } =
     useActivationMilestone();
   const { startSession, markSchedulePublished } = useTimeToSchedule();
@@ -234,11 +230,6 @@ export default function SchedulerScreen() {
   const { sales: posSales, refresh: refreshPosSales } = usePosData(accountId);
   // Pro-only controls say so before the server refuses them (CHG-110); the plan is the server's.
   const proLocks = useProLocks();
-  useEffect(() => {
-    if (!sampleDataOffered || !workersLoaded) return;
-    if (!takeSampleDataOffer()) return;
-    if (workers.length === 0) seedTourData();
-  }, [sampleDataOffered, takeSampleDataOffer, workersLoaded, workers.length, seedTourData]);
 
   // The team step's day-off notice names each stored shift (CHG-156).
   const dayShifts = React.useMemo(() => toDayShifts(roster, shiftTemplates), [roster, shiftTemplates]);
@@ -346,14 +337,17 @@ export default function SchedulerScreen() {
           onAddPhone={handleAddPhone}
           rowNotice={shiftRowNotice}
           onRemoveShift={handleRemoveShift}
+          onLoadReplacements={loadReplacements}
+          onChangePerson={handleChangePerson}
           rosterLoaded={rosterLoaded}
           rosterWritesSettled={rosterWritesSettled}
-          upcomingShifts={upcomingShifts}
           staffingGaps={staffingGaps}
           demandTargets={demandTargets}
           templates={shiftTemplates}
           onSelectShiftForNotes={handleSelectShiftForNotes}
           renderShiftExtra={renderShiftClock}
+          weekStart={planning.weekStart}
+          onWeekStartChange={planning.chooseWeek}
         />
         <AttendancePanel attendance={attendance} workers={workers} names={attendanceNames} timeZone={attendanceZone} />
         </View>
@@ -580,6 +574,8 @@ export default function SchedulerScreen() {
         {/* With shifts on the roster it comes first; an empty roster starts with the form. */}
         {activeSection === 'shifts' ? (
           <>
+            {/* One week for the whole step: cards, list, calendar and the form's date (CHG-157). */}
+            <WeekPicker weekStart={planning.weekStart} today={planning.today} onChange={planning.chooseWeek} />
             {roster.length > 0 ? <>{rosterPanel}{assignPanel}</> : <>{assignPanel}{rosterPanel}</>}
             {/* Business limits for auto-assign; the stricter of these and the law applies. */}
             <ErrorBoundary>

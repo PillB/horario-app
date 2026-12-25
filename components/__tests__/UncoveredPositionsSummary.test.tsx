@@ -19,6 +19,22 @@ import { UncoveredPositionsSummary } from '@/components/scheduler/UncoveredPosit
 
 const target = { date: '2026-12-21', role: 'Cook', required: 2 } as never;
 
+// CHG-161: a week of demand typed by hand read "+21, before the forecast 14, after 35" with no forecast run.
+it('compares before and after only when a forecast has run', async () => {
+  const ids = async (baseline: never[], current: never[]) => {
+    let root!: renderer.ReactTestRenderer;
+    await act(async () => {
+      root = renderer.create(<UncoveredPositionsSummary baselineTargets={baseline} currentTargets={current} roster={[]} shiftTemplates={[]} />);
+    });
+    const found = new Set(root.root.findAll((n) => String(n.props.testID ?? '').startsWith('open-positions-')).map((n) => n.props.testID as string));
+    act(() => root.unmount());
+    return [...found];
+  };
+  const typed = [target];
+  expect(await ids(typed, typed)).toEqual(['open-positions-now']);
+  expect(await ids([], [target])).toEqual(['open-positions-before', 'open-positions-after']);
+});
+
 it('reloads the stored value on each reload signal it is given', async () => {
   let root!: renderer.ReactTestRenderer;
   const el = (signal: number) => (
