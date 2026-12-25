@@ -119,8 +119,13 @@ test('UX-6 a business in Peru sees its public holidays in the calendar', async (
   const card = page.getByTestId('location-setup-card');
   // A second run on the same account already has the location.
   if (await card.isVisible()) {
-    if ((await card.getByTestId('location-country-search').count()) === 0) await card.getByTestId('location-change-country').click();
-    await card.getByTestId('location-country-search').fill('Peru');
+    // The list of countries shows until the detected country arrives and folds it, so a step can meet either.
+    const change = card.getByTestId('location-change-country');
+    await expect(async () => {
+      if (await change.isVisible()) await change.click({ timeout: 1_000 });
+      await card.getByTestId('location-country-search').fill('Peru', { timeout: 1_000 });
+      await expect(card.getByTestId('country-option-PE')).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     await card.getByTestId('country-option-PE').click();
     const other = card.getByTestId('region-option-other');
     if (await other.count()) await other.click();
