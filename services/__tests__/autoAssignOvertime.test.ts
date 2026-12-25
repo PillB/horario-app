@@ -70,4 +70,38 @@ describe('soft overtime (Peru 8 h a day)', () => {
     expect(scoreSchedule(model, [{ date: DAYS[0], templateId: 'pm', workerId: 'lucia' }]).overtimeMinutes).toBe(360);
     expect(scoreSchedule(model, [{ date: DAYS[0], templateId: 'pm', workerId: 'diego' }]).overtimeMinutes).toBe(0);
   });
+
+  // Codex review of PR 102: A already 10 h, B 8 h; a new 1 h shift goes to either. The LP
+  // counts A's stored 2 h over in both plans, so the score must too, or the continuity
+  // stage's cap (score + 1) is below the LP optimum and that stage is infeasible.
+  const longDay = () => {
+    const templates = [tpl('ten', '07:00', '17:00'), tpl('eight', '07:00', '15:00'), tpl('extra', '18:00', '19:00')];
+    const stored = (id: string, date: string, workerId: string, templateId: string) =>
+      ({ id, date, workerId, templateId, location: '', status: 'Published' as const, notified: false });
+    // A week earlier B worked "extra" on the same weekday, so continuity has a preference.
+    const before = '2026-12-18';
+    return {
+      ...cafe([person('a'), person('b')]),
+      dates: [DAYS[0]],
+      templates: templates.map((t) => (t.id === 'extra' ? t : { ...t, coverage: 0 })),
+      existingRoster: [stored('s1', DAYS[0], 'a', 'ten'), stored('s2', DAYS[0], 'b', 'eight'), stored('s0', before, 'b', 'extra')],
+    };
+  };
+
+  it('counts a stored day over the limit even when the run adds nothing to it', () => {
+    const model = buildAssignmentModel(longDay());
+    // A: 10 h stored, 120 min over. B: 8 h + 1 h new, 60 min over.
+    expect(scoreSchedule(model, [{ date: DAYS[0], templateId: 'extra', workerId: 'b' }]).overtimeMinutes).toBe(180);
+    // A: 11 h, 180 over. B: 8 h, 0.
+    expect(scoreSchedule(model, [{ date: DAYS[0], templateId: 'extra', workerId: 'a' }]).overtimeMinutes).toBe(180);
+  });
+
+  it('runs every stage to optimal when a stored day is already over the limit', async () => {
+    const result = await optimizeAssignments(longDay(), { solver: highs });
+    expect(result.solver.engine).toBe('ilp');
+    expect(result.solver.stages.map((st) => `${st.kind}:${st.status}`)).toEqual(
+      expect.arrayContaining(['overtime:Optimal', 'continuity:Optimal']),
+    );
+    expect(result.assignments).toEqual([expect.objectContaining({ workerId: 'b', templateId: 'extra' })]);
+  });
 });

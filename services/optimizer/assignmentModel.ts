@@ -118,6 +118,9 @@ export type Row = {
 
 export type RoleGroup = { role: string; name: string; members: number[] };
 
+/** A worker-day with a soft overtime row, and the minutes already stored on it. */
+export type OvertimeDay = { workerId: string; date: string; storedMinutes: number };
+
 export type AssignmentModel = {
   input: OptimizeInput;
   dates: string[];
@@ -134,7 +137,7 @@ export type AssignmentModel = {
    * and the e columns (continuous, ≥ 0), for days where a worker could go over. Empty when the
    * law sets no ordinary daily hours or nobody can exceed them.
    */
-  overtime: { rows: Row[]; vars: string[] };
+  overtime: { rows: Row[]; vars: string[]; days: OvertimeDay[] };
   /** Minutes each worker already has in the run's ISO weeks. */
   existingMinutes: number[];
   existing: Entry[];
@@ -331,11 +334,12 @@ function softOvertimeRows(
   existing: readonly Entry[],
   workers: readonly Worker[],
   constraints: OptimizeInput['constraints'],
-): { rows: Row[]; vars: string[] } {
+): AssignmentModel['overtime'] {
   const rows: Row[] = [];
   const vars: string[] = [];
+  const days: OvertimeDay[] = [];
   const ordinaryHours = constraints?.ordinaryDailyHours;
-  if (ordinaryHours === undefined) return { rows, vars };
+  if (ordinaryHours === undefined) return { rows, vars, days };
   const cap = ordinaryHours * 60;
   for (const [wi, cs] of byWorker) {
     dates.forEach((date, di) => {
@@ -345,10 +349,11 @@ function softOvertimeRows(
       if (day.length === 0 || most <= cap) return;
       const e = `e${wi}_${di}`;
       vars.push(e);
+      days.push({ workerId: workers[wi].id, date, storedMinutes: stored });
       rows.push({ name: `ot${wi}_${di}`, terms: [...day.map((c): Term => [slots[c.slot].minutes, c.name]), [-1, e]], sense: '<=', rhs: cap - stored });
     });
   }
-  return { rows, vars };
+  return { rows, vars, days };
 }
 
 // ─── LP text ──────────────────────────────────────────────────────────────────
@@ -465,12 +470,18 @@ export function scoreSchedule(model: AssignmentModel, assignments: AssignedShift
   return { filled, spreadMinutes: spread, overtimeMinutes: overtimeOf(model, assignments), continuity: cont };
 }
 
-/** Minutes above the ordinary daily hours, per worker and run date, stored shifts included. */
+/**
+ * Minutes above the ordinary daily hours, per worker and run date, stored shifts included.
+ * Every worker-day with an overtime row starts at its stored minutes, as `e` does in the LP:
+ * a day already over the limit counts even when this run adds nothing to it. Before, only
+ * days with a new shift counted, so the score was below the LP's optimum and the continuity
+ * stage's cap (`maxOvertime`) made it infeasible (Codex review of PR 102).
+ */
 function overtimeOf(model: AssignmentModel, assignments: readonly AssignedShift[]): number {
   const ordinary = model.input.constraints?.ordinaryDailyHours;
   if (ordinary === undefined) return 0;
   const slotIndex = new Map(model.slots.map((s, i) => [slotKey(s.date, s.template.id), i]));
-  const day = new Map<string, number>();
+  const day = new Map<string, number>(model.overtime.days.map((d) => [`${d.workerId}|${d.date}`, d.storedMinutes]));
   for (const a of assignments) {
     const si = slotIndex.get(slotKey(a.date, a.templateId));
     if (si === undefined) continue;
