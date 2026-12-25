@@ -29,9 +29,12 @@ describe('textProblems', () => {
     expect(textProblems(text)).toEqual([]);
   });
 
-  it('ignores lines that echo what the explorer typed', () => {
+  it('ignores an echo of what the explorer typed, and only the echo', () => {
     expect(textProblems('Name: NaN', ['NaN'])).toEqual([]);
     expect(textProblems('Name: NaN', ['  '])).toHaveLength(1);
+    // Typing "0" must not hide a NaN elsewhere on the line (Codex review, PR 99).
+    expect(textProblems('Total: NaN h (0 shifts)', ['0']).map((p) => p.kind)).toEqual(['NaN shown']);
+    expect(textProblems('Added Ana · cost undefined', ['Ana']).map((p) => p.kind)).toEqual(['undefined shown']);
   });
 });
 

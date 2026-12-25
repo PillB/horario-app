@@ -54,15 +54,21 @@ const BAD_TEXT: readonly { kind: string; re: RegExp }[] = [
   { kind: 'raw translation key', re: /\b(?:[a-z][a-zA-Z]+\.){2,}[a-z][a-zA-Z]+\b/ },
 ];
 
-/** Problems in the visible text of a page; `typed` is what the explorer itself entered (echoes are fine). */
+/**
+ * Problems in the visible text of a page. `typed` is what the explorer entered on this page:
+ * each typed value is cut out of a line before the line is checked, so an echo of it ("Added
+ * NaN") is not a finding but anything else on the line still is (Codex review, PR 99).
+ */
 export function textProblems(text: string, typed: readonly string[] = []): { kind: string; excerpt: string }[] {
   const out: { kind: string; excerpt: string }[] = [];
+  const echoes = typed.map((t) => t.trim()).filter((t) => t.length > 0);
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
-    if (!trimmed || typed.some((t) => t.trim() && trimmed.includes(t.trim()))) continue;
+    if (!trimmed) continue;
+    const checked = echoes.reduce((rest, t) => rest.split(t).join(' '), trimmed);
     for (const { kind, re } of BAD_TEXT) {
-      if (kind === 'raw translation key' && /https?:|www\.|@|\.(com|app|dev|org|pe|es|ts|tsx|json|md)\b/.test(trimmed)) continue;
-      if (re.test(trimmed)) out.push({ kind, excerpt: trimmed.slice(0, 120) });
+      if (kind === 'raw translation key' && /https?:|www\.|@|\.(com|app|dev|org|pe|es|ts|tsx|json|md)\b/.test(checked)) continue;
+      if (re.test(checked)) out.push({ kind, excerpt: trimmed.slice(0, 120) });
     }
   }
   return out;

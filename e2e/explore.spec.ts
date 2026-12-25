@@ -136,6 +136,8 @@ test('explore the app with hostile input and check every step', async ({ page, r
     visits += 1;
     where = { page: route, width };
     trail = [`open ${route} at ${width} px`];
+    // Echoes are judged per visit: a value typed on another page cannot excuse text here.
+    typed.length = 0;
     log.push(trail);
     await page.setViewportSize({ width, height: width > 600 ? 900 : 844 });
     await open(page, route);

@@ -214,6 +214,8 @@ export function solverFailures(cases: readonly SolverCase[], budgetMs: number): 
     if (c.bound !== null && c.ilpFilled > c.bound) out.push(`${tag}: filled ${c.ilpFilled}, above its own proven bound ${c.bound} (the bound or the re-check is wrong)`);
     if (c.ilpFilled > c.positions) out.push(`${tag}: filled ${c.ilpFilled} of ${c.positions} positions`);
     if (c.dropped > 0) out.push(`${tag}: the independent re-check dropped ${c.dropped} solver assignments`);
+    // Every case here has a solver, so a fallback means the exact engine failed (Codex review, PR 99).
+    if (c.status.startsWith('greedy:')) out.push(`${tag}: the exact engine did not answer (${c.status.slice('greedy:'.length)}); the greedy's schedule was used`);
     if (c.ms > budgetMs) out.push(`${tag}: took ${Math.round(c.ms)} ms, over the ${budgetMs} ms budget`);
   }
   return out;

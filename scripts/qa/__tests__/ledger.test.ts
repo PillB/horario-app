@@ -127,6 +127,10 @@ describe('solverFailures', () => {
     expect(solverFailures([{ ...ok, dropped: 2 }], 15_000)[0]).toMatch(/dropped 2/);
     expect(solverFailures([{ ...ok, ms: 15_001 }], 15_000)[0]).toMatch(/over the 15000 ms budget/);
     expect(solverFailures([{ ...ok, positions: 42 }], 15_000)[0]).toMatch(/filled 43 of 42 positions/);
+    // A broken exact engine falls back to the greedy with equal coverage and no bound: still a failure.
+    expect(solverFailures([{ ...ok, ilpFilled: 40, bound: null, status: 'greedy:solver_error' }], 15_000)).toEqual([
+      '10 workers, seed 1: the exact engine did not answer (solver_error); the greedy\'s schedule was used',
+    ]);
   });
 });
 
