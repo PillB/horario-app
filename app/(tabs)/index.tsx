@@ -34,6 +34,19 @@ import type { OnboardingStep } from '@/types/scheduler';
 const schedulerHref = (section?: SchedulerSection): Href =>
   (section ? { pathname: '/scheduler', params: { section } } : '/scheduler') as Href;
 
+/**
+ * What the gaps card says when nothing is open (CHG-159): "all filled" only when
+ * demand is stored for this week or next; demand stored for other dates only is not
+ * a reason to call these two weeks full.
+ */
+export const noGapsKey = (windowTargets: number, storedTargets: number): string =>
+  windowTargets > 0 ? 'home.staffingGaps.allStaffed'
+    : storedTargets > 0 ? 'home.staffingGaps.noTargetsInWindow'
+      : 'home.staffingGaps.noTargets';
+
+/** Open positions (people still missing), the figure Analytics counts. */
+const openPositions = (gaps: readonly { gap: number }[]): number => gaps.reduce((sum, g) => sum + g.gap, 0);
+
 export default function HomeScreen() {
   const { t } = useT();
   const router = useRouter();
@@ -210,7 +223,7 @@ export default function HomeScreen() {
             <View style={styles.kpiDivider} />
             <View style={styles.kpiCell}>
               <ThemedText type="title" style={[styles.kpiValue, { color: staffingGaps.length > 0 ? colors.error : colors.success }]}>
-                {String(staffingGaps.length)}
+                {String(openPositions(staffingGaps))}
               </ThemedText>
               <ThemedText style={styles.mutedText}>{t('home.weekStats.gaps')}</ThemedText>
             </View>
@@ -274,11 +287,7 @@ export default function HomeScreen() {
           {rosterLoading ? (
             <SkeletonCard rows={2} />
           ) : staffingGaps.length === 0 ? (
-            <ThemedText style={styles.mutedText}>
-              {setup.targets > 0
-                ? t('home.staffingGaps.allStaffed')
-                : t('home.staffingGaps.noTargets')}
-            </ThemedText>
+            <ThemedText style={styles.mutedText}>{t(noGapsKey(windowTargets, setup.targets))}</ThemedText>
           ) : (
             staffingGaps.map((gap) => (
               <View key={`${gap.date}::${gap.role}`} style={styles.rowBetween}>

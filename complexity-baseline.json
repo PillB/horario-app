@@ -6,7 +6,7 @@
       "SignUpScreen": 17
     },
     "app/(tabs)/index.tsx": {
-      "HomeScreen": 29
+      "HomeScreen": 28
     },
     "app/(tabs)/profile.tsx": {
       "ProfileScreen": 21

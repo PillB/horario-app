@@ -25,6 +25,7 @@ const answer = (body: Body): Record<string, unknown> => {
   switch (body.action) {
     case 'listRoster': return { shifts: [], hasMore: false };
     case 'listWorkers': return { workers: [], hasMore: false };
+    case 'listWorkerAvailability': return { availabilities: [], hasMore: false };
     case 'listShiftTemplates': return { templates: [], hasMore: false };
     case 'loadTargets': return { targets: [], hasMore: false };
     case 'listLocations': return { locations: [] };
@@ -50,6 +51,9 @@ const DISTINCT_LISTS = {
   listAttendance: 1,
   // The value per open position (CHG-147); its locations read joins the others.
   getAccountSettings: 1,
+  // The stored availability, for who can work on a day with a gap (CHG-159; before,
+  // it was guessed from the shifts people already had).
+  listWorkerAvailability: 1,
 };
 
 beforeEach(() => {
@@ -89,7 +93,7 @@ describe('Analytics request fan-out', () => {
     await settle();
     const counts = countBy(calls);
     // 26 requests before CHG-142 (roster 8, workers 5, templates 6, overrides 5).
-    expect({ total: calls.length, counts }).toEqual({ total: 11, counts: DISTINCT_LISTS });
+    expect({ total: calls.length, counts }).toEqual({ total: 12, counts: DISTINCT_LISTS });
   });
 
   it('asks again on a focus reload, once per distinct list', async () => {
@@ -101,6 +105,6 @@ describe('Analytics request fan-out', () => {
     await settle();
     const counts = countBy(calls);
     // 22 requests before CHG-142.
-    expect({ total: calls.length, counts }).toEqual({ total: 11, counts: DISTINCT_LISTS });
+    expect({ total: calls.length, counts }).toEqual({ total: 12, counts: DISTINCT_LISTS });
   });
 });

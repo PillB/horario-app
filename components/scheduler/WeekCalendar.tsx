@@ -186,13 +186,11 @@ function contrastTextColor(hexBg: string): string {
 }
 
 /**
- * Returns the coverage indicator color based on scheduled vs required counts.
+ * Positions still open on a day: `coverageByDate` adds up the day's gaps (required and
+ * published people of the roles that are short), so the difference is what is missing.
  */
-function coverageColor(scheduled: number, required: number): string {
-  if (scheduled >= required) return '#16A34A'; // green
-  if (scheduled > 0) return '#D97706';          // amber
-  return '#DC2626';                              // red
-}
+export const openPositionsOn = (cov: { scheduled: number; required: number } | undefined): number =>
+  cov ? Math.max(0, cov.required - cov.scheduled) : 0;
 
 /**
  * Returns the dot color for a day cell in month view.
@@ -480,11 +478,12 @@ export function WeekCalendar({
           {weekDays.map((day) => {
             const key = toLocalDateString(day);
             const isToday = key === todayKey;
-            const cov = coverageByDate?.[key];
-            const showCoverage = cov !== undefined && cov.required > 0;
-            const dotColor = showCoverage
-              ? coverageColor(cov!.scheduled, cov!.required)
-              : undefined;
+            // Open positions that day (CHG-159): the same count as Home and Analytics,
+            // labelled. Before, an unlabelled "1/2" counted only the short roles, so a
+            // day with four people on shift read as half staffed.
+            const open = openPositionsOn(coverageByDate?.[key]);
+            const showCoverage = open > 0;
+            const dotColor = showCoverage ? colors.error : undefined; // the theme's red passes AA in light and dark
 
             return (
               <View
@@ -508,8 +507,8 @@ export function WeekCalendar({
                         { backgroundColor: dotColor },
                       ]}
                     />
-                    <Text style={[styles.coverageText, { color: dotColor }]}>
-                      {`${cov!.scheduled}/${cov!.required}`}
+                    <Text style={[styles.coverageText, { color: dotColor }]} testID={`calendar-open-${key}`}>
+                      {t('weekCalendar.openCount', { n: String(open) })}
                     </Text>
                   </View>
                 ) : null}

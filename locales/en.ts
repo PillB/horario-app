@@ -186,8 +186,9 @@ export const en = {
     },
     staffingGaps: {
       title: 'Staffing gaps',
-      allStaffed: 'All shifts are fully staffed.',
-      noTargets: 'No demand targets yet — run a forecast in the Scheduler.',
+      allStaffed: 'Every position is filled this week and next, by the demand you entered.',
+      noTargetsInWindow: 'No demand entered for this week or next. Enter how many people you need in the Scheduler\'s Demand step.',
+      noTargets: 'No demand entered yet. Enter how many people you need in the Scheduler\'s Demand step.',
       open: '{n} open',
       requiredCount: '{n} required',
     },
@@ -234,7 +235,7 @@ export const en = {
     weekStats: {
       title: 'This week',
       scheduled: 'Shifts scheduled',
-      gaps: 'Roles to fill',
+      gaps: 'Open positions, this week and next',
     },
     invite: {
       title: 'Build your team',
@@ -732,6 +733,7 @@ export const en = {
     legend: 'Legend:',
     legendDraft: 'Draft',
     legendPublished: 'Published',
+    openCount: '{n} open',
     coverageMet: '{s}/{r} covered',
     coverageShort: '{s}/{r} short',
     monthView: 'Month',
@@ -839,7 +841,7 @@ export const en = {
       loadError: 'Insights could not be loaded ({error}). Open Analytics again to retry.',
       strategicTitle: 'Longer-term',
       capacityTitle: 'Capacity outlook',
-      gapRow: '{available} of {required} available',
+      gapRow: '{scheduled} of {required} scheduled · {available} can work that day',
       workloadRow: '{hours} h in the last 4 weeks',
       demandTitle: 'Demand this week',
       demandPeak: 'Peak {day}: {n}',
@@ -898,8 +900,9 @@ export const en = {
     recs: {
       criticalGap: {
         title: 'Cover {role} on {date}',
-        desc: '{required} {role} needed on {date}, {available} available: {gap} short.',
+        desc: '{required} {role} needed on {date}, {scheduled} on the published schedule: {gap} short.',
         action: 'In Scheduler → Roster, add {gap} {role} shift(s) on {date}, or auto-assign that week.',
+        actionNobody: 'Nobody else with the role {role} can work on {date}. Add availability or a person in Scheduler → Team.',
       },
       warningGap: {
         title: '{role} short on {date}',
