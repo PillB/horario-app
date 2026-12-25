@@ -27,3 +27,10 @@ export const resolveShiftLocation = (
   rosterLocation?: string | null,
 ): BusinessLocation | null =>
   findStoredLocation(locations, rosterLocation) ?? (locations.length === 1 ? locations[0] : null);
+
+/**
+ * Where a shift is, for a person reading the schedule: the location's name, only
+ * when the business has several (with one there is nothing to tell apart).
+ */
+export const placeName = (locations: readonly BusinessLocation[], rosterLocation: string | null | undefined): string | null =>
+  locations.length > 1 ? findStoredLocation(locations, rosterLocation)?.name ?? null : null;

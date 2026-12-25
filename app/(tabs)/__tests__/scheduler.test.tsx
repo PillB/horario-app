@@ -121,6 +121,17 @@ jest.mock('@/hooks/useRoster', () => ({
   }),
 }));
 
+// Who is reading: null until a test says so, as when the server has not answered.
+let mockViewer: { canManage: boolean } | null = null;
+jest.mock('@/hooks/useViewer', () => ({
+  useViewer: () => mockViewer,
+  useViewerState: () => ({ viewer: mockViewer, reload: jest.fn(async () => undefined) }),
+}));
+jest.mock('@/components/staff/StaffSchedule', () => {
+  const { View } = jest.requireActual('react-native');
+  return { StaffSchedule: () => <View testID="staff-schedule" /> };
+});
+
 describe('getWeekdayFromDate', () => {
   it('returns the calendar weekday of a business-local date regardless of offset', () => {
     const backwardTimezoneOffsetMinutes = -720; // UTC-12
@@ -415,6 +426,20 @@ describe('scheduler steps', () => {
     await act(async () => { tree = renderer.create(<SchedulerScreen />); });
     expect(tab(tree!, 'forecast').props['aria-selected']).toBe(true);
     act(() => { tree!.unmount(); });
+    warnSpy.mockRestore();
+  });
+
+  it('gives a member the staff schedule and none of the manager’s steps; a manager and an unknown role get the steps (CHG-164)', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const [viewer, staff] of [[{ canManage: false }, true], [{ canManage: true }, false], [null, false]] as const) {
+      mockViewer = viewer;
+      let tree: renderer.ReactTestRenderer | null = null;
+      await act(async () => { tree = renderer.create(<SchedulerScreen />); });
+      expect(tree!.root.findAll((n) => n.props.testID === 'staff-schedule').length > 0).toBe(staff);
+      expect(tab(tree!, 'workers') === undefined).toBe(staff);
+      act(() => { tree!.unmount(); });
+    }
+    mockViewer = null;
     warnSpy.mockRestore();
   });
 });

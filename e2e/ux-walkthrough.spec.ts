@@ -15,6 +15,8 @@ const ROLE = unique('Cocina');
 const JOSE = unique('José');
 const ROSA = unique('Rosa');
 const TEMPLATE = unique('Mañana');
+/** The Monday of the shift that UX-4 gives to Rosa; UX-8 publishes it and reads it as Rosa. */
+let rosaDate = '';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -102,6 +104,7 @@ test('UX-4 a shift goes to another person in the week being planned', async ({ p
   expect((await changed).status()).toBe(200);
   await expect(page.getByRole('button', { name: `Change the person on the shift of ${ROSA}, ${date}` })).toBeVisible();
   await expect(page.getByRole('button', { name: `Change the person on the shift of ${JOSE}, ${date}` })).toHaveCount(0);
+  rosaDate = date;
 });
 
 test('UX-5 Home shows the size of the team once there is one', async ({ page }) => {
@@ -149,5 +152,44 @@ test('UX-7 the same pages in Spanish, for the pictures', async ({ page }) => {
       await openStep(page, step);
       await picture(page, `7-planificador-${step}-${size.width}`);
     }
+  }
+});
+
+test('UX-8 a person on the team reads the published week and their own shifts, with nothing to edit', async ({ page }) => {
+  // As the manager: Rosa's shift is published, and her id on the team is read.
+  const listed = proxyResponse(page, 'listWorkers');
+  await openStep(page, 'shifts');
+  const { workers } = (await (await listed).json()) as { workers: { id: string; name: string }[] };
+  const rosa = workers.find((w) => w.name === ROSA);
+  expect(rosa, `${ROSA} on the team`).toBeDefined();
+  await page.getByTestId('week-picker-next').click();
+  const published = proxyResponse(page, 'updateShiftStatus');
+  await page.getByRole('button', { name: `Publish this shift: ${ROSA}, ${rosaDate}` }).click();
+  // The app asks first when the labor rules have something to say about the week.
+  const anyway = page.getByRole('button', { name: 'Publish anyway' });
+  await Promise.race([published, anyway.waitFor({ timeout: 30_000 }).catch(() => undefined)]);
+  if (await anyway.isVisible()) await anyway.click();
+  expect((await published).status()).toBe(200);
+
+  // As Rosa: the dev server signs every request in as the manager, so only the answer to "who am I" is hers.
+  await page.route('**/api/secure-proxy', async (route) => {
+    const body = route.request().postDataJSON() as { action?: string } | null;
+    if (body?.action !== 'whoAmI') return route.continue();
+    return route.fulfill({ json: { userId: 'rosa', canManage: false, worker: { id: rosa!.id, name: ROSA, role: ROLE, archived: false }, claim: null } });
+  });
+  for (const size of [DESK, PHONE]) {
+    await page.setViewportSize(size);
+    await open(page, '/');
+    await expect(page.getByTestId('my-next-week')).toContainText(TEMPLATE, { timeout: 60_000 });
+    await expect(page.getByTestId('home-add-people')).toHaveCount(0);
+    await picture(page, `8-staff-home-${size.width}`);
+    await open(page, '/scheduler');
+    await expect(page.getByTestId('staff-schedule')).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId('week-picker-next').click();
+    await expect(page.getByTestId(`staff-day-${rosaDate}`)).toContainText(`${ROSA} · you`);
+    await expect(page.getByTestId('section-tab-workers')).toHaveCount(0);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(wide, `pixels of sideways scrolling at ${size.width} px`).toBeLessThanOrEqual(0);
+    await picture(page, `8-staff-week-${size.width}`);
   }
 });

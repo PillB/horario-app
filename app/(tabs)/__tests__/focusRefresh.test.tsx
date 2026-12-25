@@ -63,7 +63,15 @@ let mockViewer: { canManage: boolean } | null = null;
 jest.mock('@/hooks/useStaffRequests', () => ({
   useStaffRequests: () => ({ pendingCount: 0, viewer: mockViewer, reload: jest.fn(async () => undefined) }),
 }));
-jest.mock('@/hooks/useViewer', () => ({ useViewer: () => mockViewer }));
+jest.mock('@/hooks/useViewer', () => ({
+  useViewer: () => mockViewer,
+  useViewerState: () => ({ viewer: mockViewer, reload: jest.fn(async () => undefined) }),
+}));
+// The staff Home has its own tests (StaffScreens.test.tsx); here, that a member gets it.
+jest.mock('@/components/staff/StaffHome', () => {
+  const { View } = jest.requireActual('react-native');
+  return { StaffHome: () => <View testID="staff-home" /> };
+});
 jest.mock('@/components/requests/MyRequestsCard', () => ({ MyRequestsCard: () => null }));
 
 // ── Profile's data ──
@@ -143,7 +151,7 @@ describe('Home error and staff view (CHG-156)', () => {
     act(() => tree.unmount());
   });
 
-  it('a member gets no location setup; a manager and an unknown role do', async () => {
+  it('a member gets the staff Home and none of the manager’s; a manager and an unknown role get the manager’s (CHG-164)', async () => {
     for (const [viewer, shown] of [[null, true], [{ canManage: true }, true], [{ canManage: false }, false]] as const) {
       mockViewer = viewer;
       let tree!: renderer.ReactTestRenderer;
@@ -151,6 +159,7 @@ describe('Home error and staff view (CHG-156)', () => {
         tree = renderer.create(<HomeScreen />);
       });
       expect(hasSetupCard(tree)).toBe(shown);
+      expect(tree.root.findAll((n) => n.props.testID === 'staff-home').length > 0).toBe(!shown);
       act(() => tree.unmount());
     }
   });

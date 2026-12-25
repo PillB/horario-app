@@ -28,6 +28,8 @@ import { TourStep } from '@/components/TourStep';
 import { Colors, brand, ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { PageTitle } from '@/components/PageTitle';
+import { StaffHome } from '@/components/staff/StaffHome';
+import { useViewerState } from '@/hooks/useViewer';
 import type { SchedulerSection } from '@/hooks/useSchedulerHandlers';
 import type { OnboardingStep } from '@/types/scheduler';
 
@@ -48,7 +50,6 @@ export const noGapsKey = (windowTargets: number, storedTargets: number): string 
 const openPositions = (gaps: readonly { gap: number }[]): number => gaps.reduce((sum, g) => sum + g.gap, 0);
 
 type HomeState = {
-  isMember: boolean;
   rosterLoading: boolean;
   rosterError: boolean;
   setupLeft: boolean;
@@ -56,28 +57,30 @@ type HomeState = {
   habitsHidden: boolean;
 };
 
-/**
- * Which Home sections show. Staff (members) cannot set up the account or change the
- * schedule, so the setup checklist, location setup, quick actions, suggested actions,
- * habits and the "build your first shifts" button are a manager's (CHG-156). While the
- * role is unknown, `isMember` is false and the manager view shows, as before.
- */
+/** Which sections a manager's Home shows. Staff have their own Home (`StaffHome`, CHG-164). */
 function homeSections(s: HomeState) {
   const loaded = !s.rosterLoading && !s.rosterError;
-  const manager = !s.isMember;
-  const setup = manager && loaded && s.setupLeft;
+  const setup = loaded && s.setupLeft;
   return {
     loaded,
     setup,
-    managerActions: manager,
-    locationSetup: manager && s.needsLocation,
-    quickActions: manager && !setup,
-    feed: manager && loaded,
-    habits: manager && !s.habitsHidden,
+    locationSetup: s.needsLocation,
+    quickActions: !setup,
+    feed: loaded,
+    habits: !s.habitsHidden,
   };
 }
 
-export default function HomeScreen() {
+/** Home: a person on the team gets their own shifts (CHG-164); a manager, or a role not known yet, the business's. */
+export default function HomeRoute() {
+  const { accountId } = useIdentity();
+  const { viewer, reload } = useViewerState(accountId);
+  useRefreshOnFocus(() => void reload());
+  if (viewer?.canManage === false) return <StaffHome accountId={accountId} viewer={viewer} />;
+  return <HomeScreen />;
+}
+
+function HomeScreen() {
   const { t } = useT();
   const router = useRouter();
   const { accountId: ACCOUNT_ID } = useIdentity();
@@ -106,8 +109,6 @@ export default function HomeScreen() {
     void staffRequests.reload();
   });
   const { inviteModalVisible, openInvite, closeInvite } = useTeamInvite();
-  // Staff see no manager sections (`homeSections`, CHG-156).
-  const isMember = staffRequests.viewer?.canManage === false;
 
   // Suggested next actions, built from what is stored: open gaps, unpublished
   // drafts, missing availability or demand. Nothing is listed that is not true.
@@ -212,7 +213,7 @@ export default function HomeScreen() {
     ];
   }, [habit, postingHabit.goal.days, setupDone, setupSteps.length, staffingGaps.length, t, windowTargets]);
   const show = homeSections({
-    isMember, rosterLoading, rosterError: rosterError !== null, setupLeft: setupDone < setupSteps.length,
+    rosterLoading, rosterError: rosterError !== null, setupLeft: setupDone < setupSteps.length,
     needsLocation: locationsLoaded && locations.length === 0, habitsHidden: habitsCard.hidden,
   });
   const showSetup = show.setup;
@@ -296,7 +297,6 @@ export default function HomeScreen() {
           ) : upcomingShifts.length === 0 ? (
             <>
               <ThemedText style={styles.mutedText}>{t('home.upcomingShifts.empty')}</ThemedText>
-              {show.managerActions ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('home.upcomingShifts.buildFirstA11y')}
@@ -305,7 +305,6 @@ export default function HomeScreen() {
                 style={styles.emptyStateCta}>
                 <ThemedText style={styles.emptyStateCtaText}>{t('home.upcomingShifts.buildFirst')}</ThemedText>
               </Pressable>
-              ) : null}
             </>
           ) : (
             upcomingShifts.map((shift) => (

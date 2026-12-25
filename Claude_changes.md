@@ -6,6 +6,15 @@
 
 ---
 
+### CHG-164 — 2026-12-25 UTC
+**Staff get their own Home and Scheduler.** The open items of the 25 December walkthrough: a person on the team saw the Scheduler's manager buttons (the server refuses them), labor-rule findings that name coworkers, the "build your team" card and the forecast hint, and had no view of their own week. The role is now asked once at the route (`HomeRoute`, `SchedulerRoute`; `useViewerState`), and a member gets screens of their own instead of the manager's with parts hidden:
+- **Home** (`components/staff/StaffHome.tsx`): "My shifts", this week from today and next week; choose my name when not linked, and that the manager still has to confirm it.
+- **Scheduler** (`StaffSchedule.tsx`): the team's week day by day with a week picker, the reader's shifts marked in words, and the times recorded for them. Nothing on it writes; none of the manager's hooks run.
+- **Published only** (`utils/staffSchedule.ts`), also in "My shifts" on Profile, which listed drafts and offered to give them away.
+- The answer about the role reloads when the screen gains focus (a name confirmed meanwhile), and a failed reload keeps the last one.
+**Tests:** `staffSchedule` (6), `StaffScreens` (9: own shifts, no draft or coworker, no manager card, not linked / waiting, failed load, only the week arrows can be pressed, a late answer of another week, times by the business's clock), `useViewer` (2), the route in `scheduler.test.tsx` and `focusRefresh.test.tsx`, drafts in `StaffRequests`. Each of seven hand mutations fails a test. `e2e/ux-walkthrough.spec.ts` UX-8 reads both screens in a browser at 1280 and 390 px.
+**Trade-offs:** until the server has said who is reading, the manager's screen shows for a moment, as before (a manager would otherwise wait for a request on every visit). Staff lose the read-only view of templates, demand and availability in the Scheduler. The server still sends drafts and coworkers' contact details to a member's session: hidden on screen, not withheld. Only English and Spanish have the new texts. The guided tour still speaks to a manager.
+
 ### CHG-161 — 2026-12-25 UTC
 **The smaller findings of the UX walkthrough of 2026-12-20, and a browser test that repeats it.**
 - **Demand step starts from the business.** Role "Support", 4 people, a note in English and today's date came with every account. `utils/demandDefaults.ts` and `hooks/useDemandForms.ts`: the role is the first template's (else the first person's), the people a day are the sum of that role's template coverage (what auto-assign fills, so the two places that set a headcount start out equal), the start date is the week the roster step plans; with nothing stored the fields are empty. Only typed values are state, so a default cannot replace one.

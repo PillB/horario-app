@@ -228,7 +228,8 @@ function MyShifts({ state, viewer, team, lookup, t }: SectionProps) {
   const mine = useMemo(() => {
     const start = (s: DbRosterShift) => lookup.template(s.templateId)?.startTime ?? '';
     return team.shifts
-      .filter((s) => s.workerId === me?.id)
+      // Published only: a draft can still change, so it is not theirs to plan around or offer (CHG-164).
+      .filter((s) => s.workerId === me?.id && s.status === 'Published')
       .sort((a, b) => a.date.localeCompare(b.date) || start(a).localeCompare(start(b)));
   }, [team.shifts, me?.id, lookup]);
   if (!me) return null;
