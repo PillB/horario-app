@@ -92,7 +92,8 @@ export function SyncStatusBar({
 
   const barStyle = [
     styles.bar,
-    displayStatus === 'saving' && { backgroundColor: brand.primary },
+    // White text needs primaryDark (5.47:1); the primary fill gave 3.74:1 (axe color-contrast, CHG-162).
+    displayStatus === 'saving' && { backgroundColor: brand.primaryDark },
     displayStatus === 'saved' && styles.barSaved,
     displayStatus === 'error' && styles.barError,
     isIdle && styles.barIdle,
@@ -107,7 +108,7 @@ export function SyncStatusBar({
     >
       {displayStatus === 'saving' && (
         <>
-          <ActivityIndicator size="small" color="#FFFFFF" style={styles.icon} />
+          <ActivityIndicator accessibilityLabel={t('common.loading')} size="small" color="#FFFFFF" style={styles.icon} />
           <ThemedText style={styles.textLight}>
             {message ?? t('sync.loading')}
           </ThemedText>
@@ -179,7 +180,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   textMuted: {
-    color: '#6B7280',
+    color: '#4B5563', // 6.1:1 on #E5E7EB; #6B7280 was 3.9:1 (axe color-contrast, CHG-162)
     fontSize: 13,
   },
   errorMessage: {

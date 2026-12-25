@@ -25,7 +25,7 @@ import { optimizeAssignments } from '@/services/optimizer/shiftOptimizer';
 
 import { greedyWeek, makeCase, solver } from '../benchmark/cases';
 import { readIfPresent } from './files';
-import { checkClaims, nextRound, parseLedger, passChance, solverFailures, type ForecastRow, type RoundRecord, type SolverCase } from './ledger';
+import { checkClaims, nextRound, parseOuterChecks, parseLedger, passChance, solverFailures, type ForecastRow, type RoundRecord, type SolverCase } from './ledger';
 import { renderHtml, renderMarkdown } from './report';
 
 const LEDGER = process.env.QA_LEDGER ?? path.join('test-results', 'qa', 'ledger.jsonl');
@@ -45,6 +45,8 @@ const sha = () => {
 test('six-hourly QA round: forecaster and solver on fresh seeds', async () => {
   const records = parseLedger(readIfPresent(LEDGER) ?? '');
   const { round, seedOffset } = nextRound(records);
+  // Read before the work: a malformed QA_CHECKS should fail in a second, not after the run.
+  const outer = parseOuterChecks(process.env.QA_CHECKS);
 
   const forecast: ForecastRow[] = [];
   for (const dgp of DGPS) {
@@ -87,7 +89,6 @@ test('six-hourly QA round: forecaster and solver on fresh seeds', async () => {
   const solverProblems = solverFailures(solverCases, SOLVER_BUDGET_MS + 5_000);
   const draft: RoundRecord = { round, at: new Date().toISOString(), sha: sha(), seedOffset, forecast, solver: solverCases, checks: [] };
   const claimAlarms = checkClaims([...records, draft]).filter((c) => c.verdict === 'below' || c.verdict === 'above');
-  const outer = JSON.parse(process.env.QA_CHECKS ?? '{}') as Record<string, boolean>;
   const outcomes: Record<string, boolean> = { ...outer, solver: solverProblems.length === 0, claims: claimAlarms.length === 0 };
   draft.checks = Object.entries(outcomes).map(([check, passed]) => ({ check, p: passChance(records, check), passed }));
 

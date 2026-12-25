@@ -436,7 +436,7 @@ export default function ShiftMessageActions({
                   accessibilityHint={t('shiftMessages.actions.saveHint')}
                 >
                   {sending ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator accessibilityLabel={t('common.loading')} color="#FFFFFF" size="small" />
                   ) : (
                     <ThemedText style={styles.sendButtonText}>{t('shiftMessages.sheet.save')}</ThemedText>
                   )}
@@ -447,7 +447,7 @@ export default function ShiftMessageActions({
             {/* Saving indicator (template flow) */}
             {sending && sheetMode === 'template_picker' && (
               <View style={styles.sendingOverlay}>
-                <ActivityIndicator color="#0D9488" size="large" />
+                <ActivityIndicator accessibilityLabel={t('common.loading')} color="#0D9488" size="large" />
                 <ThemedText style={styles.sendingText}>{t('shiftMessages.saving')}</ThemedText>
               </View>
             )}

@@ -1,6 +1,6 @@
 /**
- * GET /api/geo-hint — where the request seems to come from, from Vercel's
- * IP geolocation headers (x-vercel-ip-*).
+ * GET /api/geo-hint — where the request seems to come from, from Cloudflare's
+ * IP geolocation, which the Worker copies into x-equipara-ip-* (worker/routing.ts).
  *
  * Only a hint for pre-filling the location form: IP geolocation is often
  * wrong (VPNs, carriers, corporate proxies) and the law that applies follows
@@ -48,10 +48,10 @@ const timeZone = (raw: string | null): string | null => {
 
 export function geoHintFromHeaders(headers: Headers): GeoHint {
   return {
-    ipCountry: country(headers.get('x-vercel-ip-country')),
-    ipRegion: region(headers.get('x-vercel-ip-country-region')),
-    ipCity: city(headers.get('x-vercel-ip-city')),
-    ipTimeZone: timeZone(headers.get('x-vercel-ip-timezone')),
+    ipCountry: country(headers.get('x-equipara-ip-country')),
+    ipRegion: region(headers.get('x-equipara-ip-region')),
+    ipCity: city(headers.get('x-equipara-ip-city')),
+    ipTimeZone: timeZone(headers.get('x-equipara-ip-timezone')),
   };
 }
 

@@ -3,7 +3,7 @@
  * HTML page and a Markdown summary (CHG-153). No libraries: inline SVG with native hover
  * titles, a table view under every chart, light and dark colours from CSS variables.
  */
-import { brierScore, checkClaims, CLAIMS, type ClaimCheck, type RoundRecord } from './ledger';
+import { APP_SOLVER_BUDGET_MS, brierScore, checkClaims, CLAIMS, withinAppBudget, type ClaimCheck, type RoundRecord } from './ledger';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pct = (x: number) => (Number.isFinite(x) ? `${(100 * x).toFixed(1)} %` : '—');
@@ -79,6 +79,10 @@ export function renderMarkdown(records: readonly RoundRecord[]): string {
     ...checks.map((c) => `| ${c.claim} | ${c.row} | ${pct(c.pooled.mean)} | ${pct(c.pooled.low)} – ${pct(c.pooled.high)} | ${c.pooled.n} | ${pct(c.latest.mean)} | ${c.verdict} |`),
     '',
     `Brier score of the pass / fail forecasts, all rounds: ${brierScore(records.flatMap((r) => r.checks)).toFixed(3)} (0 is perfect, 0.25 is a coin).`,
+    '',
+    `Exact solver finished within the app's ${APP_SOLVER_BUDGET_MS / 1000} s budget (all rounds): ${withinAppBudget(records)
+      .map((b) => `${b.workers} workers ${b.within} of ${b.n} (95 % ${pct(b.low)} – ${pct(b.high)})`)
+      .join('; ')}.`,
     '',
   ];
   return lines.join('\n');

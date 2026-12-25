@@ -32,10 +32,10 @@ function isSet(value: string | undefined): boolean {
 }
 
 function resolveEnvironment(env: NodeJS.ProcessEnv): HealthEnvironment {
-  // VERCEL_ENV is set by Vercel on every deployment; NODE_ENV is the fallback
-  // for local servers (`npx expo serve`, `expo start`).
-  const raw = env.VERCEL_ENV ?? env.NODE_ENV;
-  if (raw === 'production' || raw === 'preview') return raw;
+  // NODE_ENV: "production" is a var of the Worker (wrangler.jsonc); local servers
+  // (`npx expo serve`, `expo start`) set their own (CHG-165, was VERCEL_ENV).
+  const raw = env.NODE_ENV;
+  if (raw === 'production') return raw;
   return 'development';
 }
 
@@ -46,7 +46,8 @@ function billingMode(env: NodeJS.ProcessEnv): HealthPayload['billing'] {
 }
 
 export function buildHealthPayload(env: NodeJS.ProcessEnv): HealthPayload {
-  const sha = env.VERCEL_GIT_COMMIT_SHA?.trim();
+  // The deploy sets it as a Worker var (deployment.js wrangler-config; was VERCEL_GIT_COMMIT_SHA).
+  const sha = env.HORARIO_DEPLOY_SHA?.trim();
   const serverKey = env.SUPABASE_SERVICE_ROLE_KEY ?? env.SUPABASE_SERVICE_KEY;
   return {
     status: 'ok',

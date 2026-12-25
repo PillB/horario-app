@@ -221,6 +221,49 @@ export function solverFailures(cases: readonly SolverCase[], budgetMs: number): 
   return out;
 }
 
+/** The checks a round reports from outside the ML run (CHG-163). */
+export const OUTER_CHECKS = ['tsc', 'lint', 'complexity', 'jest', 'explorer', 'drift'] as const;
+
+/**
+ * Reads QA_CHECKS: a JSON object of known check names to true / false. Round 3 passed strings
+ * ("pass", "17 a11y findings") under a misspelt name, and a string counted as a pass in the
+ * Brier score; anything but a boolean under a known name is refused (CHG-163).
+ */
+export function parseOuterChecks(json: string | undefined): Record<string, boolean> {
+  const raw: unknown = JSON.parse(json ?? '{}');
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('QA_CHECKS must be a JSON object of check name to true / false');
+  const out: Record<string, boolean> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (!(OUTER_CHECKS as readonly string[]).includes(name)) throw new Error(`QA_CHECKS: unknown check "${name}"; known: ${OUTER_CHECKS.join(', ')}`);
+    if (typeof value !== 'boolean') throw new Error(`QA_CHECKS: "${name}" must be true or false, got ${JSON.stringify(value)}`);
+    out[name] = value;
+  }
+  return out;
+}
+
+/** The app's own solver budget (`runAutoAssign` default). Rounds give the solver 10 s so a slow week still yields a verdict. */
+export const APP_SOLVER_BUDGET_MS = 2_000;
+
+/**
+ * Share of fresh instances per size that the exact engine finished within the app's budget,
+ * pooled over rounds, with a Wilson 95 % interval (round 3 needed 2.6 s on one 50-worker week,
+ * which the round's 10 s let pass but the app's 2 s would have cut; CHG-163). Reported, not a
+ * gate: a miss in the app means the best schedule found by 2 s, not a wrong one.
+ */
+export function withinAppBudget(records: readonly RoundRecord[], budgetMs = APP_SOLVER_BUDGET_MS): { workers: number; within: number; n: number; low: number; high: number }[] {
+  const sizes = [...new Set(records.flatMap((r) => r.solver.map((c) => c.workers)))].sort((a, b) => a - b);
+  return sizes.map((workers) => {
+    const cases = records.flatMap((r) => r.solver.filter((c) => c.workers === workers));
+    const n = cases.length;
+    const within = cases.filter((c) => c.ms <= budgetMs).length;
+    const z = 1.959964;
+    const p = within / n;
+    const centre = (p + (z * z) / (2 * n)) / (1 + (z * z) / n);
+    const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / (1 + (z * z) / n);
+    return { workers, within, n, low: Math.max(0, centre - half), high: Math.min(1, centre + half) };
+  });
+}
+
 /** Brier score of pass / fail forecasts: mean of (p − outcome)²; 0 is perfect, 0.25 is a coin. */
 export function brierScore(forecasts: readonly CheckForecast[]): number {
   if (forecasts.length === 0) return NaN;

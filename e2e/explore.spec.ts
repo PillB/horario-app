@@ -14,9 +14,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../scripts/qa/explore';
+import { AXE_TAGS, axeFindings, controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../scripts/qa/explore';
 import { readIfPresent } from '../scripts/qa/files';
 import { open } from './helpers';
 import { seedAccount } from './seedAccount';
@@ -86,8 +87,8 @@ test('explore the app with hostile input and check every step', async ({ page, r
   let where = { page: '', width: 0 };
   const note = (kind: string, detail: string) => {
     // One finding per kind and text on a page: a repeated console error is one problem.
-    if (findings.some((f) => f.page === where.page && f.kind === kind && f.detail === detail.slice(0, 300))) return;
-    findings.push({ seed: SEED, ...where, kind, detail: detail.slice(0, 300), trail: trail.slice(-6) });
+    if (findings.some((f) => f.page === where.page && f.kind === kind && f.detail === detail.slice(0, 600))) return;
+    findings.push({ seed: SEED, ...where, kind, detail: detail.slice(0, 600), trail: trail.slice(-6) });
   };
   page.on('pageerror', (e) => note('page error', e.message));
   page.on('console', (m) => {
@@ -108,6 +109,25 @@ test('explore the app with hostile input and check every step', async ({ page, r
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth).catch(() => 0);
     if (overflow > 1) note('wider than the screen', `${overflow} px of horizontal scroll`);
   };
+  const scan = async () => {
+    // Scan a settled page: on the first paint the dev server's page has no title yet and a
+    // half-hydrated tree (round 5's canary saw document-title, button-name and nested-interactive
+    // 300 ms after load and none 3 s later, CHG-163). The title is set on mount by PageTitle.
+    await page.waitForFunction(() => document.title !== '', null, { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForTimeout(1000);
+    // A scan that fails is a finding: an unscanned page must not pass as a clean one (Codex review, PR 101).
+    const result = await new AxeBuilder({ page })
+      .withTags(AXE_TAGS)
+      .analyze()
+      .catch((e: unknown) => {
+        // A press that navigated away mid-scan is the app moving, not a broken scan.
+        if (!page.url().startsWith('http://localhost')) return null;
+        note('accessibility scan failed', e instanceof Error ? e.message : String(e));
+        return null;
+      });
+    if (!result) return;
+    for (const f of axeFindings(result.violations)) note(f.kind, f.detail);
+  };
 
   // Canary: plant one leaked value and one console error, and require that both are caught,
   // so a round with zero findings means the checks ran, not that they were blind.
@@ -119,12 +139,17 @@ test('explore the app with hostile input and check every step', async ({ page, r
     d.id = 'qa-canary';
     d.textContent = 'Total: NaN h';
     document.body.appendChild(d);
+    const img = document.createElement('img');
+    img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    document.body.appendChild(img);
     console.error('qa-canary console error');
   });
   await page.waitForTimeout(300);
   await check();
+  await scan();
   const canary = findings.filter((f) => f.page === '(canary)').map((f) => f.kind).sort();
-  expect(canary, 'the explorer failed to see its own planted problems').toEqual(['NaN shown', 'console error']);
+  // The planted problems must all be seen; anything else on /welcome is reported by the visits.
+  expect(canary, 'the explorer failed to see its own planted problems').toEqual(expect.arrayContaining(['NaN shown', 'accessibility: image-alt', 'console error']));
   findings.length = 0;
 
   const log: string[][] = [];
@@ -173,6 +198,7 @@ test('explore the app with hostile input and check every step', async ({ page, r
       if (!page.url().startsWith('http://localhost')) break;
       await check();
     }
+    if (page.url().startsWith('http://localhost')) await scan();
   }
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });

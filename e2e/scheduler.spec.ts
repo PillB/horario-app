@@ -96,7 +96,7 @@ test('SC-5 a day off is saved on the server and keeps the worker out of auto-ass
 
   await openStep(page, 'shifts');
   await page.getByLabel('Date', { exact: true }).fill(DATE);
-  await page.getByRole('button', { name: /^Auto-assign workers/ }).click();
+  await page.getByRole('button', { name: /Auto-assign workers/ }).click();
   await expect(page.getByTestId('apply-auto-assign')).toBeVisible({ timeout: 60_000 });
   // The run fills the week of DATE. Coverage is 2 and Luis is off on DATE: on that day Ana is
   // suggested and one position stays open; on the other days of the week both are suggested.

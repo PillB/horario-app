@@ -68,3 +68,9 @@ reports/mutation/
 .stryker-tmp-core/
 .stryker-tmp-core-*/
 reports/mutation-core/
+
+# Cloudflare Workers (wrangler dev state, deploy.sh work files)
+.wrangler/
+.deploy/
+wrangler.production.json
+.dev.vars

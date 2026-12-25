@@ -305,7 +305,7 @@ function ChooseButton({ planLabel, switching, busy, disabled, isPro, onPress, st
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled }}>
-      {busy ? <ActivityIndicator color="#FFFFFF" /> : <ThemedText style={styles.chooseText}>{label}</ThemedText>}
+      {busy ? <ActivityIndicator accessibilityLabel={t('common.loading')} color="#FFFFFF" /> : <ThemedText style={styles.chooseText}>{label}</ThemedText>}
     </Pressable>
   );
 }
@@ -331,7 +331,7 @@ function BillingExtras({ showManage, portalBusy, onManage, notice, spinnerColor,
           accessibilityLabel={t('billing.manage')}
           accessibilityHint={t('billing.manageHint')}
           accessibilityState={{ disabled: portalBusy }}>
-          {portalBusy ? <ActivityIndicator color={spinnerColor} /> : <ThemedText style={styles.secondaryText}>{t('billing.manage')}</ThemedText>}
+          {portalBusy ? <ActivityIndicator accessibilityLabel={t('common.loading')} color={spinnerColor} /> : <ThemedText style={styles.secondaryText}>{t('billing.manage')}</ThemedText>}
         </Pressable>
       ) : null}
       {notice ? (

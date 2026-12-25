@@ -1,5 +1,5 @@
 /**
- * Suggests where a new business location is, from the request IP (Vercel
+ * Suggests where a new business location is, from the request IP (Cloudflare
  * geo headers via /api/geo-hint) and the device's region and time zone
  * (expo-localization). Only a pre-fill: law follows the work location and the
  * user always confirms. `status: 'unknown'` means "ask".

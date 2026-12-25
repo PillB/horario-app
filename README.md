@@ -119,9 +119,7 @@ horario-app/
 
 ## Deployment
 
-The app deploys to Vercel (web) and can be built for iOS/Android with EAS Build.
-
-For Vercel deployment, configure all environment variables listed above under **Settings → Environment Variables** (set `EXPO_PUBLIC_APP_ENV=production` in the Production scope only). Vercel runs the whole Expo Router server output (pages and `app/api/*` routes) through one function, `api/index.ts`, as in the official Expo guide; see [VERCEL_DEPLOY.md](VERCEL_DEPLOY.md). `GET /api/health` reports the deployed environment, commit and whether auth and the database are configured.
+The web app deploys to Cloudflare Workers (one Worker runs the Expo Router server output, pages and `app/api/*` routes, with expo-server's workerd adapter; `wrangler.jsonc`, `worker/`) and can be built for iOS/Android with EAS Build. Setup, variables, secrets and the checked deploy: [docs/manual-setup/DEPLOY_PRODUCTION.md](docs/manual-setup/DEPLOY_PRODUCTION.md). `GET /api/health` reports the deployed environment, commit and whether auth and the database are configured.
 
 See [docs/MCP_COMPLIANCE.md](docs/MCP_COMPLIANCE.md) for the full deployment and compliance verification checklist.
 

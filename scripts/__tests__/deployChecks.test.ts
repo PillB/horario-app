@@ -11,16 +11,27 @@ import path from 'node:path';
 
 import { PRICE_ENV } from '@/server/paddle';
 
+type HeadersJson = { all: Record<string, string>; immutable: { paths: string[]; headers: Record<string, string> } };
+const REPO = path.join(__dirname, '..', '..');
+const HEADERS: HeadersJson = JSON.parse(fs.readFileSync(path.join(REPO, 'worker', 'headers.json'), 'utf8'));
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS script run with plain node
 const deploy = require('../deploy/deployment.js') as {
   SERVER_SECRETS: string[];
   parseDotenv: (text: string) => Record<string, string>;
   clerkKeyHost: (key: string) => { mode: string; host: string } | null;
   checkProductionEnv: (env: Record<string, string>, opts?: { allowTestKeys?: boolean; csp?: string | null }) => string[];
-  cspFromVercelJson: (config: unknown) => string | null;
+  cspFromHeaders: (headers: unknown) => string | null;
   checkHealth: (payload: unknown, opts: { checkoutEnabled: boolean; allowTestKeys?: boolean }) => string[];
   writeDeployment: (dir: string, env: Record<string, string>, now?: Date) => { commit: string | null };
-  deploymentUrlFrom: (stdout: string) => string | null;
+  assetHeadersFile: (headers: HeadersJson) => string;
+  versionUploadFrom: (text: string) => { versionId: string; previewUrl: string | null } | null;
+  envFileFrom: (env: Record<string, string>) => string;
+  wranglerConfig: (baseText: string, env: Record<string, string>, sha?: string | null) => {
+    vars: Record<string, string>;
+    routes?: { pattern: string; custom_domain: boolean }[];
+    main: string;
+  };
   waitForCommit: (
     base: string,
     sha: string,
@@ -47,7 +58,7 @@ const GOOD: Record<string, string> = {
   EXPO_PUBLIC_SECURE_PROXY_URL: 'https://equipara.app/api/secure-proxy',
   CLERK_JWKS_URL: 'https://clerk.equipara.app/.well-known/jwks.json',
   CLERK_AUTHORIZED_PARTIES: 'https://equipara.app,https://www.equipara.app',
-  // A Secret: vercel pull brings it back empty.
+  // A Worker secret: never in the deploy's environment file, empty here.
   SUPABASE_SERVICE_ROLE_KEY: '',
 };
 
@@ -59,7 +70,7 @@ const CHECKOUT_ON: Record<string, string> = {
 };
 
 describe('the CSP against the Production environment (CHG-146)', () => {
-  const repoCsp = deploy.cspFromVercelJson(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8')));
+  const repoCsp = deploy.cspFromHeaders(HEADERS);
   const withHost = (csp: string, host: string) =>
     csp.replace('script-src ', `script-src https://${host} `).replace('connect-src ', `connect-src https://${host} `);
 
@@ -75,7 +86,7 @@ describe('the CSP against the Production environment (CHG-146)', () => {
     expect(deploy.notOurDomain('notequipara.com')).toBeNull();
   });
 
-  it('finds the CSP in vercel.json, and it no longer trusts clerk.horario.app', () => {
+  it('finds the CSP in worker/headers.json, and it no longer trusts clerk.horario.app', () => {
     expect(repoCsp).toMatch(/^default-src 'self'/);
     // horario.app belongs to another company (DEPLOY_PRODUCTION.md); its clerk host was in script-src.
     // The owner's own clerk.<domain> may be added later; check-env checks that one against the key.
@@ -116,7 +127,7 @@ describe('checkProductionEnv', () => {
 
   // [what is wrong, the change, a word the message must contain]
   const BROKEN: [string, Record<string, string>, string][] = [
-    ['a public variable stored as a Secret (empty after vercel pull)', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: '' }, 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY'],
+    ['a public variable left empty', { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: '' }, 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY'],
     ['the Supabase URL missing', { EXPO_PUBLIC_SUPABASE_URL: '' }, 'EXPO_PUBLIC_SUPABASE_URL'],
     ['the JWKS URL missing', { CLERK_JWKS_URL: '' }, 'CLERK_JWKS_URL'],
     ['authorized parties missing', { CLERK_AUTHORIZED_PARTIES: '' }, 'CLERK_AUTHORIZED_PARTIES'],
@@ -189,7 +200,7 @@ describe('checkProductionEnv', () => {
 });
 
 describe('parseDotenv', () => {
-  it('reads what vercel pull writes, escapes and empty Secrets included', () => {
+  it('reads a dotenv file, escapes and empty values included', () => {
     const text = [
       '# Created by Vercel CLI',
       'EXPO_PUBLIC_APP_ORIGIN="https://equipara.app"',
@@ -250,10 +261,12 @@ describe('writeDeployment', () => {
   const SHA = 'a'.repeat(40);
   const read = () => JSON.parse(fs.readFileSync(path.join(dir, 'deployment.json'), 'utf8'));
 
-  it('names the deploy commit, else the commit of a Vercel Git build, else null', () => {
+  it('names the deploy commit only (a Vercel Git build\'s commit no longer counts, CHG-165), else null', () => {
     deploy.writeDeployment(dir, { HORARIO_DEPLOY_SHA: SHA, VERCEL_GIT_COMMIT_SHA: 'b'.repeat(40) }, new Date('2026-12-11T00:00:00Z'));
     expect(read()).toEqual({ commit: SHA, built_at: '2026-12-11T00:00:00.000Z' });
     deploy.writeDeployment(dir, { VERCEL_GIT_COMMIT_SHA: 'B'.repeat(40) });
+    expect(read().commit).toBeNull();
+    deploy.writeDeployment(dir, { HORARIO_DEPLOY_SHA: 'B'.repeat(40) });
     expect(read().commit).toBe('b'.repeat(40));
     deploy.writeDeployment(dir, { HORARIO_DEPLOY_SHA: 'abc123' });
     expect(read().commit).toBeNull();
@@ -264,15 +277,71 @@ describe('writeDeployment', () => {
   });
 });
 
-describe('deploymentUrlFrom', () => {
-  it.each([
-    ['plain output', 'Vercel CLI 68.9.0\nhttps://horario-abc123.vercel.app\n', 'https://horario-abc123.vercel.app'],
-    ['JSON with url', '{"url":"horario-abc123.vercel.app","status":"READY"}', 'https://horario-abc123.vercel.app'],
-    ['JSON with deployment.url', '{"deployment":{"url":"https://horario-x.vercel.app"}}', 'https://horario-x.vercel.app'],
-    ['no URL', 'Error: something failed', null],
-    ['an http URL that is not local', 'http://evil.example', null],
-  ])('reads %s', (_what, stdout, url) => {
-    expect(deploy.deploymentUrlFrom(stdout)).toBe(url);
+describe('Workers deploy files (CHG-165)', () => {
+  it('reads no CSP from headers without one', () => {
+    expect(deploy.cspFromHeaders({ all: { 'X-Frame-Options': 'DENY' } })).toBeNull();
+    expect(deploy.cspFromHeaders(null)).toBeNull();
+    expect(deploy.cspFromHeaders({ all: { 'content-security-policy': "default-src 'self'" } })).toBe("default-src 'self'");
+  });
+
+  it('writes _headers with the security headers on every asset and one Cache-Control on hashed paths only', () => {
+    const text = deploy.assetHeadersFile(HEADERS);
+    const blocks = text.split('\n').filter((l) => l && !l.startsWith('#'));
+    const all = blocks.slice(blocks.indexOf('/*') + 1, blocks.indexOf(HEADERS.immutable.paths[0]));
+    expect(all.some((l) => l.startsWith('  Content-Security-Policy: '))).toBe(true);
+    expect(all.some((l) => /cache-control/i.test(l))).toBe(false);
+    for (const p of HEADERS.immutable.paths) expect(blocks).toContain(p);
+    expect(text.match(/Cache-Control/g)).toHaveLength(HEADERS.immutable.paths.length);
+  });
+
+  it('reads the last version upload from wrangler\'s output file and ignores other lines', () => {
+    const out = [
+      '{"type":"wrangler-session","version":1}',
+      'not json',
+      '{"type":"version-upload","version":1,"version_id":"v-1","preview_url":"https://abc-equipara.x.workers.dev"}',
+      '{"type":"version-upload","version":1,"version_id":"v-2","preview_url":"javascript:alert(1)"}',
+    ].join('\n');
+    expect(deploy.versionUploadFrom(out)).toEqual({ versionId: 'v-2', previewUrl: null });
+    expect(deploy.versionUploadFrom(out.split('\n').slice(0, 3).join('\n'))).toEqual({
+      versionId: 'v-1',
+      previewUrl: 'https://abc-equipara.x.workers.dev',
+    });
+    expect(deploy.versionUploadFrom('{"type":"version-upload","version_id":""}')).toBeNull();
+    expect(deploy.versionUploadFrom('')).toBeNull();
+  });
+
+  it('keeps only the app\'s names in the environment file, never a server secret', () => {
+    const text = deploy.envFileFrom({
+      EXPO_PUBLIC_APP_ENV: 'production',
+      CLERK_JWKS_URL: 'https://clerk.equipara.app/.well-known/jwks.json',
+      PADDLE_PRICE_PRO_MONTH: 'pri_1',
+      HORARIO_INSECURE_DEV_AUTH: '1',
+      SUPABASE_SERVICE_ROLE_KEY: fake('sb', 'secret', 'x'),
+      PADDLE_API_KEY: fake('pdl', 'live', 'apikey', 'x'),
+      PATH: '/usr/bin',
+      GITHUB_TOKEN: 'ghs_x',
+    });
+    expect(deploy.parseDotenv(text)).toEqual({
+      CLERK_JWKS_URL: 'https://clerk.equipara.app/.well-known/jwks.json',
+      EXPO_PUBLIC_APP_ENV: 'production',
+      HORARIO_INSECURE_DEV_AUTH: '1',
+      PADDLE_PRICE_PRO_MONTH: 'pri_1',
+    });
+  });
+
+  it('builds the upload config from wrangler.jsonc: vars, the commit and both custom domains, no secret', () => {
+    const base = fs.readFileSync(path.join(REPO, 'wrangler.jsonc'), 'utf8');
+    const config = deploy.wranglerConfig(base, { ...GOOD, SUPABASE_SERVICE_ROLE_KEY: fake('sb', 'secret', 'x') }, 'a'.repeat(40));
+    expect(config.main).toBe('worker/index.ts');
+    expect(config.vars.NODE_ENV).toBe('production');
+    expect(config.vars.HORARIO_DEPLOY_SHA).toBe('a'.repeat(40));
+    expect(config.vars.EXPO_PUBLIC_APP_ORIGIN).toBe('https://equipara.app');
+    expect(config.vars).not.toHaveProperty('SUPABASE_SERVICE_ROLE_KEY');
+    expect(config.routes).toEqual([
+      { pattern: 'equipara.app', custom_domain: true },
+      { pattern: 'www.equipara.app', custom_domain: true },
+    ]);
+    expect(deploy.wranglerConfig(base, { EXPO_PUBLIC_APP_ORIGIN: 'not a url' }).routes).toBeUndefined();
   });
 });
 
@@ -301,8 +370,8 @@ describe('waitForCommit', () => {
     expect(html.code).toBe(2);
   });
 
-  it('says what to add when the deployment URL is protected', async () => {
-    const result = await deploy.waitForCommit('https://horario-x.vercel.app', SHA, { attempts: 1, intervalMs: 0, fetchImpl: (async () => answer('Authentication Required', 401)) as unknown as typeof fetch, pause });
-    expect(result.detail).toContain('VERCEL_AUTOMATION_BYPASS_SECRET');
+  it('says why when the version URL is refused', async () => {
+    const result = await deploy.waitForCommit('https://abc-equipara.x.workers.dev', SHA, { attempts: 1, intervalMs: 0, fetchImpl: (async () => answer('Authentication Required', 401)) as unknown as typeof fetch, pause });
+    expect(result.detail).toContain('Cloudflare Access');
   });
 });
