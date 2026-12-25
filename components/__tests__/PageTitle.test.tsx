@@ -34,11 +34,11 @@ function routeFiles(dir: string): string[] {
 
 describe('PageTitle', () => {
   it('suffixes the app name', () => {
-    expect(formatPageTitle('Scheduler')).toBe('Scheduler · Horario');
+    expect(formatPageTitle('Scheduler')).toBe('Scheduler · Equipara');
   });
 
   it('falls back to the app name when the screen title is empty', () => {
-    expect(formatPageTitle('  ')).toBe('Horario');
+    expect(formatPageTitle('  ')).toBe('Equipara');
   });
 
   it('renders a single <title> string', () => {
@@ -46,7 +46,7 @@ describe('PageTitle', () => {
     act(() => {
       tree = renderer.create(<PageTitle title="Profile" />);
     });
-    expect(tree?.toJSON()).toMatchObject({ type: 'title', children: ['Profile · Horario'] });
+    expect(tree?.toJSON()).toMatchObject({ type: 'title', children: ['Profile · Equipara'] });
   });
 
   it('is rendered by every route screen', () => {
@@ -84,7 +84,7 @@ describe('PageTitle on a tab that regains focus (F-1)', () => {
   beforeEach(() => {
     savedDocument = g.document;
     g.document = savedDocument ?? { title: '' };
-    g.document.title = 'Analytics · Horario';
+    g.document.title = 'Analytics · Equipara';
   });
   afterEach(() => {
     g.document = savedDocument;
@@ -101,9 +101,9 @@ describe('PageTitle on a tab that regains focus (F-1)', () => {
       );
     });
     // Mounted in the background: the title of the screen in front stays.
-    expect(g.document?.title).toBe('Analytics · Horario');
+    expect(g.document?.title).toBe('Analytics · Equipara');
     act(() => scheduler.focus());
-    expect(g.document?.title).toBe('Scheduler · Horario');
+    expect(g.document?.title).toBe('Scheduler · Equipara');
     act(() => tree?.unmount());
     expect(scheduler.count()).toBe(0);
   });
@@ -117,6 +117,6 @@ describe('PageTitle on a tab that regains focus (F-1)', () => {
         </NavigationContext.Provider>,
       );
     });
-    expect(g.document?.title).toBe('Home · Horario');
+    expect(g.document?.title).toBe('Home · Equipara');
   });
 });

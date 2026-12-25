@@ -257,7 +257,7 @@ if (!AUTH_ENABLED) {
 # Option A: Supabase dashboard → Table Editor → onboarding_progress → RLS Policies
 # Option B: SQL editor or psql
 
-psql "postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres"
+psql "$SUPABASE_DB_URL"   -- the connection string from Supabase > Project Settings > Database
 
 -- Check existing policies
 SELECT policyname, cmd, qual, with_check
@@ -381,8 +381,8 @@ WHERE account_id = 'account-b';  -- different account
 ### Step 4.1 — Identify all your valid origins
 
 List the domains where your app is hosted:
-- Production web: `https://horario.app` (or your actual domain)
-- Staging: `https://staging.horario.app` (if any)
+- Production web: `https://equipara.app` (or your actual domain)
+- Staging: `https://staging.equipara.app` (if any)
 - Local dev: `http://localhost:8081`
 
 ---
@@ -401,8 +401,8 @@ const CORS_HEADERS = {
 
 // After:
 const ALLOWED_ORIGINS = new Set([
-  'https://horario.app',
-  'https://www.horario.app',
+  'https://equipara.app',
+  'https://www.equipara.app',
   process.env.EXPO_PUBLIC_APP_URL ?? '',
   'http://localhost:8081',
   'http://localhost:3000',
@@ -447,10 +447,10 @@ Apply the same fix to `app/api/referrals+api.ts` if it has the same wildcard.
 ```bash
 # Should be allowed (your domain):
 curl -X OPTIONS https://<your-proxy-url> \
-  -H "Origin: https://horario.app" \
+  -H "Origin: https://equipara.app" \
   -H "Access-Control-Request-Method: POST" \
   -v 2>&1 | grep "Access-Control-Allow-Origin"
-# Expected: Access-Control-Allow-Origin: https://horario.app
+# Expected: Access-Control-Allow-Origin: https://equipara.app
 
 # Should be blocked (random domain):
 curl -X OPTIONS https://<your-proxy-url> \

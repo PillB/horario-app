@@ -58,8 +58,8 @@ describe('Paddle setup script', () => {
   });
 
   it('subscribes the webhook to every subscription state change, at the app\'s webhook route', () => {
-    const hook = setup.webhookBody('https://horario.app/');
-    expect(hook.destination).toBe('https://horario.app/api/paddle-webhook');
+    const hook = setup.webhookBody('https://equipara.app/');
+    expect(hook.destination).toBe('https://equipara.app/api/paddle-webhook');
     for (const name of ['created', 'updated', 'activated', 'canceled', 'past_due', 'paused', 'resumed']) {
       expect(hook.subscribed_events).toContain(`subscription.${name}`);
     }

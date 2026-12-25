@@ -209,7 +209,7 @@ export const hi = {
       sectionTitle: 'कर्मचारी प्रबंधन',
       sectionSubtitle: 'सही लोगों को सही शिफ्ट में रखने के लिए कौशल, भूमिका उपयुक्तता और उपलब्धता ट्रैक करें।',
       emptyTitle: 'नीचे अपना पहला कर्मचारी जोड़ें ↓',
-      emptyDesc: 'जिन लोगों का शेड्यूल आप बनाते हैं, उन्हें जोड़ें, फिर वे दिन और समय जोड़ें जब हर व्यक्ति काम कर सकता है। Horario इन दोनों से हफ़्ता भरता है।',
+      emptyDesc: 'जिन लोगों का शेड्यूल आप बनाते हैं, उन्हें जोड़ें, फिर वे दिन और समय जोड़ें जब हर व्यक्ति काम कर सकता है। Equipara इन दोनों से हफ़्ता भरता है।',
       addCardTitle: 'कर्मचारी जोड़ें',
       addCardSubtitle: 'भूमिका और कौशल के साथ कर्मचारी प्रोफाइल बनाएं।',
       nameLabel: 'नाम',
@@ -519,7 +519,7 @@ export const hi = {
   },
 
   auth: {
-    appName: 'Horario',
+    appName: 'Equipara',
     tagline: 'निष्पक्ष शेड्यूल, श्रम कानून के अनुसार जाँचे गए।',
     signIn: {
       title: 'वापस स्वागत है',
@@ -652,7 +652,7 @@ export const hi = {
   },
   overview: {
     step1: {
-      title: 'Horario में आपका स्वागत है',
+      title: 'Equipara में आपका स्वागत है',
       desc: 'यह आपका होम डैशबोर्ड है — एक नज़र में अपनी शेड्यूलिंग स्थिति, आने वाली शिफ्ट और स्टाफिंग अंतराल देखें।',
     },
     step2: {
@@ -678,7 +678,7 @@ export const hi = {
     },
     step2: {
       title: 'उपलब्धता सेट करें',
-      desc: 'Horario को बताएं कि आपके टीम सदस्य कब उपलब्ध हैं — सप्ताह का दिन, प्रारंभ समय और समाप्ति समय।',
+      desc: 'Equipara को बताएं कि आपके टीम सदस्य कब उपलब्ध हैं — सप्ताह का दिन, प्रारंभ समय और समाप्ति समय।',
     },
     step3: {
       title: 'शिफ्ट टेम्पलेट बनाएं',
@@ -686,7 +686,7 @@ export const hi = {
     },
     step4: {
       title: 'अपनी पहली शिफ्ट असाइन करें',
-      desc: 'एक कर्मचारी चुनें, एक टेम्पलेट चुनें, एक तारीख दर्ज करें और प्रकाशित करें। Horario स्वचालित रूप से उपलब्धता और भूमिका मिलान को सत्यापित करता है।',
+      desc: 'एक कर्मचारी चुनें, एक टेम्पलेट चुनें, एक तारीख दर्ज करें और प्रकाशित करें। Equipara स्वचालित रूप से उपलब्धता और भूमिका मिलान को सत्यापित करता है।',
     },
     step5: {
       title: 'मांग का पूर्वानुमान करें',
@@ -746,7 +746,7 @@ export const hi = {
     sectionSubtitle: 'श्रम कानून काम की जगह के अनुसार लागू होते हैं, इसलिए हर स्थान का अपना देश, नियम और समय क्षेत्र होता है।',
     setupTitle: 'यह स्थान कहाँ है?',
     editTitle: 'स्थान संपादित करें',
-    setupIntro: 'पुष्टि करें कि यह स्थान कहाँ है ताकि Horario सही श्रम नियम और समय क्षेत्र लागू करे।',
+    setupIntro: 'पुष्टि करें कि यह स्थान कहाँ है ताकि Equipara सही श्रम नियम और समय क्षेत्र लागू करे।',
     detecting: 'आपका देश पहचाना जा रहा है…',
     detected: 'हमें लगता है कि यह स्थान {country} में है। क्या यह सही है?',
     conflict: 'आपका कनेक्शन {ipCountry} बताता है, लेकिन यह डिवाइस {deviceCountry} पर सेट है। यह स्थान कहाँ है?',
@@ -780,7 +780,7 @@ export const hi = {
     rulesApplied: 'लागू नियम: {name}',
     rulesGeneric: 'सामान्य बुनियादी नियम',
     rulesEu: 'यूरोपीय संघ (कार्य समय निर्देश)',
-    baselineNote: 'Horario के पास इस देश के लिए केवल बुनियादी नियम हैं। उन पर भरोसा करने से पहले उनकी समीक्षा करें।',
+    baselineNote: 'Equipara के पास इस देश के लिए केवल बुनियादी नियम हैं। उन पर भरोसा करने से पहले उनकी समीक्षा करें।',
     save: 'पुष्टि करें और सहेजें',
     saveA11y: 'इस स्थान की पुष्टि करें और सहेजें',
     saveHint: 'इस स्थान का देश, नियम और समय क्षेत्र सहेजता है',
@@ -862,7 +862,7 @@ export const hi = {
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',
     setupTitle: 'Set up a location to check labor rules',
-    setupBody: 'Labor rules depend on where the work happens. Add your business location and Horario will check rest, hours and breaks for each week.',
+    setupBody: 'Labor rules depend on where the work happens. Add your business location and Equipara will check rest, hours and breaks for each week.',
     setupAction: 'Set up a location',
     setupActionHint: 'Opens your profile, where you add business locations',
     citeA11y: 'Source: {source}',

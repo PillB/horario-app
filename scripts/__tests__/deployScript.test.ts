@@ -21,15 +21,15 @@ const GIT_ENV = {
   GIT_CONFIG_NOSYSTEM: '1', HOME: os.tmpdir(),
 };
 
-const pk = `pk_live_${Buffer.from('clerk.horario.app$').toString('base64')}`;
+const pk = `pk_live_${Buffer.from('clerk.equipara.app$').toString('base64')}`;
 const GOOD_ENV = [
   'EXPO_PUBLIC_SUPABASE_URL="https://abcdefghij.supabase.co"',
   `EXPO_PUBLIC_SUPABASE_ANON_KEY="${['sb', 'publishable', 'abc'].join('_')}"`,
   `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY="${pk}"`,
   'EXPO_PUBLIC_APP_ENV="production"',
-  'EXPO_PUBLIC_APP_ORIGIN="https://horario.app"',
-  'CLERK_JWKS_URL="https://clerk.horario.app/.well-known/jwks.json"',
-  'CLERK_AUTHORIZED_PARTIES="https://horario.app"',
+  'EXPO_PUBLIC_APP_ORIGIN="https://equipara.app"',
+  'CLERK_JWKS_URL="https://clerk.equipara.app/.well-known/jwks.json"',
+  'CLERK_AUTHORIZED_PARTIES="https://equipara.app"',
   'SUPABASE_SERVICE_ROLE_KEY=""',
 ].join('\n');
 const HEALTH_OK = { status: 'ok', environment: 'production', commit: null, authConfigured: true, databaseConfigured: true, billing: 'off' };
@@ -99,8 +99,8 @@ beforeEach(() => {
   fs.writeFileSync(path.join(work, 'README.md'), 'app\n');
   // The repository's CSP with the fixture's production Clerk host added, as the owner will (CHG-146: check-env reads it).
   const vercelJson = fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8')
-    .replace('script-src ', 'script-src https://clerk.horario.app ')
-    .replace('connect-src ', 'connect-src https://clerk.horario.app ');
+    .replace('script-src ', 'script-src https://clerk.equipara.app ')
+    .replace('connect-src ', 'connect-src https://clerk.equipara.app ');
   fs.writeFileSync(path.join(work, 'vercel.json'), vercelJson);
   fs.writeFileSync(path.join(bin, 'vercel'), FAKE_VERCEL, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'supabase'), FAKE_SUPABASE, { mode: 0o755 });
@@ -189,7 +189,7 @@ describe('deploy.sh', () => {
   });
 
   it('refuses a broken Production environment before building or migrating', async () => {
-    setEnvFile(GOOD_ENV.replace(pk, `pk_test_${Buffer.from('clerk.horario.app$').toString('base64')}`).replace('"production"', '"preview"'));
+    setEnvFile(GOOD_ENV.replace(pk, `pk_test_${Buffer.from('clerk.equipara.app$').toString('base64')}`).replace('"production"', '"preview"'));
     const result = await run();
     expect(result.code).toBe(1);
     expect(result.err).toContain('2 problem(s)');

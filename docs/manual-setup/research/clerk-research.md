@@ -318,7 +318,7 @@ Clerk is now supported as a Supabase third-party authentication provider. This f
 
 New setup:
 1. In Supabase Dashboard → Authentication → **Third-party Auth** → Add Clerk.
-2. Pass your Clerk domain (e.g., `https://clerk.horario.app`).
+2. Pass your Clerk domain (e.g., `https://clerk.equipara.app`).
 3. Use the standard session token (no template) as the Supabase Bearer token.
 4. **Critical RLS gotcha**: Clerk uses string-based identifiers whereas Supabase uses UUIDs. Since `auth.uid()` returns a UUID, this function cannot be used when accessing Supabase data with Clerk.
 

@@ -526,7 +526,7 @@ function checkNight(pack: RulePack, ctx: EvaluationContext, worker: LaborWorker,
       const assumed = resolveDated(night.window, inBracket[0].date);
       emit({
         rule: 'night.window', verdict: 'review', shiftIds: inBracket.flatMap(ids), cite: night.cite,
-        message: `The employer sets the night period inside ${bracket[0]}–${bracket[1]}. Horario assumes ${assumed[0]}–${assumed[1]}; check the night hours against the period in your work rules.`,
+        message: `The employer sets the night period inside ${bracket[0]}–${bracket[1]}. Equipara assumes ${assumed[0]}–${assumed[1]}; check the night hours against the period in your work rules.`,
       });
     }
   }

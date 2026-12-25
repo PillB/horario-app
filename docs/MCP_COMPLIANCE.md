@@ -42,7 +42,7 @@ Clerk issues JWTs for session authentication. Supabase validates those JWTs usin
 
 ### 1.2 Verify EXPO_PUBLIC_CLERK_FRONTEND_API
 
-The `UpgradeBanner` component derives the billing URL from this variable. Without it the URL falls back to `https://clerk.horario.app/user/billing`.
+The `UpgradeBanner` component derives the billing URL from this variable. Without it the URL falls back to `https://clerk.equipara.app/user/billing`.
 
 1. In the Clerk Dashboard → **API Keys** → copy the **Frontend API URL** (format: `https://YOUR-INSTANCE.clerk.accounts.dev`).
 2. Add it to your Vercel project environment variables (see Section 3) and your local `.env.local`:

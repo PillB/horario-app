@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "horario-app",
-    "slug": "horario-app",
+    "name": "Equipara",
+    "slug": "equipara",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "horarioapp",
+    "scheme": "equipara",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.horario.app",
+      "bundleIdentifier": "app.equipara.mobile",
       "buildNumber": "1",
       "deploymentTarget": "16.0",
       "privacyManifests": {
@@ -18,7 +18,7 @@
       }
     },
     "android": {
-      "package": "com.horario.app",
+      "package": "app.equipara.mobile",
       "minSdkVersion": 24,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",

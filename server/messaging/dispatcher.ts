@@ -33,7 +33,7 @@ type WorkerContactRow = { id: string; name: string; phone: string | null; email:
 
 const empty = (): DispatchSummary => ({ claimed: 0, sent: 0, retrying: 0, failed: 0, errors: [] });
 
-const subjectFor = (t: Translate, kind: OutboxKind): string => t(`outbox.kind.${kind}`) || 'Horario';
+const subjectFor = (t: Translate, kind: OutboxKind): string => t(`outbox.kind.${kind}`) || 'Equipara';
 
 async function recipients(client: SupabaseClient, rows: OutboxRow[]): Promise<Map<string, Recipient> | string> {
   const ids = Array.from(new Set(rows.map((r) => r.worker_id)));

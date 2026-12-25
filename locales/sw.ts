@@ -209,7 +209,7 @@ export const sw = {
       sectionTitle: 'Usimamizi wa wafanyakazi',
       sectionSubtitle: 'Fuatilia ujuzi, ufaafu wa jukumu, na upatikanaji ili kuweka watu wanaofaa kwenye zamu zinazofaa.',
       emptyTitle: 'Ongeza mfanyakazi wako wa kwanza hapa chini ↓',
-      emptyDesc: 'Ongeza watu unaowapangia ratiba, kisha siku na saa ambazo kila mmoja anaweza kufanya kazi. Horario hutumia taarifa hizi mbili kujaza wiki.',
+      emptyDesc: 'Ongeza watu unaowapangia ratiba, kisha siku na saa ambazo kila mmoja anaweza kufanya kazi. Equipara hutumia taarifa hizi mbili kujaza wiki.',
       addCardTitle: 'Ongeza mfanyakazi',
       addCardSubtitle: 'Unda wasifu wa mfanyakazi na jukumu na ujuzi.',
       nameLabel: 'Jina',
@@ -519,7 +519,7 @@ export const sw = {
   },
 
   auth: {
-    appName: 'Horario',
+    appName: 'Equipara',
     tagline: 'Ratiba za haki, zilizokaguliwa kwa sheria ya kazi.',
     signIn: {
       title: 'Karibu tena',
@@ -652,7 +652,7 @@ export const sw = {
   },
   overview: {
     step1: {
-      title: 'Karibu Horario',
+      title: 'Karibu Equipara',
       desc: 'Hii ni dashibodi yako ya Nyumbani — angalia hali yako ya ratiba, zamu zinazokuja, na mapengo ya wafanyakazi kwa mtazamo mmoja.',
     },
     step2: {
@@ -678,7 +678,7 @@ export const sw = {
     },
     step2: {
       title: 'Weka Upatikanaji',
-      desc: 'Mwambie Horario wanachama wako wa timu wanapatikana lini — siku ya wiki, wakati wa kuanza, na wakati wa kumaliza.',
+      desc: 'Mwambie Equipara wanachama wako wa timu wanapatikana lini — siku ya wiki, wakati wa kuanza, na wakati wa kumaliza.',
     },
     step3: {
       title: 'Unda Kiolezo cha Zamu',
@@ -686,7 +686,7 @@ export const sw = {
     },
     step4: {
       title: 'Gawanya Zamu Yako ya Kwanza',
-      desc: 'Chagua mfanyakazi, chagua kiolezo, ingiza tarehe, na uchapisha. Horario hukagua upatikanaji na ulinganifu wa jukumu kiotomatiki.',
+      desc: 'Chagua mfanyakazi, chagua kiolezo, ingiza tarehe, na uchapisha. Equipara hukagua upatikanaji na ulinganifu wa jukumu kiotomatiki.',
     },
     step5: {
       title: 'Tabiri Mahitaji',
@@ -746,7 +746,7 @@ export const sw = {
     sectionSubtitle: 'Sheria za kazi hufuata mahali kazi inapofanyika, kwa hiyo kila eneo lina nchi, sheria na saa za eneo zake.',
     setupTitle: 'Eneo hili liko wapi?',
     editTitle: 'Hariri eneo',
-    setupIntro: 'Thibitisha eneo hili liko wapi ili Horario itumie sheria za kazi na saa za eneo sahihi.',
+    setupIntro: 'Thibitisha eneo hili liko wapi ili Equipara itumie sheria za kazi na saa za eneo sahihi.',
     detecting: 'Inatambua nchi yako…',
     detected: 'Tunadhani eneo hili liko {country}. Je, ni sahihi?',
     conflict: 'Muunganisho wako unaonyesha {ipCountry}, lakini kifaa hiki kimewekwa {deviceCountry}. Eneo hili liko wapi?',
@@ -780,7 +780,7 @@ export const sw = {
     rulesApplied: 'Sheria zinazotumika: {name}',
     rulesGeneric: 'Sheria za msingi za jumla',
     rulesEu: 'Umoja wa Ulaya (Maagizo ya Muda wa Kazi)',
-    baselineNote: 'Horario ina sheria za msingi tu kwa nchi hii. Zikague kabla ya kuzitegemea.',
+    baselineNote: 'Equipara ina sheria za msingi tu kwa nchi hii. Zikague kabla ya kuzitegemea.',
     save: 'Thibitisha na uhifadhi',
     saveA11y: 'Thibitisha na uhifadhi eneo hili',
     saveHint: 'Huhifadhi nchi, sheria na saa za eneo za eneo hili',
@@ -862,7 +862,7 @@ export const sw = {
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',
     setupTitle: 'Set up a location to check labor rules',
-    setupBody: 'Labor rules depend on where the work happens. Add your business location and Horario will check rest, hours and breaks for each week.',
+    setupBody: 'Labor rules depend on where the work happens. Add your business location and Equipara will check rest, hours and breaks for each week.',
     setupAction: 'Set up a location',
     setupActionHint: 'Opens your profile, where you add business locations',
     citeA11y: 'Source: {source}',

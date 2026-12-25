@@ -97,7 +97,7 @@ function readArgs(env, argv) {
   const apiKey = env.PADDLE_API_KEY || '';
   const origin = argv[2] || '';
   if (!/^pdl_(sdbx|live)_apikey_/.test(apiKey)) fail('Set PADDLE_API_KEY to a Paddle API key (pdl_sdbx_apikey_… for the sandbox).');
-  if (!/^https:\/\/[^/]+/.test(origin)) fail('Pass the app origin, for example: node scripts/paddle/setup.js https://horario.app');
+  if (!/^https:\/\/[^/]+/.test(origin)) fail('Pass the app origin, for example: node scripts/paddle/setup.js https://equipara.app');
   const base = apiKey.startsWith('pdl_sdbx_') ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
   return { apiKey, origin, base };
 }

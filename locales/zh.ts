@@ -201,7 +201,7 @@ export const zh = {
       sectionTitle: '员工管理',
       sectionSubtitle: '追踪技能、职位匹配和可用性，将合适的人安排到合适的班次。',
       emptyTitle: '在下方添加您的第一位员工 ↓',
-      emptyDesc: '添加需要排班的人员，再填写每个人可以工作的日期和时间。Horario 会根据这两项信息来排满这一周。',
+      emptyDesc: '添加需要排班的人员，再填写每个人可以工作的日期和时间。Equipara 会根据这两项信息来排满这一周。',
       addCardTitle: '添加员工',
       addCardSubtitle: '创建包含职位和技能的员工档案。',
       nameLabel: '姓名',
@@ -464,7 +464,7 @@ export const zh = {
   },
 
   auth: {
-    appName: 'Horario',
+    appName: 'Equipara',
     tagline: '公平的排班，按劳动法检查。',
     signIn: {
       title: '欢迎回来',
@@ -597,7 +597,7 @@ export const zh = {
   },
   overview: {
     step1: {
-      title: '欢迎使用 Horario',
+      title: '欢迎使用 Equipara',
       desc: '这是您的主页仪表盘 — 一目了然查看排班状态、即将到来的班次和人员缺口。',
     },
     step2: {
@@ -623,7 +623,7 @@ export const zh = {
     },
     step2: {
       title: '设置可用性',
-      desc: '告知Horario您的团队成员何时可用 — 一周中的某天、开始时间和结束时间。',
+      desc: '告知Equipara您的团队成员何时可用 — 一周中的某天、开始时间和结束时间。',
     },
     step3: {
       title: '创建班次模板',
@@ -631,7 +631,7 @@ export const zh = {
     },
     step4: {
       title: '分配您的第一个班次',
-      desc: '选择员工、选择模板、输入日期并发布。Horario自动验证可用性和角色匹配。',
+      desc: '选择员工、选择模板、输入日期并发布。Equipara自动验证可用性和角色匹配。',
     },
     step5: {
       title: '预测需求',
@@ -691,7 +691,7 @@ export const zh = {
     sectionSubtitle: '劳动法规以工作地点为准，因此每个地点都有自己的国家、规则和时区。',
     setupTitle: '这个地点在哪里？',
     editTitle: '编辑地点',
-    setupIntro: '请确认这个地点的位置，以便 Horario 应用正确的劳动规则和时区。',
+    setupIntro: '请确认这个地点的位置，以便 Equipara 应用正确的劳动规则和时区。',
     detecting: '正在检测你的国家…',
     detected: '我们认为这个地点位于{country}。对吗？',
     conflict: '你的网络连接显示为{ipCountry}，但此设备设置为{deviceCountry}。这个地点在哪里？',
@@ -725,7 +725,7 @@ export const zh = {
     rulesApplied: '适用规则：{name}',
     rulesGeneric: '通用基础规则',
     rulesEu: '欧盟（工作时间指令）',
-    baselineNote: 'Horario 对该国家只有基础规则。依赖之前请先核对。',
+    baselineNote: 'Equipara 对该国家只有基础规则。依赖之前请先核对。',
     save: '确认并保存',
     saveA11y: '确认并保存此地点',
     saveHint: '保存此地点的国家、规则和时区',
@@ -807,7 +807,7 @@ export const zh = {
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',
     setupTitle: 'Set up a location to check labor rules',
-    setupBody: 'Labor rules depend on where the work happens. Add your business location and Horario will check rest, hours and breaks for each week.',
+    setupBody: 'Labor rules depend on where the work happens. Add your business location and Equipara will check rest, hours and breaks for each week.',
     setupAction: 'Set up a location',
     setupActionHint: 'Opens your profile, where you add business locations',
     citeA11y: 'Source: {source}',

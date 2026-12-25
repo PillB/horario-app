@@ -45,7 +45,7 @@ Repository variables (Settings > Secrets and variables > Actions > Variables):
 
 | Variable | Value |
 | --- | --- |
-| `HORARIO_PRODUCTION_URL` | your live site, like `https://horario.app` |
+| `HORARIO_PRODUCTION_URL` | your live site, like `https://equipara.app` |
 | `HORARIO_ALLOW_TEST_KEYS` | optional: `1` to launch on Clerk and Paddle test keys on purpose |
 | `HORARIO_DEPLOY_ENABLED` | `true`, **set last**, once everything else here is done |
 
@@ -59,7 +59,7 @@ Config:
 - `EXPO_PUBLIC_SUPABASE_ANON_KEY`: the anon (publishable) key, never the service key
 - `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`: `pk_live_...`
 - `EXPO_PUBLIC_APP_ENV`: `production`
-- `EXPO_PUBLIC_APP_ORIGIN`: your live site, like `https://horario.app`
+- `EXPO_PUBLIC_APP_ORIGIN`: your live site, like `https://equipara.app`
 - `EXPO_PUBLIC_SECURE_PROXY_URL`: optional; if set, `<origin>/api/secure-proxy`
 - `CLERK_JWKS_URL`: `https://clerk.<your domain>/.well-known/jwks.json`
 - `CLERK_AUTHORIZED_PARTIES`: your origin, comma-separated if there are more
@@ -93,7 +93,7 @@ Also in Settings > Environments > `production`: Deployment branches "Selected br
 
 ## Where it stands (checked 2026-12-12)
 
-No Horario deployment exists yet. `horario.app` and `horario-app.vercel.app` belong to someone else (the second serves an unrelated app), so the examples on this page are the shape of an address, not a live site. Nothing has been created in Vercel, Supabase production or Clerk production for this repository as far as the repository can tell: GitHub shows no Vercel deployment for any commit, and the `deploy` job has been skipped on every run because `HORARIO_DEPLOY_ENABLED` is unset. The dev Supabase project exists (`migrate.yml` migrates it on every merge).
+No deployment exists yet. The product's domains are `equipara.app` (main) and `equipara.dev` (redirect only), bought 2026-12-12 through Cloudflare and without DNS records so far; their setup is `SETUP_DOMAINS.md`. `horario.app`, `equipara.com` and `horario-app.vercel.app` belong to someone else (the last serves an unrelated app), and `deployment.js check-env` refuses them (CHG-152). Nothing has been created in Vercel, Supabase production or Clerk production for this repository as far as the repository can tell: GitHub shows no Vercel deployment for any commit, and the `deploy` job has been skipped on every run because `HORARIO_DEPLOY_ENABLED` is unset. The dev Supabase project exists (`migrate.yml` migrates it on every merge).
 
 So the first deploy needs, in this order:
 

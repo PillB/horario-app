@@ -63,7 +63,7 @@ const sign = (body: string, ts = Math.floor(Date.now() / 1000), secret = SECRET)
 
 const post = (route: Route, body: string, signature: string | null) =>
   route.POST(
-    new Request('https://horario.app/api/paddle-webhook', {
+    new Request('https://equipara.app/api/paddle-webhook', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(signature ? { 'Paddle-Signature': signature } : {}) },
       body,

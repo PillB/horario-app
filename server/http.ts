@@ -6,7 +6,7 @@
 // is echoed back only when it matches, preventing cross-origin data leaks.
 const allowedOrigins = (): Set<string> => {
   const origins = [
-    process.env.EXPO_PUBLIC_APP_ORIGIN, // e.g. https://horario.app
+    process.env.EXPO_PUBLIC_APP_ORIGIN, // e.g. https://equipara.app
     process.env.EXPO_PUBLIC_SECURE_PROXY_URL?.startsWith('http')
       ? new URL(process.env.EXPO_PUBLIC_SECURE_PROXY_URL).origin
       : undefined,

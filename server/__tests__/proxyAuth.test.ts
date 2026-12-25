@@ -118,22 +118,22 @@ describe('proxy authentication', () => {
   });
 
   it('enforces the azp allow-list when configured', async () => {
-    process.env.CLERK_AUTHORIZED_PARTIES = 'https://horario.app';
+    process.env.CLERK_AUTHORIZED_PARTIES = 'https://equipara.app';
     const auth = loadAuth();
     expect((await auth.authenticate(request(signToken('u', { claims: { azp: 'https://evil.example' } })))).ok).toBe(false);
-    expect((await auth.authenticate(request(signToken('u', { claims: { azp: 'https://horario.app' } })))).ok).toBe(true);
+    expect((await auth.authenticate(request(signToken('u', { claims: { azp: 'https://equipara.app' } })))).ok).toBe(true);
   });
 
   it('rejects a browser token without azp once the allow-list is set; native may omit it', async () => {
-    process.env.CLERK_AUTHORIZED_PARTIES = 'https://horario.app';
+    process.env.CLERK_AUTHORIZED_PARTIES = 'https://equipara.app';
     const auth = loadAuth();
-    expect((await auth.authenticate(request(signToken('u'), undefined, 'https://horario.app'))).ok).toBe(false);
+    expect((await auth.authenticate(request(signToken('u'), undefined, 'https://equipara.app'))).ok).toBe(false);
     expect((await auth.authenticate(request(signToken('u')))).ok).toBe(true);
   });
 
   it.each(['VERCEL_ENV', 'EXPO_PUBLIC_APP_ENV'])('requires the azp allow-list in production (%s)', async (key) => {
     process.env[key] = 'production';
-    const result = await loadAuth().authenticate(request(signToken('u', { claims: { azp: 'https://horario.app' } })));
+    const result = await loadAuth().authenticate(request(signToken('u', { claims: { azp: 'https://equipara.app' } })));
     expect(result).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
   });
 
@@ -303,11 +303,11 @@ describe('secure proxy route', () => {
   );
 
   it('answers CORS preflight only for allowed origins', () => {
-    process.env.EXPO_PUBLIC_APP_ORIGIN = 'https://horario.app';
+    process.env.EXPO_PUBLIC_APP_ORIGIN = 'https://equipara.app';
     const route = loadRoute();
-    const allowed = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'https://horario.app' } }));
+    const allowed = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'https://equipara.app' } }));
     const denied = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }));
-    expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe('https://horario.app');
+    expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe('https://equipara.app');
     // CHG-146: no Allow-Origin at all for a refused origin; "null" would admit a sandboxed iframe.
     expect(denied.headers.get('Access-Control-Allow-Origin')).toBeNull();
     const nullOrigin = route.OPTIONS(new Request('http://localhost/api/secure-proxy', { method: 'OPTIONS', headers: { origin: 'null' } }));
