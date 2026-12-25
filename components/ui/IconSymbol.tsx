@@ -3,10 +3,10 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { SymbolWeight, SymbolViewProps } from 'expo-symbols';
 import { ComponentProps } from 'react';
-import { OpaqueColorValue, type StyleProp, type TextStyle } from 'react-native';
+import { type ColorValue, type OpaqueColorValue, type StyleProp, type TextStyle } from 'react-native';
 
 type IconMapping = Partial<
-  Record<SymbolViewProps['name'], ComponentProps<typeof MaterialIcons>['name']>
+  Record<Extract<SymbolViewProps['name'], string>, ComponentProps<typeof MaterialIcons>['name']>
 >;
 /**
  * Only names that have a Material mapping. `satisfies` (not `as`) keeps the
@@ -45,9 +45,13 @@ export function IconSymbol({
 }: {
   name: IconSymbolName;
   size?: number;
-  color: string | OpaqueColorValue;
+  color: ColorValue;
   style?: StyleProp<TextStyle>;
   weight?: SymbolWeight;
 }) {
-  return <MaterialIcons color={color} size={size} name={MAPPING[name]} style={style} />;
+  // The tab bar passes a ColorValue (React Native 0.88 types include a processed number and null);
+  // vector-icons takes a string or a platform colour. Our theme colours are strings.
+  const iconColor: string | OpaqueColorValue | undefined =
+    typeof color === 'number' || color === null ? undefined : color;
+  return <MaterialIcons color={iconColor} size={size} name={MAPPING[name]} style={style} />;
 }

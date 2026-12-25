@@ -98,7 +98,7 @@ const expectedIssuer = (jwksUrl: string): string | null => {
 const authorizedParties = (): Set<string> | null => {
   const raw = process.env.CLERK_AUTHORIZED_PARTIES;
   if (!raw) return null;
-  const parties = raw.split(',').map((p) => p.trim()).filter(Boolean);
+  const parties = raw.split(',').map((p: string) => p.trim()).filter(Boolean);
   return parties.length ? new Set(parties) : null;
 };
 

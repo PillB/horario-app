@@ -11,7 +11,7 @@
  * title itself each time it gains focus. Outside a navigator (tests, a screen
  * rendered alone) there is no focus to follow and only <Head> applies.
  */
-import { NavigationContext } from '@react-navigation/native';
+import { NavigationContext } from 'expo-router/react-navigation';
 import Head from 'expo-router/head';
 import React, { useContext, useEffect } from 'react';
 

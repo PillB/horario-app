@@ -24,7 +24,7 @@ import React, {
   useReducer,
   useRef,
 } from 'react';
-import type { View } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@ type TourAction =
   | { type: 'SET_HAS_COMPLETED'; payload: boolean }
   | { type: 'TAKE_SAMPLE_DATA_OFFER' };
 
-export type TourTargetRef = React.RefObject<View | null>;
+export type TourTargetRef = React.RefObject<ViewInstance | null>;
 
 type WelcomeTourContextValue = TourState & {
   /** The picker has never been shown on this device and should open once the visitor is in the app. */

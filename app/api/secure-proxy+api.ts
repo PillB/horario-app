@@ -2093,7 +2093,7 @@ function rowToSubscription(row: Record<string, unknown>) {
 /** Clerk user ids allowed to grant plans, from the server-only env var. */
 const isPlatformAdmin = (ctx: AuthContext): boolean =>
   !ctx.insecureDev
-    ? (process.env.HORARIO_PLATFORM_ADMIN_USER_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean).includes(ctx.userId)
+    ? (process.env.HORARIO_PLATFORM_ADMIN_USER_IDS ?? '').split(',').map((id: string) => id.trim()).filter(Boolean).includes(ctx.userId)
     : process.env.HORARIO_DEV_PLATFORM_ADMIN === '1';
 
 async function getSubscription(client: SupabaseClient, ctx: AuthContext): Promise<Result> {
