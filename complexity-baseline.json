@@ -1,26 +1,74 @@
 {
-  "ceiling": 15,
-  "note": "Functions above the ceiling when the gate was added (CHG-103). Entries may only go down or disappear; see scripts/complexity/gate.js.",
+  "ceiling": 10,
+  "note": "Functions above the ceiling when the gate was added at 15 (CHG-103) or the ceiling was lowered to 10 (CHG-166). Entries may only go down or disappear; see scripts/complexity/gate.js.",
   "functions": {
+    "app/(auth)/sign-in.tsx": {
+      "resolveClerkError": 11
+    },
     "app/(auth)/sign-up.tsx": {
       "SignUpScreen": 17
+    },
+    "app/(tabs)/explore.tsx": {
+      "AnalyticsScreen": 14
     },
     "app/(tabs)/index.tsx": {
       "HomeScreen": 24
     },
     "app/(tabs)/profile.tsx": {
-      "ProfileScreen": 20
+      "ProfileScreen": 20,
+      "useUserInfoAuth": 11
     },
     "app/(tabs)/scheduler.tsx": {
       "SchedulerScreen": 24
     },
+    "app/admin.tsx": {
+      "AdminScreen": 11
+    },
+    "app/api/paddle-webhook+api.ts": {
+      "readEnvelope": 12
+    },
+    "app/api/referrals+api.ts": {
+      "POST": 14,
+      "handleCreate": 14
+    },
     "app/api/secure-proxy+api.ts": {
+      "addAvailabilitySlots": 13,
+      "addRosterShifts": 14,
+      "addShiftTemplates": 12,
       "adminGrantEntitlement": 20,
+      "applyAutoAssignRun": 13,
+      "attendanceAnswer": 11,
+      "dbFailure": 11,
       "dispatch": 29,
+      "dispatchStaff": 14,
+      "dispatchTeam": 14,
       "forecastHistory": 17,
+      "handlePost": 15,
+      "importWorkers": 15,
       "listForecastSignals": 16,
+      "listOverrideTargets": 14,
+      "readTimeOff": 13,
+      "setShiftsStatus": 15,
       "updateOrInsert": 16,
-      "uploadPosSales": 18
+      "uploadPosSales": 18,
+      "upsertLocation": 15,
+      "upsertRosterShift": 12
+    },
+    "components/InfoTooltip.tsx": {
+      "InfoTooltip": 13
+    },
+    "components/PricingModal.tsx": {
+      "PricingModal": 14,
+      "map callback": 14
+    },
+    "components/ProfileAchievements.tsx": {
+      "map callback": 13
+    },
+    "components/ShiftMessageActions.tsx": {
+      "ShiftMessageActions": 13
+    },
+    "components/StreakCounter.tsx": {
+      "StreakCounter": 14
     },
     "components/SyncStatusBar.tsx": {
       "SyncStatusBar": 31
@@ -28,24 +76,74 @@
     "components/TeamInviteModal.tsx": {
       "TeamInviteModal": 18
     },
+    "components/TourSpotlight.tsx": {
+      "TourSpotlight": 14
+    },
+    "components/analytics/InsightsPanel.tsx": {
+      "InsightsPanel": 14
+    },
+    "components/locations/LocationHistoryList.tsx": {
+      "formatHistoryValue": 13
+    },
     "components/locations/LocationSetupCard.tsx": {
-      "LocationSetupCard": 47
+      "LocationSetupCard": 47,
+      "handleSave (useCallback)": 14
     },
     "components/locations/LocationsManager.tsx": {
       "LocationsManager": 17
     },
+    "components/requests/MyRequestsCard.tsx": {
+      "MyShiftRow": 11,
+      "then callback": 11
+    },
+    "components/requests/StaffRequestsPanel.tsx": {
+      "StaffRequestsView": 13
+    },
+    "components/scheduler/AdvancedControls.tsx": {
+      "AdvancedControls": 13
+    },
+    "components/scheduler/ChangePerson.tsx": {
+      "Body": 11
+    },
+    "components/scheduler/DemandFitCard.tsx": {
+      "WeekFit": 12
+    },
     "components/scheduler/DemandSection.tsx": {
       "DemandSection": 35,
+      "map callback": 15,
       "parsePosPreview (useCallback)": 16
     },
     "components/scheduler/PosUploadSection.tsx": {
       "parseCsv": 23
     },
     "components/scheduler/RosterSection.tsx": {
-      "RosterSection": 18
+      "RosterSection": 18,
+      "sort callback": 11
+    },
+    "components/scheduler/SectionNav.tsx": {
+      "map callback": 13
     },
     "components/scheduler/ShiftTemplateSection.tsx": {
       "ShiftTemplateSection": 25
+    },
+    "components/scheduler/TeamTools.tsx": {
+      "TeamTools": 14
+    },
+    "components/scheduler/TemplateIdPicker.tsx": {
+      "TemplateIdPicker": 15
+    },
+    "components/scheduler/TimezoneBar.tsx": {
+      "TimezoneBar": 12
+    },
+    "components/scheduler/WeekActions.tsx": {
+      "WeekActions": 14
+    },
+    "components/scheduler/WeekCalendar.tsx": {
+      "ShiftChip": 13,
+      "WeekCalendar": 11
+    },
+    "components/scheduler/WorkerIdPicker.tsx": {
+      "WorkerIdPicker": 13
     },
     "components/scheduler/WorkerSection.tsx": {
       "WorkerSection": 20
@@ -53,67 +151,272 @@
     "contexts/WelcomeTourContext.tsx": {
       "tourReducer": 17
     },
+    "e2e/explore.spec.ts": {
+      "test callback": 13
+    },
+    "e2e/flows.spec.ts": {
+      "readProfile": 12
+    },
+    "e2e/sweep.spec.ts": {
+      "pressOne": 12
+    },
+    "hooks/__tests__/hardcodedText.test.ts": {
+      "visit": 11
+    },
+    "hooks/useAnalytics.ts": {
+      "load (useCallback)": 12
+    },
+    "hooks/useAvailabilityGrid.ts": {
+      "buildSummary": 14
+    },
+    "hooks/useCapacityForecast.ts": {
+      "computeBurnoutRisks": 13,
+      "load (useCallback)": 14,
+      "projectCapacityTrend": 14
+    },
     "hooks/useCompliance.ts": {
       "evaluateCompliance": 29
     },
+    "hooks/useDemandAnalysis.ts": {
+      "buildExplanationFactors": 12
+    },
+    "hooks/useDemandForecast.ts": {
+      "triggerForecast (useCallback)": 13
+    },
+    "hooks/useHoursReport.ts": {
+      "loadHoursData": 14
+    },
+    "hooks/useJurisdictionSuggestion.ts": {
+      "suggestJurisdiction": 13
+    },
+    "hooks/useLeaderInsights.ts": {
+      "generateTacticalRecommendations": 13
+    },
+    "hooks/useLiveRosterSummary.ts": {
+      "load (useCallback)": 12
+    },
+    "hooks/usePersistedList.ts": {
+      "write (useCallback)": 14
+    },
+    "hooks/useRoster.ts": {
+      "addShifts (useCallback)": 12
+    },
     "hooks/useSchedulerHandlers.ts": {
+      "handleAddWorker (useCallback)": 14,
       "handleFallbackSubmit (useCallback)": 17,
-      "handleShiftSubmit (useCallback)": 35
+      "handleShiftSubmit (useCallback)": 35,
+      "handleTargetSubmit (useCallback)": 14,
+      "readTemplateForm": 11,
+      "runAutoAssignFor (useCallback)": 13,
+      "useSchedulerHandlers": 13
+    },
+    "hooks/useSchedulerInsights.ts": {
+      "insights (useMemo)": 13
+    },
+    "hooks/useStreak.ts": {
+      "computeNextStreak": 15
     },
     "hooks/useSubscription.ts": {
       "useMemo callback": 25
     },
+    "hooks/useTeamSetup.ts": {
+      "bulkImportWorkers (useCallback)": 15,
+      "readTeamRow": 13
+    },
+    "hooks/useWorkers.ts": {
+      "toStoredWorker": 11
+    },
+    "scripts/__tests__/checkIssue.test.ts": {
+      "fetchImpl": 14
+    },
+    "scripts/benchmark/autoAssign.bench.test.ts": {
+      "test callback": 12
+    },
+    "scripts/ci/mutationShards.js": {
+      "main": 14
+    },
+    "scripts/complexity/gate.js": {
+      "collect": 14,
+      "compare": 12,
+      "main": 12
+    },
+    "scripts/deploy/deployment.js": {
+      "checkCsp": 12,
+      "checkHealth": 11,
+      "checkOrigin": 12,
+      "versionUploadFrom": 11,
+      "waitForCommit": 12
+    },
+    "scripts/testing/drift.js": {
+      "run": 11
+    },
+    "server/appEvents.ts": {
+      "checkEvent": 14
+    },
+    "server/billing.ts": {
+      "changeSubscription": 15,
+      "createBillingPortalSession": 12,
+      "createCheckoutSession": 13
+    },
+    "server/http.ts": {
+      "readJsonBody": 11
+    },
+    "server/messaging/dispatcher.ts": {
+      "dispatchOutbox": 13
+    },
+    "server/messaging/outboxActions.ts": {
+      "listOutbox": 11
+    },
+    "server/paddle.ts": {
+      "paddleApi": 14,
+      "planItemOf": 11,
+      "readPaddleConfig": 13,
+      "subscriptionFieldsFromEvent": 13,
+      "verifyPaddleSignature": 14
+    },
+    "server/plans.ts": {
+      "insertWithinLimit": 15,
+      "planGate": 13,
+      "resolvePlan": 13,
+      "restoreWithinLimit": 14,
+      "subscriptionCandidate": 13
+    },
     "server/proxyAuth.ts": {
+      "authenticate": 14,
       "verifyClerkToken": 18
+    },
+    "server/sharedRateLimit.ts": {
+      "hitSharedLimit": 15
     },
     "services/__tests__/shiftAssigner.fuzz.test.ts": {
       "checkInvariants": 20,
-      "it callback": 17
+      "forEach callback": 14,
+      "it callback": 14,
+      "it callback#2": 17,
+      "legal": 13
     },
     "services/analyticsTransport.ts": {
+      "_attemptDeliver": 12,
       "_flush": 24
     },
     "services/demandForecast.ts": {
+      "generateDemandForecast": 11,
       "generateStatisticalForecast": 19
     },
     "services/forecastEngine.ts": {
+      "computeTrend": 12,
       "map callback": 31
+    },
+    "services/forecasting/models.ts": {
+      "searchParams": 15
+    },
+    "services/forecasting/selection.ts": {
+      "backtest": 12,
+      "forecastSeries": 14
     },
     "services/forecasting/statisticalForecast.ts": {
       "buildRoleSeries": 24
+    },
+    "services/labor/__tests__/packIntegrity.test.ts": {
+      "findingProblems": 11
+    },
+    "services/labor/assignerConstraints.ts": {
+      "overtimeLimits": 15
     },
     "services/labor/engine.ts": {
       "checkBreaks": 21,
       "checkDaily": 26,
       "checkMinors": 49,
       "checkNight": 26,
+      "checkNotice": 15,
       "checkRest": 33,
       "checkWeekly": 44
+    },
+    "services/labor/jurisdictions.ts": {
+      "resolveJurisdiction": 11
+    },
+    "services/labor/laborCost.ts": {
+      "groupShifts": 11,
+      "priceFinding": 15
     },
     "services/labor/overrides.ts": {
       "applyOverrides": 22,
       "packLimitFor": 19,
       "parseOverride": 23
     },
+    "services/labor/sourceDrift.ts": {
+      "driftReport": 13
+    },
+    "services/logger.ts": {
+      "write": 11
+    },
     "services/optimizer/assignmentModel.ts": {
       "buildAssignmentModel": 24
+    },
+    "services/optimizer/overtimeRows.ts": {
+      "days": 11
     },
     "services/optimizer/shiftOptimizer.ts": {
       "optimizeAssignments": 17
     },
+    "services/optimizer/weeklyRestRows.ts": {
+      "restHourRows": 14
+    },
+    "services/overtimeLimits.ts": {
+      "breaksOvertimeCap": 15,
+      "overtimeLoads": 13
+    },
+    "services/shiftAssigner.ts": {
+      "assignShifts": 14,
+      "limitBroken": 13,
+      "workerCoversInterval": 12
+    },
     "services/syncQueue.ts": {
-      "_flush": 21
+      "_executeOperation": 12,
+      "_flush": 21,
+      "_isSyncOperation": 12
+    },
+    "utils/attendanceValidation.ts": {
+      "correctionTimes": 11
+    },
+    "utils/businessLimits.ts": {
+      "checkBusinessLimits": 11
+    },
+    "utils/demandFit.ts": {
+      "weekDemandFit": 13
+    },
+    "utils/hoursReport.ts": {
+      "buildHoursReport": 12
     },
     "utils/locationValidation.ts": {
       "validateLocationInput": 34
+    },
+    "utils/posForecasting.ts": {
+      "forecastDemandFromPOSMultiRole": 14
+    },
+    "utils/postingHabit.ts": {
+      "noticeGoalFor": 14
     },
     "utils/schedulerValidators.ts": {
       "validateAvailabilitySubmission": 32,
       "validateShiftReadiness": 21
     },
     "utils/schedulingValidation.ts": {
+      "readBreak": 14,
       "validateDemandTargetInput": 21,
-      "validateRosterShiftInput": 20
+      "validateRosterShiftInput": 20,
+      "validateShiftTemplateInput": 14,
+      "validateWorkerInput": 13
+    },
+    "utils/staffRequests.ts": {
+      "swapEvents": 15,
+      "validateTimeOffRequestInput": 11
+    },
+    "utils/weekShare.ts": {
+      "buildWeekShareText": 11
+    },
+    "utils/workerContactValidation.ts": {
+      "validateWorkerContact": 11
     }
   }
 }
