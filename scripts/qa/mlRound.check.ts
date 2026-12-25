@@ -24,6 +24,7 @@ import { buildAssignmentModel, scoreSchedule } from '@/services/optimizer/assign
 import { optimizeAssignments } from '@/services/optimizer/shiftOptimizer';
 
 import { greedyWeek, makeCase, solver } from '../benchmark/cases';
+import { readIfPresent } from './files';
 import { checkClaims, nextRound, parseLedger, passChance, solverFailures, type ForecastRow, type RoundRecord, type SolverCase } from './ledger';
 import { renderHtml, renderMarkdown } from './report';
 
@@ -42,7 +43,7 @@ const sha = () => {
 };
 
 test('six-hourly QA round: forecaster and solver on fresh seeds', async () => {
-  const records = fs.existsSync(LEDGER) ? parseLedger(fs.readFileSync(LEDGER, 'utf8')) : [];
+  const records = parseLedger(readIfPresent(LEDGER) ?? '');
   const { round, seedOffset } = nextRound(records);
 
   const forecast: ForecastRow[] = [];

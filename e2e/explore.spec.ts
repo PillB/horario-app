@@ -17,6 +17,7 @@ import * as path from 'path';
 import { expect, test, type Page } from '@playwright/test';
 
 import { controlKey, HOSTILE_INPUTS, NEVER_PRESS, pickControl, seededRandom, textProblems, type Control } from '../scripts/qa/explore';
+import { readIfPresent } from '../scripts/qa/files';
 import { open } from './helpers';
 import { seedAccount } from './seedAccount';
 
@@ -77,7 +78,7 @@ const boundaryShown = (page: Page) => page.getByText(/Something went wrong/i).fi
 test('explore the app with hostile input and check every step', async ({ page, request }) => {
   await seedAccount(request);
   const random = seededRandom(SEED);
-  const touched: Record<string, number> = fs.existsSync(COVERAGE) ? JSON.parse(fs.readFileSync(COVERAGE, 'utf8')) : {};
+  const touched: Record<string, number> = JSON.parse(readIfPresent(COVERAGE) ?? '{}');
   const before = Object.keys(touched).length;
   const findings: Finding[] = [];
   const typed: string[] = [];
