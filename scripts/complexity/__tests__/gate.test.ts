@@ -78,13 +78,17 @@ describe('complexity gate: measuring', () => {
   }, 30000);
 });
 
+it('the ceiling is at most 10: raising it needs the owner’s written approval (AGENTS.md §4)', () => {
+  expect(gate.CEILING).toBeLessThanOrEqual(10);
+});
+
 describe('complexity gate: ratchet', () => {
   const current = { 'a.ts': { big: { complexity: 20, line: 3 } } };
 
   it('fails a new function above the ceiling and says what to do', () => {
     const { failures } = gate.compare(current, {});
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toMatch(/^a\.ts:3 big: complexity 20 is above the ceiling of 15\. Split it/);
+    expect(failures[0]).toMatch(/^a\.ts:3 big: complexity 20 is above the ceiling of 10\. Split it/);
   });
 
   it('fails a baselined function that grew, naming both numbers', () => {
