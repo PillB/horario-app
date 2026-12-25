@@ -1,0 +1,35 @@
+// Cloudflare Workers config for Equipara (CHG-155). Build first (`npx expo export -p web`).
+// scripts/deploy/deploy.sh uploads with a copy of this file that adds the Production variables
+// and the custom domains (deployment.js wrangler-config); secrets are Worker secrets.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "equipara",
+  "main": "worker/index.ts",
+  // Only the server output is uploaded as modules: with the repository root as base, wrangler's
+  // default rules also took node_modules' .bin and .wasm files (17.7 MB).
+  "base_dir": "dist/server",
+  "compatibility_date": "2026-12-01",
+  // async_hooks (AsyncLocalStorage in expo-server and server/observability.ts), node:crypto and
+  // Buffer; process.env is filled from vars and secrets on this compatibility date.
+  "compatibility_flags": ["nodejs_compat"],
+  "find_additional_modules": true,
+  "preserve_file_names": true,
+  "rules": [
+    { "type": "CommonJS", "globs": ["**/*.js"], "fallthrough": false },
+    // Only the export's own files: a wider glob would turn worker/headers.json into text.
+    { "type": "Text", "globs": ["**/*.html", "_expo/*.json"], "fallthrough": false }
+  ],
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  // The server code treats NODE_ENV=production as a production build (insecure dev auth refused,
+  // /api/health says production); workerd sets no NODE_ENV of its own.
+  "vars": { "NODE_ENV": "production" },
+  "observability": { "enabled": true },
+  // No public workers.dev address for production; each uploaded version gets its own URL for
+  // the deploy's smoke check before it takes traffic.
+  "workers_dev": false,
+  "preview_urls": true
+}

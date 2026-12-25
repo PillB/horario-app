@@ -31,7 +31,7 @@
 | Tests | Jest + jest-expo, react-test-renderer |
 | Lint | ESLint with eslint-config-expo |
 | Icons | @expo/vector-icons + expo-symbols |
-| Animations | react-native-reanimated 3, expo-haptics |
+| Animations | react-native-reanimated 4 (react-native-worklets), expo-haptics |
 | Auto-assign solver | HiGHS via npm `highs` 1.15.3 (MIT, single-threaded WebAssembly, web Worker only) |
 
 ---
@@ -80,7 +80,7 @@ Client (Expo App)
       └── onboarding_progress, workers, roster, …
 
 Location setup (components/locations/LocationSetupCard.tsx)
-  → GET app/api/geo-hint+api.ts  (echoes validated x-vercel-ip-* headers; all null in local dev)
+  → GET app/api/geo-hint+api.ts  (echoes validated x-equipara-ip-* headers the Worker sets from Cloudflare's request.cf; all null in local dev)
   + expo-localization device region / time zone
   → suggestion only; the user confirms → upsertLocation (server re-checks the jurisdiction)
 ```
@@ -128,7 +128,7 @@ Location setup (components/locations/LocationSetupCard.tsx)
 | Multi-tenant support | Working | Tenant = Clerk org id, else user id; enforced in the proxy and by RLS (`20261018000001_tenant_isolation.sql`) — re-verified 2026-10-18 |
 | Date/time picker components | Missing | Raw text inputs only |
 | Error boundaries | Partial | ErrorBoundary used in `app/_layout.tsx` and some screens |
-| CI/CD pipeline | Working | `ci.yml` (typecheck, lint, tests, web export, local-Supabase RLS + isolation tests, Playwright browser tests, forecast evaluation and solver benchmark, mutation score, run only when the change can move the score, on a PR its changes and on main everything since the last green commit, `scripts/ci/mutationScope.js`, CHG-130 / CHG-133; node_modules restored from the Actions cache by `.github/actions/node-deps` (exact lockfile key, deploy.yml keeps a clean `npm ci`); every job has a timeout, guarded with the other runner-time rules by `scripts/__tests__/workflowBudget.test.ts`, CHG-133); `security.yml` (CodeQL, gitleaks, CHG-115); `migrate.yml` (dev on merge, prod manual); `deploy.yml` off until `HORARIO_DEPLOY_ENABLED` (no deployment exists yet; the product's domains equipara.app and equipara.dev were bought 2026-12-12 on Cloudflare, no records yet, owner steps `docs/manual-setup/SETUP_DOMAINS.md`; horario.app, equipara.com and horario-app.vercel.app are others' and `check-env` refuses them, CHG-152; first-deploy order and the Mac paste block in `docs/manual-setup/DEPLOY_PRODUCTION.md`, `scripts/deploy/deploy-interactive.sh`, CHG-135); weekly `labor-drift.yml` and `mutation-core.yml` each open or update one `scheduled-check` issue when they fail and close it when they pass (`scripts/ci/checkIssue.js`, CHG-132) |
+| CI/CD pipeline | Working | `ci.yml` (typecheck, lint, tests, web export, local-Supabase RLS + isolation tests, Playwright browser tests, forecast evaluation and solver benchmark, mutation score, run only when the change can move the score, on a PR its changes and on main everything since the last green commit, `scripts/ci/mutationScope.js`, CHG-130 / CHG-133; node_modules restored from the Actions cache by `.github/actions/node-deps` (exact lockfile key, deploy.yml keeps a clean `npm ci`); every job has a timeout, guarded with the other runner-time rules by `scripts/__tests__/workflowBudget.test.ts`, CHG-133); `security.yml` (CodeQL, gitleaks, CHG-115); `migrate.yml` (dev on merge, prod manual); `deploy.yml` off until `HORARIO_DEPLOY_ENABLED` (no deployment exists yet; host Cloudflare Workers, Worker `equipara` in account `horario`: `wrangler.jsonc`, `worker/`, versions uploaded and checked before `versions deploy`, CHG-155; the product's domains equipara.app and equipara.dev were bought 2026-12-12 on Cloudflare, DNSSEC on, equipara.dev redirects and sends no mail, owner steps `docs/manual-setup/SETUP_DOMAINS.md`; horario.app, equipara.com and horario-app.vercel.app are others' and `check-env` refuses them, CHG-152; first-deploy order and the Mac paste block in `docs/manual-setup/DEPLOY_PRODUCTION.md`, `scripts/deploy/deploy-interactive.sh`, CHG-135); weekly `labor-drift.yml` and `mutation-core.yml` each open or update one `scheduled-check` issue when they fail and close it when they pass (`scripts/ci/checkIssue.js`, CHG-132) |
 | EAS build config | Partial | `eas.json` exists; not re-verified |
 
 ---
@@ -268,7 +268,7 @@ Manual assignment with client-side validation, plus auto-assign (suggestions the
 | `CLERK_JWKS_URL` | Server only | Clerk JWKS URL; required — API routes return 503 without it |
 | `CLERK_ISSUER` | Server only | Optional; expected `iss` (defaults to the JWKS URL origin) |
 | `CLERK_AUTHORIZED_PARTIES` | Server only | Optional comma-separated `azp` allow-list |
-| `HORARIO_INSECURE_DEV_AUTH` / `HORARIO_DEV_ACCOUNT_ID` | Server, local dev only | Skip Clerk with one fixed tenant; refused when NODE_ENV=production |
+| `HORARIO_INSECURE_DEV_AUTH` / `HORARIO_DEV_ACCOUNT_ID` | Server, local dev only | Skip Clerk with one fixed tenant; refused when NODE_ENV=production or EXPO_PUBLIC_APP_ENV=production |
 | `EXPO_PUBLIC_APP_ENV` | Client (build time) | `production` hides diagnostics |
 | `HORARIO_PLATFORM_ADMIN_USER_IDS` | Server only | Comma-separated Clerk user ids that may grant and revoke plans (`/admin`). `HORARIO_DEV_PLATFORM_ADMIN=1` does the same in the local insecure mode only |
 | `EXPO_PUBLIC_CHECKOUT_ENABLED` | Client (build time) | `1` shows the buy buttons on the plans screen; leave unset until the sandbox test in `SETUP_PADDLE.md` passes |
@@ -277,7 +277,7 @@ Manual assignment with client-side validation, plus auto-assign (suggestions the
 | `PADDLE_PRICE_ESENCIAL_MONTH` / `_YEAR`, `PADDLE_PRICE_PRO_MONTH` / `_YEAR` | Server only | Paddle price ids (`pri_…`), printed by `scripts/paddle/setup.js` |
 | `EXPO_PUBLIC_PADDLE_CLIENT_TOKEN`, `EXPO_PUBLIC_PADDLE_ENV` | Client | Paddle.js token (public) and `sandbox` / `production`, for `/pay` |
 
-Production deploys (CHG-129): `.github/workflows/deploy.yml` runs `scripts/deploy/deploy.sh` after CI passes on `main`, off until the repository variable `HORARIO_DEPLOY_ENABLED` is `true`. The script refuses a Production environment that `scripts/deploy/deployment.js check-env` rejects, migrates before the app, stages the deployment, checks `/deployment.json` and `/api/health`, then promotes. What to create first: `docs/manual-setup/DEPLOY_PRODUCTION.md`.
+Production deploys (CHG-129): `.github/workflows/deploy.yml` runs `scripts/deploy/deploy.sh` after CI passes on `main`, off until the repository variable `HORARIO_DEPLOY_ENABLED` is `true`. The script refuses a Production environment that `scripts/deploy/deployment.js check-env` rejects, migrates before the app, uploads a Cloudflare Workers version that takes no traffic, checks its `/deployment.json` and `/api/health`, then deploys it and attaches equipara.app (CHG-155). Server secrets are Worker secrets (`wrangler secret put`); the Worker sets `NODE_ENV=production`; `/api/health` reads the commit from `HORARIO_DEPLOY_SHA`. What to create first: `docs/manual-setup/DEPLOY_PRODUCTION.md`.
 
 ---
 

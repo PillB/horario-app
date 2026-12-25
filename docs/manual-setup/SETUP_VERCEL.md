@@ -1,3 +1,5 @@
+> **Superseded (CHG-155, 2026-12-25):** Equipara runs on Cloudflare Workers, not Vercel. Use [DEPLOY_PRODUCTION.md](./DEPLOY_PRODUCTION.md). Kept for history only.
+
 # Vercel Environment Variables & Deployment Setup
 ## Horario — Expo SDK 53 + Expo Router v5 + Node.js Serverless
 

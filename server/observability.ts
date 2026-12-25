@@ -4,7 +4,7 @@
  * Every proxy request runs inside `runWithRequest`, so any `serverLog` call during it, however
  * deep, carries the request's id and action without passing them around (AsyncLocalStorage,
  * Node's standard request context). Each line is one JSON object on stdout or stderr, which the
- * host's log drain (Vercel) indexes as fields: filter by `requestId`, `action`, `event` or
+ * host's logs (Cloudflare Workers Logs) indexes as fields: filter by `requestId`, `action`, `event` or
  * `status`. The response carries the same id in `X-Request-Id`, and a 5xx body carries it too,
  * so a manager's error report leads to the exact log lines.
  *

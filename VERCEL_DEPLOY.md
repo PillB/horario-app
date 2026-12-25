@@ -1,3 +1,5 @@
+> **Superseded (CHG-155, 2026-12-25):** Equipara runs on Cloudflare Workers, not Vercel. Use [DEPLOY_PRODUCTION.md](docs/manual-setup/DEPLOY_PRODUCTION.md). Kept for history only.
+
 # VERCEL_DEPLOY.md
 
 # Vercel Deployment Checklist

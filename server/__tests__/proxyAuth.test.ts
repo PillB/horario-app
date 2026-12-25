@@ -11,7 +11,7 @@ type Route = { POST: (req: Request) => Promise<Response>; OPTIONS: (req: Request
 const ENV_KEYS = [
   'CLERK_JWKS_URL', 'CLERK_ISSUER', 'CLERK_AUTHORIZED_PARTIES', 'HORARIO_INSECURE_DEV_AUTH', 'HORARIO_DEV_ACCOUNT_ID',
   'EXPO_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SERVICE_KEY', 'EXPO_PUBLIC_APP_ORIGIN',
-  'VERCEL_ENV', 'EXPO_PUBLIC_APP_ENV',
+  'EXPO_PUBLIC_APP_ENV',
 ];
 const savedEnv: Record<string, string | undefined> = {};
 const savedNodeEnv = process.env.NODE_ENV;
@@ -131,8 +131,8 @@ describe('proxy authentication', () => {
     expect((await auth.authenticate(request(signToken('u')))).ok).toBe(true);
   });
 
-  it.each(['VERCEL_ENV', 'EXPO_PUBLIC_APP_ENV'])('requires the azp allow-list in production (%s)', async (key) => {
-    process.env[key] = 'production';
+  it('requires the azp allow-list in production (EXPO_PUBLIC_APP_ENV)', async () => {
+    process.env.EXPO_PUBLIC_APP_ENV = 'production';
     const result = await loadAuth().authenticate(request(signToken('u', { claims: { azp: 'https://equipara.app' } })));
     expect(result).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
   });
@@ -170,6 +170,16 @@ describe('proxy authentication', () => {
     setNodeEnv('production');
     const prod = await loadAuth().authenticate(request());
     expect(prod).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
+  });
+
+  it('refuses the insecure dev mode in a production app environment even without NODE_ENV=production (a Worker without its var, CHG-155)', async () => {
+    delete process.env.CLERK_JWKS_URL;
+    process.env.HORARIO_INSECURE_DEV_AUTH = '1';
+    process.env.HORARIO_DEV_ACCOUNT_ID = 'acct_dev';
+    setNodeEnv('development');
+    process.env.EXPO_PUBLIC_APP_ENV = 'production';
+    const result = await loadAuth().authenticate(request(undefined, { action: 'listWorkers', accountId: 'someone_else' }));
+    expect(result).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
   });
 
   it('caches the key set between requests', async () => {

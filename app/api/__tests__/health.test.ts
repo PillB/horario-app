@@ -4,9 +4,8 @@
 import { GET, buildHealthPayload } from '../health+api';
 
 const ENV_KEYS = [
-  'VERCEL_ENV',
   'NODE_ENV',
-  'VERCEL_GIT_COMMIT_SHA',
+  'HORARIO_DEPLOY_SHA',
   'CLERK_JWKS_URL',
   'EXPO_PUBLIC_SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
@@ -47,21 +46,14 @@ describe('buildHealthPayload', () => {
     });
   });
 
-  it('prefers VERCEL_ENV over NODE_ENV', () => {
-    expect(buildHealthPayload({ VERCEL_ENV: 'preview', NODE_ENV: 'production' }).environment).toBe(
-      'preview',
-    );
-    expect(buildHealthPayload({ VERCEL_ENV: 'production' }).environment).toBe('production');
-  });
-
-  it('falls back to NODE_ENV and maps unknown values to development', () => {
+  it('reads NODE_ENV and maps unknown values to development', () => {
     expect(buildHealthPayload({ NODE_ENV: 'production' }).environment).toBe('production');
     expect(buildHealthPayload({ NODE_ENV: 'test' }).environment).toBe('development');
   });
 
   it('shortens the commit SHA to 7 characters', () => {
     const payload = buildHealthPayload({
-      VERCEL_GIT_COMMIT_SHA: 'dffcc5d2b441d3a8fa27952404b8be9e03def227',
+      HORARIO_DEPLOY_SHA: 'dffcc5d2b441d3a8fa27952404b8be9e03def227',
     });
     expect(payload.commit).toBe('dffcc5d');
   });
@@ -122,8 +114,8 @@ describe('GET /api/health', () => {
 
   it('returns 200 JSON with Cache-Control no-store and never leaks secret values', async () => {
     Object.assign(process.env, SECRET_VALUES, LIVE_PADDLE, {
-      VERCEL_ENV: 'production',
-      VERCEL_GIT_COMMIT_SHA: 'abcdef1234567890',
+      NODE_ENV: 'production',
+      HORARIO_DEPLOY_SHA: 'abcdef1234567890',
     });
 
     const res = GET();

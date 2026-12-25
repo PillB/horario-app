@@ -39,7 +39,7 @@ export const LEGAL_FACTS: Record<LegalFact, string | null> = {
   deletionDays: null,
   /** Code of Horario's data banks in the Registro Nacional de Protección de Datos Personales (ANPD). */
   anpdRegistration: null,
-  /** Web host and the country of its servers (Vercel is planned, not deployed). */
+  /** Web host and the country of its servers (Cloudflare Workers is planned, not deployed). */
   hosting: null,
   /** Country or region of the Supabase project that stores the data (not created yet). */
   databaseRegion: null,

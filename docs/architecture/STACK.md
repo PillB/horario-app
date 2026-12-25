@@ -8,8 +8,8 @@ flowchart LR
     UI["Screens: Home, Scheduler, Analytics, Profile, /pay, /welcome, /admin"]
     SW["Web Worker: auto-assign solver (HiGHS WASM)"]
   end
-  subgraph Host["Host: Vercel (planned, vercel.json)"]
-    API["api/index.ts → Expo Router server<br/>/api/secure-proxy, /api/paddle-webhook,<br/>/api/geo-hint, /api/health, /api/referrals"]
+  subgraph Host["Host: Cloudflare Workers (planned, wrangler.jsonc)"]
+    API["worker/index.ts → Expo Router server<br/>/api/secure-proxy, /api/paddle-webhook,<br/>/api/geo-hint, /api/health, /api/referrals"]
   end
   subgraph Data["Supabase (Postgres + PostgREST)"]
     DB[("Postgres: tables, RLS, triggers,<br/>SECURITY DEFINER functions")]
@@ -32,8 +32,8 @@ flowchart LR
 |---|---|---|
 | Source code | GitHub `PillB/horario-app`, default branch `main` | Live |
 | Web app build | `expo export -p web` → `dist/client` (static) + `dist/server` (API routes) | CI job "Typecheck, lint, unit tests, web build" builds it on every PR |
-| Hosting | Vercel, configured by `vercel.json` (one Node function `api/index.ts`, security headers, CSP) | **Not deployed.** GitHub shows no Vercel deployments for the repo; the project import is step 3 of `/mnt/project-files/plan/cloud-setup-checklist.md` |
-| Domain | `equipara.app` (main) and `equipara.dev` (redirect only), Cloudflare Registrar, Cloudflare DNS (`jamie` / `odin`.ns.cloudflare.com) | **Bought 2026-12-12, no records yet** (RDAP and DNS, 2026-12-24). Owner steps: `docs/manual-setup/SETUP_DOMAINS.md`. Hosting not chosen between Cloudflare Workers and Vercel (CHG-152) |
+| Hosting | Cloudflare Workers, account `horario`, Worker `equipara` (`wrangler.jsonc`; `worker/index.ts` runs the Expo Router server output with expo-server's workerd adapter; files from Workers Static Assets; security headers and CSP in `worker/headers.json`), CHG-155 | **Not deployed.** Owner steps and the first deploy: `docs/manual-setup/DEPLOY_PRODUCTION.md` |
+| Domain | `equipara.app` (main) and `equipara.dev` (redirect only), Cloudflare Registrar, Cloudflare DNS (`jamie` / `odin`.ns.cloudflare.com) | **Bought 2026-12-12, no records yet** (RDAP and DNS, 2026-12-24). Owner steps: `docs/manual-setup/SETUP_DOMAINS.md`. DNSSEC on, equipara.dev redirects to equipara.app and sends no mail (2026-12-25); host Cloudflare Workers (CHG-155) |
 | Database (dev) | Supabase project `horario-dev` | **Not connected.** The "Database migrations" workflow runs on every merge to main but logs "Dev Supabase secrets are not set; skipping migrations" (run of 2026-11-25) |
 | Database (prod) | Supabase project `horario-prod` | Not created; migrated only by a manual run of `migrate.yml` with the "production" environment |
 | Database (local and CI) | `supabase start` (Docker), migrations in `supabase/migrations/`, pgTAP in `supabase/tests/database/` | Used by the CI jobs "Database isolation tests" and "Browser tests" |
@@ -54,10 +54,10 @@ The server never opens a Postgres connection. Each request builds a supabase-js 
 | How to work here (rules, standards) | `CLAUDE.md`, `AGENTS.md` (repo root) |
 | Every change and decision | `Claude_changes.md` (CHG-### entries), `Research_changes.md` |
 | State machines (this audit) | `docs/architecture/STATE_MACHINES.md` |
-| Owner setup steps | `docs/manual-setup/` (Supabase, Clerk, Vercel, Paddle) and `/mnt/project-files/plan/cloud-setup-checklist.md` |
+| Owner setup steps | `docs/manual-setup/` (Supabase, Clerk, Cloudflare, Paddle) and `/mnt/project-files/plan/cloud-setup-checklist.md` |
 | Research, QA, marketing, product decisions | Project files: `/mnt/project-files/{research,qa,marketing,product,plan}/` |
 | Pricing research | `docs/pricing/`, `/mnt/project-files/product/` |
 
 ## Secrets
 
-Secrets live only in the host's environment settings (Vercel) and GitHub Actions secrets, never in the repo or `EXPO_PUBLIC_*` variables. The list of variables is CLAUDE.md §9.
+Secrets live only as Worker secrets (`wrangler secret put`) and GitHub Actions secrets, never in the repo or `EXPO_PUBLIC_*` variables. The list of variables is CLAUDE.md §9.

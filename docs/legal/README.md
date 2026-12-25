@@ -39,7 +39,7 @@ Then: update `LEGAL_LAST_UPDATED` on every text change, and set `LEGAL_REVIEWED 
 | Billing: Paddle ids, plan, quantity, status, dates, full webhook payloads | `subscriptions`, `paddle_events.payload` (`app/api/paddle-webhook+api.ts`) |
 | Plan history (who granted, why) | `account_entitlements` |
 | Device-only items | `@horario:language`, `horario.tour`, `horario.tourSeen`, `horario:hiddenCard:*`, `horario.inviteCode`, `horario:activation`, `horario:ttfs`, `@horario:shiftNotes:*`, `horario:syncQueue`, `horario:analytics:events` (max 200; `services/analyticsTransport.ts` has no endpoint configured, so nothing is sent), `streak::*`, legacy days-off keys |
-| IP country hint not stored as an IP | `app/api/geo-hint+api.ts` echoes `x-vercel-ip-*`; only the derived country/region/city/zone is saved, inside `detected_hint`, when the user saves a location |
+| IP country hint not stored as an IP | `app/api/geo-hint+api.ts` echoes `x-equipara-ip-*` (set by the Worker from Cloudflare's geolocation, CHG-155); only the derived country/region/city/zone is saved, inside `detected_hint`, when the user saves a location |
 | Logs | `console.error` in `app/api/*` and `server/*`: error codes and messages, can contain ids and dates |
 | Former staff keep past shifts and days off; availability and upcoming shifts deleted | `remove_worker()`, migration `20261130000115` (CHG-110) |
 | Location history kept at least 2 years | `purge_location_history()` refuses younger rows (`20261021000091`) |

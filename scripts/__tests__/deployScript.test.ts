@@ -2,8 +2,8 @@
  * @jest-environment node
  *
  * scripts/deploy/deploy.sh end to end, in a throwaway git repository with fake
- * `vercel` and `supabase` commands and a local HTTP server standing in for the
- * staged deployment and the live site. Each refusal is checked by what did NOT
+ * `expo`, `wrangler` and `supabase` commands and a local HTTP server standing in for
+ * the uploaded version's URL and the live site (Cloudflare Workers, CHG-155). Each refusal is checked by what did NOT
  * run: the fakes log every call, so "nothing was deployed" is a fact here.
  */
 import { execFile, execFileSync } from 'node:child_process';
@@ -22,32 +22,35 @@ const GIT_ENV = {
 };
 
 const pk = `pk_live_${Buffer.from('clerk.equipara.app$').toString('base64')}`;
-const GOOD_ENV = [
-  'EXPO_PUBLIC_SUPABASE_URL="https://abcdefghij.supabase.co"',
-  `EXPO_PUBLIC_SUPABASE_ANON_KEY="${['sb', 'publishable', 'abc'].join('_')}"`,
-  `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY="${pk}"`,
-  'EXPO_PUBLIC_APP_ENV="production"',
-  'EXPO_PUBLIC_APP_ORIGIN="https://equipara.app"',
-  'CLERK_JWKS_URL="https://clerk.equipara.app/.well-known/jwks.json"',
-  'CLERK_AUTHORIZED_PARTIES="https://equipara.app"',
-  'SUPABASE_SERVICE_ROLE_KEY=""',
-].join('\n');
+/** The Production variables, as the GitHub environment "production" gives them to the job. */
+const GOOD_ENV: Record<string, string> = {
+  EXPO_PUBLIC_SUPABASE_URL: 'https://abcdefghij.supabase.co',
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: ['sb', 'publishable', 'abc'].join('_'),
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk,
+  EXPO_PUBLIC_APP_ENV: 'production',
+  EXPO_PUBLIC_APP_ORIGIN: 'https://equipara.app',
+  CLERK_JWKS_URL: 'https://clerk.equipara.app/.well-known/jwks.json',
+  CLERK_AUTHORIZED_PARTIES: 'https://equipara.app',
+};
 const HEALTH_OK = { status: 'ok', environment: 'production', commit: null, authConfigured: true, databaseConfigured: true, billing: 'off' };
 
-const FAKE_VERCEL = `#!/usr/bin/env bash
+const FAKE_EXPO = `#!/usr/bin/env bash
 set -e
-echo "vercel $*" >> "$FAKE_LOG"
-case "$1" in
-  pull) mkdir -p .vercel && cp "$FAKE_ENV_FILE" .vercel/.env.production.local ;;
-  build)
-    mkdir -p .vercel/output/static
-    if [ "\${FAKE_BUILD_NO_SHA:-}" = 1 ]; then unset HORARIO_DEPLOY_SHA; fi
-    node scripts/deploy/deployment.js write .vercel/output/static >/dev/null ;;
-  deploy)
-    echo "Vercel CLI 68.9.0" >&2
-    cp .vercel/output/static/deployment.json "$FAKE_STATE/staged.json"
-    echo "$FAKE_STAGED_URL" ;;
-  promote) [ "\${FAKE_PROMOTE_NOOP:-}" = 1 ] || cp "$FAKE_STATE/staged.json" "$FAKE_STATE/live.json" ;;
+echo "expo $*" >> "$FAKE_LOG"
+if [ "\${FAKE_BUILD_FAIL:-}" = 1 ]; then echo "metro failed" >&2; exit 1; fi
+mkdir -p dist/client dist/server
+echo '<html></html>' > dist/server/index.html
+`;
+const FAKE_WRANGLER = `#!/usr/bin/env bash
+set -e
+echo "wrangler $*" >> "$FAKE_LOG"
+case "$1 $2" in
+  "versions upload")
+    cp dist/client/deployment.json "$FAKE_STATE/staged.json"
+    cp wrangler.production.json "$FAKE_STATE/uploaded-config.json"
+    echo '{"type":"wrangler-session","version":1}' >> "$WRANGLER_OUTPUT_FILE_PATH"
+    echo '{"type":"version-upload","version":1,"worker_name":"equipara","version_id":"v-123","preview_url":"'"$FAKE_STAGED_URL"'"}' >> "$WRANGLER_OUTPUT_FILE_PATH" ;;
+  "versions deploy") [ "\${FAKE_PROMOTE_NOOP:-}" = 1 ] || cp "$FAKE_STATE/staged.json" "$FAKE_STATE/live.json" ;;
 esac
 `;
 const FAKE_SUPABASE = `#!/usr/bin/env bash
@@ -66,10 +69,13 @@ let base: string;
 const git = (...args: string[]) => execFileSync('git', args, { cwd: work, env: { ...process.env, ...GIT_ENV }, encoding: 'utf8' }).trim();
 const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const setHealth = (body: object) => fs.writeFileSync(path.join(state, 'health.json'), JSON.stringify(body));
-const setEnvFile = (text: string) => fs.writeFileSync(path.join(state, 'env'), text);
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
+    if (req.url === '/staged/') {
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<html></html>');
+      return;
+    }
     const file = { '/staged/deployment.json': 'staged.json', '/staged/api/health': 'health.json', '/live/deployment.json': 'live.json' }[req.url || ''];
     const full = file && path.join(state, file);
     if (!full || !fs.existsSync(full)) {
@@ -92,17 +98,20 @@ beforeEach(() => {
   state = path.join(tmp, 'state');
   log = path.join(tmp, 'calls.log');
   const bin = path.join(tmp, 'bin');
-  for (const dir of [work, state, bin, path.join(work, 'scripts', 'deploy')]) fs.mkdirSync(dir, { recursive: true });
+  for (const dir of [work, state, bin, path.join(work, 'scripts', 'deploy'), path.join(work, 'worker')]) fs.mkdirSync(dir, { recursive: true });
   for (const name of ['deploy.sh', 'deployment.js']) {
     fs.copyFileSync(path.join(REPO, 'scripts', 'deploy', name), path.join(work, 'scripts', 'deploy', name));
   }
+  fs.copyFileSync(path.join(REPO, 'wrangler.jsonc'), path.join(work, 'wrangler.jsonc'));
+  fs.writeFileSync(path.join(work, '.gitignore'), 'dist/\n.deploy/\nwrangler.production.json\n');
   fs.writeFileSync(path.join(work, 'README.md'), 'app\n');
   // The repository's CSP with the fixture's production Clerk host added, as the owner will (CHG-146: check-env reads it).
-  const vercelJson = fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8')
+  const headers = fs.readFileSync(path.join(REPO, 'worker', 'headers.json'), 'utf8')
     .replace('script-src ', 'script-src https://clerk.equipara.app ')
     .replace('connect-src ', 'connect-src https://clerk.equipara.app ');
-  fs.writeFileSync(path.join(work, 'vercel.json'), vercelJson);
-  fs.writeFileSync(path.join(bin, 'vercel'), FAKE_VERCEL, { mode: 0o755 });
+  fs.writeFileSync(path.join(work, 'worker', 'headers.json'), headers);
+  fs.writeFileSync(path.join(bin, 'expo'), FAKE_EXPO, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'wrangler'), FAKE_WRANGLER, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'supabase'), FAKE_SUPABASE, { mode: 0o755 });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'origin.git')], { env: { ...process.env, ...GIT_ENV } });
   git('init', '-q', '-b', 'main');
@@ -110,7 +119,6 @@ beforeEach(() => {
   git('commit', '-q', '-m', 'first');
   git('remote', 'add', 'origin', path.join(tmp, 'origin.git'));
   git('push', '-q', 'origin', 'main');
-  setEnvFile(GOOD_ENV);
   setHealth(HEALTH_OK);
 });
 
@@ -118,17 +126,21 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 type Run = { code: number; out: string; err: string };
 const run = (extra: Record<string, string | undefined> = {}): Promise<Run> => {
+  // The runner's own app variables must not leak into the Production environment under test.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EXPO_PUBLIC_|CLERK_|PADDLE_PRICE_|HORARIO_)/.test(k)));
   const env: Record<string, string | undefined> = {
-    ...process.env,
+    ...inherited,
     ...GIT_ENV,
     PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`,
-    VERCEL_BIN: 'vercel',
+    WRANGLER_BIN: 'wrangler',
+    EXPO_BIN: 'expo',
     SUPABASE_BIN: 'supabase',
-    VERCEL_TOKEN: 'token', VERCEL_ORG_ID: 'team_1', VERCEL_PROJECT_ID: 'prj_1',
+    CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: '12bafcc50c6eab61141d36cb48df3ab9',
+    ...GOOD_ENV,
     SUPABASE_ACCESS_TOKEN: 'sbp_1', SUPABASE_PROD_PROJECT_REF: 'abcdefghij', SUPABASE_DB_PASSWORD: 'pw',
     HORARIO_PRODUCTION_URL: `${base}/live`,
     HORARIO_LIVE_ATTEMPTS: '2', HORARIO_LIVE_INTERVAL_MS: '10',
-    FAKE_LOG: log, FAKE_STATE: state, FAKE_ENV_FILE: path.join(state, 'env'), FAKE_STAGED_URL: `${base}/staged`,
+    FAKE_LOG: log, FAKE_STATE: state, FAKE_STAGED_URL: `${base}/staged`,
     ...extra,
   };
   for (const key of Object.keys(env)) if (env[key] === undefined) delete env[key];
@@ -142,24 +154,43 @@ const run = (extra: Record<string, string | undefined> = {}): Promise<Run> => {
 const kinds = () => calls().map((c) => c.split(' ').slice(0, 2).join(' '));
 
 describe('deploy.sh', () => {
-  it('migrates, stages, checks, promotes and confirms the live commit, in that order', async () => {
+  it('builds, migrates, uploads a version, checks it, deploys it and confirms the live commit, in that order', async () => {
     const sha = git('rev-parse', 'HEAD');
     const result = await run();
     expect(result.err).not.toContain('STOP');
     expect(result.code).toBe(0);
     expect(kinds()).toEqual([
-      'vercel pull', 'vercel build', 'supabase link', 'supabase migration', 'supabase db', 'vercel deploy', 'vercel promote',
+      'expo export', 'supabase link', 'supabase migration', 'supabase db', 'wrangler versions', 'wrangler versions', 'wrangler triggers',
     ]);
-    expect(calls()).toContain('vercel deploy --prebuilt --prod --skip-domain --archive=tgz --token=token');
-    expect(calls()).toContain(`vercel promote ${base}/staged --yes --timeout=5m --token=token`);
+    expect(calls()).toContain(`wrangler versions upload --config wrangler.production.json --tag ${sha.slice(0, 12)} --message ${sha}`);
+    expect(calls()).toContain(`wrangler versions deploy v-123@100% --config wrangler.production.json --message ${sha} --yes`);
+    expect(calls()).toContain('wrangler triggers deploy --config wrangler.production.json');
     expect(JSON.parse(fs.readFileSync(path.join(state, 'live.json'), 'utf8')).commit).toBe(sha);
     expect(result.out).toContain(`Live: ${sha}`);
   });
 
+  it('uploads the Production variables, the commit and both custom domains, and no secret', async () => {
+    const sha = git('rev-parse', 'HEAD');
+    // Built from parts at run time: gitleaks matches these prefixes in the source (.gitleaks.toml).
+    const serviceKey = ['sb', 'secret', 'must', 'not', 'upload'].join('_');
+    const paddleKey = ['pdl', 'live', 'apikey', 'x'].join('_');
+    const result = await run({ SUPABASE_SERVICE_ROLE_KEY: serviceKey, PADDLE_API_KEY: paddleKey });
+    expect(result.code).toBe(0);
+    const uploaded = JSON.parse(fs.readFileSync(path.join(state, 'uploaded-config.json'), 'utf8'));
+    expect(uploaded.vars).toMatchObject({ ...GOOD_ENV, NODE_ENV: 'production', HORARIO_DEPLOY_SHA: sha });
+    expect(uploaded.routes).toEqual([
+      { pattern: 'equipara.app', custom_domain: true },
+      { pattern: 'www.equipara.app', custom_domain: true },
+    ]);
+    const text = JSON.stringify(uploaded);
+    expect(text).not.toContain(serviceKey);
+    expect(text).not.toContain(paddleKey);
+  });
+
   it('lists every missing setting at once and touches nothing', async () => {
-    const result = await run({ VERCEL_TOKEN: undefined, SUPABASE_DB_PASSWORD: '', HORARIO_PRODUCTION_URL: undefined });
+    const result = await run({ CLOUDFLARE_API_TOKEN: undefined, SUPABASE_DB_PASSWORD: '', HORARIO_PRODUCTION_URL: undefined });
     expect(result.code).toBe(1);
-    expect(result.err).toContain('VERCEL_TOKEN SUPABASE_DB_PASSWORD HORARIO_PRODUCTION_URL');
+    expect(result.err).toContain('CLOUDFLARE_API_TOKEN SUPABASE_DB_PASSWORD HORARIO_PRODUCTION_URL');
     expect(calls()).toEqual([]);
   });
 
@@ -189,39 +220,48 @@ describe('deploy.sh', () => {
   });
 
   it('refuses a broken Production environment before building or migrating', async () => {
-    setEnvFile(GOOD_ENV.replace(pk, `pk_test_${Buffer.from('clerk.equipara.app$').toString('base64')}`).replace('"production"', '"preview"'));
-    const result = await run();
+    const result = await run({
+      EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from('clerk.equipara.app$').toString('base64')}`,
+      EXPO_PUBLIC_APP_ENV: 'preview',
+    });
     expect(result.code).toBe(1);
     expect(result.err).toContain('2 problem(s)');
     expect(result.err).toContain('pk_test_');
-    expect(kinds()).toEqual(['vercel pull']);
+    expect(calls()).toEqual([]);
   });
 
-  it('refuses a build that does not name the commit, before migrating', async () => {
-    const result = await run({ FAKE_BUILD_NO_SHA: '1' });
+  it('refuses a development switch in the Production environment', async () => {
+    const result = await run({ HORARIO_INSECURE_DEV_AUTH: '1' });
     expect(result.code).toBe(1);
-    expect(result.err).toContain('names null');
-    expect(kinds()).toEqual(['vercel pull', 'vercel build']);
+    expect(result.err).toContain('HORARIO_INSECURE_DEV_AUTH is set');
+    expect(calls()).toEqual([]);
+  });
+
+  it('stops when the web export fails, before migrating', async () => {
+    const result = await run({ FAKE_BUILD_FAIL: '1' });
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('the web export failed');
+    expect(kinds()).toEqual(['expo export']);
   });
 
   it('does not deploy the app when a migration fails', async () => {
     const result = await run({ FAKE_MIGRATION_FAIL: '1' });
     expect(result.code).toBe(1);
     expect(result.err).toContain('the migration failed');
-    expect(kinds()).not.toContain('vercel deploy');
+    expect(kinds()).not.toContain('wrangler versions');
   });
 
-  it('does not give the domain to a staged deployment whose health check fails', async () => {
+  it('does not deploy an uploaded version whose health check fails', async () => {
     setHealth({ ...HEALTH_OK, databaseConfigured: false });
     const result = await run();
     expect(result.code).toBe(1);
     expect(result.err).toContain('database is not configured');
-    expect(kinds()).toContain('vercel deploy');
-    expect(kinds()).not.toContain('vercel promote');
+    expect(calls().some((c) => c.startsWith('wrangler versions upload'))).toBe(true);
+    expect(calls().some((c) => c.startsWith('wrangler versions deploy'))).toBe(false);
     expect(fs.existsSync(path.join(state, 'live.json'))).toBe(false);
   });
 
-  it('fails loudly when the live site does not serve the commit after promotion', async () => {
+  it('fails loudly when the live site does not serve the commit after the deploy', async () => {
     const result = await run({ FAKE_PROMOTE_NOOP: '1' });
     expect(result.code).toBe(1);
     expect(result.err).toContain('does not serve');
