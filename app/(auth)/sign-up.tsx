@@ -146,7 +146,7 @@ export default function SignUpScreen() {
                 accessibilityHint={t('auth.signUp.verify.verifyButtonHint')}
                 accessibilityState={{ disabled: !code || loading }}>
                 {loading
-                  ? <ActivityIndicator color="#FFFFFF" size="small" />
+                  ? <ActivityIndicator accessibilityLabel={t('common.loading')} color="#FFFFFF" size="small" />
                   : <ThemedText style={styles.primaryBtnText}>{t('auth.signUp.verify.verifyButton')}</ThemedText>}
               </Pressable>
             </View>
@@ -258,7 +258,7 @@ export default function SignUpScreen() {
               accessibilityHint={t('auth.signUp.buttonHint')}
               accessibilityState={{ disabled: !canSubmit }}>
               {loading
-                ? <ActivityIndicator color="#FFFFFF" size="small" />
+                ? <ActivityIndicator accessibilityLabel={t('common.loading')} color="#FFFFFF" size="small" />
                 : <ThemedText style={styles.primaryBtnText}>{t('auth.signUp.button')}</ThemedText>}
             </Pressable>
 

@@ -235,7 +235,7 @@ export default function SignInScreen() {
               accessibilityHint={t('auth.signIn.buttonHint')}
               accessibilityState={{ disabled: !canSubmit }}>
               {loading
-                ? <ActivityIndicator color="#FFFFFF" size="small" />
+                ? <ActivityIndicator accessibilityLabel={t('common.loading')} color="#FFFFFF" size="small" />
                 : <ThemedText style={styles.primaryBtnText}>{t('auth.signIn.button')}</ThemedText>}
             </Pressable>
           </View>

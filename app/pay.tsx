@@ -95,7 +95,7 @@ export default function PayRoute(): React.JSX.Element {
         <ThemedText type="subtitle" accessibilityRole="header">
           {t('billing.pay.title')}
         </ThemedText>
-        {stage === 'loading' ? <ActivityIndicator color={colors.tintText} /> : null}
+        {stage === 'loading' ? <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.tintText} /> : null}
         <ThemedText style={styles.body} accessibilityRole={stage === 'failed' ? 'alert' : undefined} aria-live="polite">
           {message[stage]}
         </ThemedText>

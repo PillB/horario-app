@@ -19,6 +19,7 @@ import { SectionNav } from '../scheduler/SectionNav';
 import { StreakCounter } from '../StreakCounter';
 import { InputField } from '../scheduler/InputField';
 import { TemplateBreakFields } from '../scheduler/TemplateBreakFields';
+import { SyncStatusBar } from '../SyncStatusBar';
 import { TemplateIdPicker } from '../scheduler/TemplateIdPicker';
 import { TextActionButton } from '../scheduler/TextActionButton';
 import { WorkerIdPicker } from '../scheduler/WorkerIdPicker';
@@ -76,13 +77,13 @@ const switches = (node: React.ReactElement) =>
  */
 const words = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /**
- * Text a sighted user reads: aria-hidden decoration (a step number marker) is not part of it.
- * Joined with no separator, as axe joins text nodes: two block texts "Ana" and "Cook" read
+ * Text a sighted user reads, as axe computes it: aria-hidden text is still on screen, so it
+ * counts (a step number in its marker did, round 5, CHG-156). Joined with no separator, as axe joins text nodes: two block texts "Ana" and "Cook" read
  * "AnaCook", which no label contains (round 4 found this in the browser, CHG-156).
  */
 const visibleText = (el: Element): string =>
   [...el.childNodes]
-    .map((n) => (n.nodeType === 3 ? n.textContent ?? '' : n instanceof Element && n.getAttribute('aria-hidden') !== 'true' ? visibleText(n) : ''))
+    .map((n) => (n.nodeType === 3 ? n.textContent ?? '' : n instanceof Element ? visibleText(n) : ''))
     .join('');
 const labelNotInName = (node: React.ReactElement) =>
   rendered(node, (host) =>
@@ -149,5 +150,13 @@ describe('web accessibility (react-native-web + axe-core)', () => {
   it('a text button keeps its visible words in its spoken name when a translation drops them (WCAG 2.5.3)', async () => {
     const button = <TextActionButton label="Marcar entrada" accessibilityLabel="Marcar la entrada de Ana" onPress={() => undefined} />;
     expect(await labelNotInName(button)).toEqual([]);
+  });
+  it('a spinner is a named progress bar (round 5 found an unnamed one while saving, CHG-156)', async () => {
+    expect(await violations(<SyncStatusBar status="saving" />)).toEqual([]);
+  });
+
+  it('a step tab is named with the number drawn in its marker (round 5, CHG-156)', async () => {
+    const fresh = <SectionNav active="workers" onSelect={() => undefined} done={{ workers: false, templates: false, forecast: false, shifts: false }} counts={{}} />;
+    expect(await labelNotInName(fresh)).toEqual([]);
   });
 });

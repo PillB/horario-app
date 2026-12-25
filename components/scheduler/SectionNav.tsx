@@ -45,6 +45,9 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
           const count = counts?.[key];
           // The spoken name contains the visible text, count included (WCAG 2.5.3 Label in Name, CHG-155).
           const shown = typeof count === 'number' && count > 0 ? `${label} · ${count}` : label;
+          // The step number is drawn in the marker; axe counts it as visible text, so the name
+          // starts with it too ("1 Team · 3"). Found on a fresh account by round 5 (CHG-156).
+          const named = `${index + 1} ${shown}`;
           return (
             <Pressable
               key={key}
@@ -52,7 +55,7 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
               accessibilityRole="tab"
               aria-selected={selected}
               accessibilityLabel={
-                done[key] ? t('scheduler.sections.doneA11y', { step: shown }) : shown
+                done[key] ? t('scheduler.sections.doneA11y', { step: named }) : named
               }
               accessibilityHint={t('scheduler.sections.hint')}
               testID={`section-tab-${key}`}
@@ -66,7 +69,9 @@ export function SectionNav({ active, onSelect, done, counts }: Props) {
               {/* The step number and check mark are decoration: the tab's name and the "set up" state say it. */}
               <View style={[styles.marker, done[key] && styles.markerDone, selected && !done[key] && styles.markerSelected]} aria-hidden>
                 <ThemedText style={[styles.markerText, (done[key] || selected) && styles.markerTextOn]}>
-                  {done[key] ? '✓' : String(index + 1)}
+                  {/* A zero-width space ends the marker, so the page text is "1 Team", not one word
+                      "1Team" that no name can contain (axe, round 5, CHG-156). It draws nothing. */}
+                  {done[key] ? '✓' : `${index + 1}\u200B`}
                 </ThemedText>
               </View>
               <ThemedText style={[styles.label, compact && styles.labelCompact, selected && styles.labelSelected]} numberOfLines={1}>

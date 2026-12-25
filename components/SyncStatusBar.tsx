@@ -108,7 +108,7 @@ export function SyncStatusBar({
     >
       {displayStatus === 'saving' && (
         <>
-          <ActivityIndicator size="small" color="#FFFFFF" style={styles.icon} />
+          <ActivityIndicator accessibilityLabel={t('common.loading')} size="small" color="#FFFFFF" style={styles.icon} />
           <ThemedText style={styles.textLight}>
             {message ?? t('sync.loading')}
           </ThemedText>
