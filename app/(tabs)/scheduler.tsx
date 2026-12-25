@@ -52,12 +52,27 @@ import { Colors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 
 import { PageTitle } from '@/components/PageTitle';
-import { useCanManage } from '@/hooks/useViewer';
+import { StaffSchedule } from '@/components/staff/StaffSchedule';
+import { useIdentity } from '@/contexts/IdentityContext';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useViewerState } from '@/hooks/useViewer';
 
 /** Country of the account's first location: the price list the plans screen shows. */
 const firstCountry = (locations: readonly { countryCode?: string | null }[]): string | null => locations[0]?.countryCode ?? null;
 
-export default function SchedulerScreen() {
+/**
+ * The Scheduler. A person on the team gets the published week to read (CHG-164);
+ * a manager, or a role not known yet, gets the full screen.
+ */
+export default function SchedulerRoute() {
+  const { accountId } = useIdentity();
+  const { viewer, reload } = useViewerState(accountId);
+  useRefreshOnFocus(() => void reload());
+  if (viewer?.canManage === false) return <StaffSchedule accountId={accountId} viewer={viewer} />;
+  return <SchedulerScreen canManage={viewer?.canManage === true} />;
+}
+
+function SchedulerScreen({ canManage }: { canManage: boolean }) {
   const { t } = useT();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -270,8 +285,6 @@ export default function SchedulerScreen() {
 
   // Attendance (CHG-111): one list shared by the shift rows and the panel.
   const { attendance, timeZone: attendanceZone } = useRosterAttendance(accountId, locations);
-  // Manager-only cards on the roster step (the week's labor cost, CHG-124).
-  const canManage = useCanManage(accountId);
   // Bumped after an approved request changed shifts or days off: the stored lists and the Days off list reload (CHG-111).
   const [scheduleChanges, setScheduleChanges] = useState(0);
   const handleScheduleChanged = useCallback(() => {

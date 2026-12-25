@@ -18,11 +18,11 @@ type Probe = { weekStart: string; date: string; chooseWeek: (w: string) => void;
 
 // `fillOnMount`: the form fills its own date in an effect on mount, as the
 // scheduler's handlers do (date in two days), in the same commit as the hook.
-function setup(rosterLoaded: boolean, initialDate: string, fillOnMount?: string) {
+function setup(rosterLoaded: boolean, initialDate: string, fillOnMount?: string, roster: { date: string; status: string }[] = []) {
   const probe: Probe = { weekStart: '', date: '', chooseWeek: () => {}, setDate: () => {}, renders: 0 };
   function Host({ loaded }: { loaded: boolean }) {
     const [date, setDate] = useState(initialDate);
-    const week = usePlanningWeek([], loaded, { date, setDate });
+    const week = usePlanningWeek(roster, loaded, { date, setDate });
     useEffect(() => { if (fillOnMount) setDate((prev) => prev || fillOnMount); }, []);
     probe.renders += 1;
     Object.assign(probe, { weekStart: week.weekStart, date, chooseWeek: week.chooseWeek, setDate });
@@ -38,6 +38,16 @@ describe('usePlanningWeek', () => {
     const { probe } = setup(true, '', '2026-12-26');
     expect({ weekStart: probe.weekStart, date: probe.date }).toEqual({ weekStart: '2026-12-28', date: '2026-12-28' });
     expect(probe.renders).toBeLessThan(10);
+  });
+
+  it('the form’s own default date does not decide the week before the roster has loaded (Codex review, PR 104)', () => {
+    // The form fills 30 December while the roster loads; the unfinished drafts are elsewhere.
+    const later = setup(false, '', '2026-12-30', [{ date: '2027-01-06', status: 'Draft' }]);
+    later.load();
+    expect({ weekStart: later.probe.weekStart, date: later.probe.date }).toEqual({ weekStart: '2027-01-04', date: '2027-01-04' });
+    const thisWeek = setup(false, '', '2026-12-30', [{ date: '2026-12-26', status: 'Draft' }]);
+    thisWeek.load();
+    expect({ weekStart: thisWeek.probe.weekStart, date: thisWeek.probe.date }).toEqual({ weekStart: '2026-12-21', date: '2026-12-24' });
   });
 
   it('moves the date to the Monday of a week picked later', () => {

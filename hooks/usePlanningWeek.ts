@@ -37,14 +37,18 @@ export function usePlanningWeek(
   // week arriving while the form fills its own date) cannot pull them apart and
   // back again: a week that moved wins; otherwise a complete date the manager
   // typed into another week moves the picker. A date half typed moves nothing.
-  const previous = useRef({ weekStart, formDate });
+  // Until the stored roster has set the week, the form's date is its own default, not a
+  // choice: on a weekend it falls in next week and used to win over an earlier or later
+  // unfinished week (Codex review, PR 104). When the week is known, the form follows it.
+  const ready = initial !== null || choice !== null;
+  const previous = useRef({ weekStart, formDate, ready });
   useEffect(() => {
     const before = previous.current;
-    previous.current = { weekStart, formDate };
-    if (!setFormDate || inWeek) return;
-    if (weekStart !== before.weekStart) setFormDate(formDateForWeek(weekStart, todayKey()));
+    previous.current = { weekStart, formDate, ready };
+    if (!setFormDate || inWeek || !ready) return;
+    if (weekStart !== before.weekStart || !before.ready) setFormDate(formDateForWeek(weekStart, todayKey()));
     else if (formDate !== before.formDate && isDateKey(formDate)) chooseWeek(formDate);
-  }, [weekStart, formDate, inWeek, setFormDate, chooseWeek]);
+  }, [weekStart, formDate, inWeek, ready, setFormDate, chooseWeek]);
 
   return { weekStart, today, chooseWeek };
 }

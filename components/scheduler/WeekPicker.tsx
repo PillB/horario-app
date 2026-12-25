@@ -19,6 +19,8 @@ type Props = {
   /** Today's date key; tells this week and next week apart. */
   today: string;
   onChange: (weekStart: string) => void;
+  /** What the arrows' hints say when the week drives something other than the roster step's cards. */
+  hints?: { prev: string; next: string };
 };
 
 const formatDay = (key: string, lang: string, withYear: boolean): string =>
@@ -43,7 +45,7 @@ export function WeekPicker(props: Props) {
   return useHasMounted() ? <WeekPickerRow {...props} /> : null;
 }
 
-function WeekPickerRow({ weekStart, today, onChange }: Props) {
+function WeekPickerRow({ weekStart, today, onChange, hints }: Props) {
   const { t, langCode } = useT();
   const colors = Colors[useColorScheme() ?? 'light'];
   const relation = relationTo(weekStart, today);
@@ -65,12 +67,12 @@ function WeekPickerRow({ weekStart, today, onChange }: Props) {
 
   return (
     <View style={styles.row} accessibilityLabel={`${t('weekPicker.a11y')}: ${range}`} testID="week-picker">
-      {arrow(-7, t('weekPicker.prev'), t('weekPicker.prevHint'), '‹', 'week-picker-prev')}
+      {arrow(-7, t('weekPicker.prev'), hints?.prev ?? t('weekPicker.prevHint'), '‹', 'week-picker-prev')}
       <View style={styles.center}>
         <ThemedText style={styles.range} accessibilityLiveRegion="polite" testID="week-picker-range">{range}</ThemedText>
         {tag ? <ThemedText style={[styles.tag, { color: colors.tintText }]}>{tag}</ThemedText> : null}
       </View>
-      {arrow(7, t('weekPicker.nextLabel'), t('weekPicker.nextHint'), '›', 'week-picker-next')}
+      {arrow(7, t('weekPicker.nextLabel'), hints?.next ?? t('weekPicker.nextHint'), '›', 'week-picker-next')}
       {relation !== 'current' ? (
         <Pressable
           onPress={() => onChange(weekStartOf(today))}

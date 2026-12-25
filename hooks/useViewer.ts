@@ -5,23 +5,30 @@
  * error, so a card gated on `canManage` stays hidden when the answer is not
  * known; the server refuses a member's write either way.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fetchViewer } from '@/services/staffRequestService';
 import type { Viewer } from '@/utils/staffRequests';
 
-export const useViewer = (accountId: string): Viewer | null => {
+/**
+ * The viewer with a reload, for a screen that stays mounted while the answer can
+ * change elsewhere (a person picks their name on Profile, a manager confirms it;
+ * CHG-164). A reload that fails keeps the last answer: a dropped connection must
+ * not turn a staff screen into the manager's.
+ */
+export const useViewerState = (accountId: string): { viewer: Viewer | null; reload: () => Promise<void> } => {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const requestRef = useRef(0);
-  useEffect(() => {
+  const reload = useCallback(async () => {
     const request = ++requestRef.current;
+    const result = await fetchViewer();
+    if (request === requestRef.current && result.ok) setViewer(result.data);
+  }, []);
+  useEffect(() => {
     setViewer(null);
-    void fetchViewer().then((result) => {
-      if (request === requestRef.current) setViewer(result.ok ? result.data : null);
-    });
-  }, [accountId]);
-  return viewer;
+    void reload();
+  }, [accountId, reload]);
+  return { viewer, reload };
 };
 
-/** True once the server said this user manages the account; false while unknown or for a member. */
-export const useCanManage = (accountId: string): boolean => useViewer(accountId)?.canManage === true;
+export const useViewer = (accountId: string): Viewer | null => useViewerState(accountId).viewer;

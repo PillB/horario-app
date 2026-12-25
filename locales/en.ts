@@ -2450,6 +2450,7 @@ export const en = {
     publishedNote: 'This shift is published. After the change, both people get a message under "Messages to send".',
     pickA11y: 'Give the shift to {name}',
     pickHint: 'Saves the change',
+    noLonger: '{name} can no longer take this shift. The list is up to date now.',
     saved: '{name} now has the shift on {date}.',
     failed: 'The person was not changed: {error}',
     reasons: {
@@ -2462,6 +2463,39 @@ export const en = {
       weekly_rest: 'Would lose the weekly rest',
     },
   },
+  // ─── Staff screens (CHG-164): a person on the team, not a manager ──────────
+  staff: {
+    you: 'you',
+    hours: '{start} to {end}',
+    loadError: 'Could not load your schedule: {error}',
+    home: {
+      title: 'My shifts',
+      thisWeek: 'This week',
+      nextWeek: 'Next week',
+      today: 'Today, {day}',
+      noneThisWeek: 'No more published shifts for you this week.',
+      noneNextWeek: 'No shifts published for you next week yet.',
+      notLinked: 'Choose your name on the team and your shifts will show here.',
+      link: 'Choose my name',
+      linkHint: 'Opens Profile, where you pick your name',
+      waiting: 'Your shifts will show here once your manager confirms your name.',
+      team: "See the team's week",
+      teamHint: 'Opens the published schedule of the whole team',
+      requests: 'Ask for time off or offer a shift',
+      requestsHint: 'Opens your requests on Profile',
+    },
+    schedule: {
+      title: 'Team schedule',
+      intro: 'Published shifts only. Your manager makes the changes.',
+      empty: 'No shifts are published for this week yet.',
+      dayEmpty: 'No shifts',
+      times: 'My recorded times',
+      noTimes: 'No times recorded for you this week.',
+      prevHint: 'Shows the shifts and recorded times of the week before',
+      nextHint: 'Shows the shifts and recorded times of the week after',
+    },
+  },
+
   weekPicker: {
     a11y: 'Week shown on this step',
     range: '{start} – {end}',

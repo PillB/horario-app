@@ -259,6 +259,18 @@ describe('MyRequestsView (a member for themselves)', () => {
     expect(offerShift).toHaveBeenCalledWith('shift_ben', 'w_ana', '');
   });
 
+  it('leaves a draft out of my shifts: it can still change, so it cannot be planned around or offered (CHG-164)', () => {
+    const shift = (id: string, status: 'Draft' | 'Published') =>
+      ({ id, accountId: 'a', date: '2027-05-04', workerId: 'w_ben', templateId: 't_am', location: '', status, notified: false });
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(<MyRequestsView state={makeState(memberBen)} team={{ ...team, shifts: [shift('draft', 'Draft'), shift('real', 'Published')] }} teamError={null} />);
+    });
+    // Counts, not nodes: printing a difference between rendered trees takes minutes.
+    expect({ real: byTestId(tree, 'my-shift-offer-real').length > 0, draft: byTestId(tree, 'my-shift-offer-draft').length > 0 })
+      .toEqual({ real: true, draft: false });
+  });
+
   it('lists my shifts by date, then start time (CHG-156: the evening came first when stored first)', () => {
     const shift = (id: string, date: string, templateId: string) =>
       ({ id, accountId: 'a', date, workerId: 'w_ben', templateId, location: '', status: 'Published' as const, notified: false });

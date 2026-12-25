@@ -20,7 +20,7 @@ type State =
   | { kind: 'closed' }
   | { kind: 'loading' }
   | { kind: 'error'; error: string }
-  | { kind: 'open'; options: ReplacementOption[] }
+  | { kind: 'open'; options: ReplacementOption[]; notice?: string }
   | { kind: 'saving'; workerId: string };
 
 type Props = {
@@ -44,8 +44,16 @@ export const ChangePerson = ({ shift, onLoad, onChange }: Props) => {
     const loaded = await onLoad(shift);
     setState(loaded.ok ? { kind: 'open', options: loaded.options } : { kind: 'error', error: loaded.error });
   };
-  const pick = async (workerId: string, options: ReplacementOption[]) => {
+  const pick = async (workerId: string, name: string) => {
     setState({ kind: 'saving', workerId });
+    // Checked again on the press: another shift may have been given out since the list opened, and the
+    // server refuses an overlap but not a rest or hour limit (Codex review, PR 104).
+    const now = await onLoad(shift);
+    if (!now.ok) return setState({ kind: 'error', error: now.error });
+    const { options } = now;
+    if (!options.some((o) => o.worker.id === workerId && o.reason === null)) {
+      return setState({ kind: 'open', options, notice: t('changePerson.noLonger', { name }) });
+    }
     const result = await onChange(shift.id, workerId);
     // On failure the list stays open: the banner says why, the manager can pick again.
     setState(result.success ? { kind: 'closed' } : { kind: 'open', options });
@@ -83,7 +91,7 @@ const Body = ({
   state: State;
   shift: Props['shift'];
   styles: ReturnType<typeof makeStyles>;
-  onPick: (workerId: string, options: ReplacementOption[]) => void;
+  onPick: (workerId: string, name: string) => void;
 }) => {
   const { t } = useT();
   if (state.kind === 'closed') return null;
@@ -93,6 +101,7 @@ const Body = ({
   const free = state.options.filter((o) => o.reason === null);
   return (
     <View style={styles.panel} testID={`change-person-list-${shift.id}`}>
+      {state.notice ? <ThemedText accessibilityRole="alert" style={styles.error}>{state.notice}</ThemedText> : null}
       <ThemedText style={styles.title}>{t('changePerson.title')}</ThemedText>
       {free.length === 0 ? (
         <ThemedText style={styles.muted}>{t('changePerson.nobody', { role: shift.template?.role ?? '' })}</ThemedText>
@@ -104,7 +113,7 @@ const Body = ({
         option.reason === null ? (
           <Pressable
             key={option.worker.id}
-            onPress={() => onPick(option.worker.id, state.options)}
+            onPress={() => onPick(option.worker.id, option.worker.name)}
             accessibilityRole="button"
             accessibilityLabel={t('changePerson.pickA11y', { name: option.worker.name })}
             accessibilityHint={t('changePerson.pickHint')}
