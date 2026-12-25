@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 /**
- * CHG-154: the first loads of a screen start before the stored language is read, so their
+ * CHG-156: the first loads of a screen start before the stored language is read, so their
  * failures were worded in English and stayed English on a Spanish screen (Home, Analytics).
  */
 describe('a failure before the first language is known', () => {

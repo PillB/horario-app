@@ -98,7 +98,7 @@ const expectedIssuer = (jwksUrl: string): string | null => {
 const authorizedParties = (): Set<string> | null => {
   const raw = process.env.CLERK_AUTHORIZED_PARTIES;
   if (!raw) return null;
-  const parties = raw.split(',').map((p) => p.trim()).filter(Boolean);
+  const parties = raw.split(',').map((p: string) => p.trim()).filter(Boolean);
   return parties.length ? new Set(parties) : null;
 };
 
@@ -194,7 +194,7 @@ const DEV_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 /**
  * The fixed development tenant's session: its manager, or with HORARIO_DEV_ROLE=member a staff
  * member of that tenant (an org member) with its own user id, so the member screens can be
- * walked locally (CHG-154).
+ * walked locally (CHG-156).
  */
 function devContext(): AuthContext {
   const configured = process.env.HORARIO_DEV_ACCOUNT_ID;

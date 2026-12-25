@@ -127,7 +127,7 @@ describe('Home on focus', () => {
   });
 });
 
-describe('Home error and staff view (CHG-154)', () => {
+describe('Home error and staff view (CHG-156)', () => {
   const texts = (tree: renderer.ReactTestRenderer) =>
     tree.root.findAll((n) => typeof n.props.children === 'string').map((n) => n.props.children as string);
 

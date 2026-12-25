@@ -224,7 +224,7 @@ const statusText = (s: ShiftSwapRequest, t: T): string =>
 
 function MyShifts({ state, viewer, team, lookup, t }: SectionProps) {
   const me = viewer.worker;
-  // By date, then start time: two shifts on one day were in stored order, the evening first (CHG-154).
+  // By date, then start time: two shifts on one day were in stored order, the evening first (CHG-156).
   const mine = useMemo(() => {
     const start = (s: DbRosterShift) => lookup.template(s.templateId)?.startTime ?? '';
     return team.shifts

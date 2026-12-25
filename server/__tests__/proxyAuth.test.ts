@@ -172,7 +172,7 @@ describe('proxy authentication', () => {
     expect(prod).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
   });
 
-  it('acts as a staff member of the dev tenant with HORARIO_DEV_ROLE=member, never in production (CHG-154)', async () => {
+  it('acts as a staff member of the dev tenant with HORARIO_DEV_ROLE=member, never in production (CHG-156)', async () => {
     delete process.env.CLERK_JWKS_URL;
     process.env.HORARIO_INSECURE_DEV_AUTH = '1';
     process.env.HORARIO_DEV_ACCOUNT_ID = 'acct_dev';

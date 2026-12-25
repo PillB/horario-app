@@ -1052,7 +1052,7 @@ describe('readWorkerExtras (CHG-111)', () => {
   });
 });
 
-describe('auto-assign with nothing to suggest (CHG-154)', () => {
+describe('auto-assign with nothing to suggest (CHG-156)', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { nothingToSuggestText } = require('@/hooks/useSchedulerHandlers') as typeof import('@/hooks/useSchedulerHandlers');
   const t = (key: string, params?: Record<string, string>) => (params ? `${key} ${JSON.stringify(params)}` : key);

@@ -252,7 +252,7 @@ describe('LocationsManager', () => {
     expect(exists(tree, 'location-setup-card')).toBe(true);
   });
 
-  it('a member sees the list without add, edit or delete (CHG-154)', async () => {
+  it('a member sees the list without add, edit or delete (CHG-156)', async () => {
     jest.spyOn(global, 'fetch').mockImplementation(async () =>
       new Response(JSON.stringify({ locations: [lima] }), { status: 200 }));
     let tree!: renderer.ReactTestRenderer;

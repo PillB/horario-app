@@ -46,7 +46,7 @@ const FORM_ERRORS: LocationErrorCode[] = ['NAME_INVALID', 'COUNTRY_INVALID', 'TI
 /** Localized country names; falls back to the code where Intl.DisplayNames is missing (e.g. Hermes). */
 /**
  * The name field. Untyped, it follows the language: a default taken at the first render was
- * English, since the stored language loads after it ("Main location" on a Spanish screen, CHG-154).
+ * English, since the stored language loads after it ("Main location" on a Spanish screen, CHG-156).
  */
 const useLocationName = (stored: string | undefined, t: (key: string) => string): [string, (name: string) => void] => {
   const [typed, setTyped] = useState<string | null>(stored ?? null);

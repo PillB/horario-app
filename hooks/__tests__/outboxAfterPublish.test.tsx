@@ -1,5 +1,5 @@
 /**
- * "Messages to send" after a publish (CHG-154). On the 2026-12-25 walkthrough a week of 15
+ * "Messages to send" after a publish (CHG-156). On the 2026-12-25 walkthrough a week of 15
  * shifts was published and the list said "Messages to send (0)" until a reload, while the
  * database held 6 queued messages. Cause: the roster changes before its save is sent, the
  * list reloaded on that change, and the read reached the server before the publish had

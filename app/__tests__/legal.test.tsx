@@ -7,11 +7,12 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { Pressable } from 'react-native';
+
 import renderer, { act } from 'react-test-renderer';
 
 import { en } from '@/locales/en';
 import { es } from '@/locales/es';
+import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 jest.mock('expo-router/head', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('expo-router', () => ({
@@ -209,7 +210,7 @@ describe('links to the legal pages', () => {
     const { LegalLinks } = require('@/components/legal/LegalLinks') as typeof import('@/components/legal/LegalLinks'); // eslint-disable-line @typescript-eslint/no-require-imports
     const tree = render(React.createElement(LegalLinks));
     expect(hrefs(tree)).toEqual(['/terms', '/privacy']);
-    const links = tree.root.findAllByType(Pressable);
+    const links = tree.root.findAllByType(PressableType);
     expect(links.map((node) => [node.props.accessibilityLabel, Boolean(node.props.accessibilityHint)])).toEqual([
       ['Terms of Service', true],
       ['Privacy Policy', true],

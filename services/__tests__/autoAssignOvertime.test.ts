@@ -1,5 +1,5 @@
 /**
- * Soft overtime in the exact engine (CHG-154). On the 2026-12-25 walkthrough a café in
+ * Soft overtime in the exact engine (CHG-156). On the 2026-12-25 walkthrough a café in
  * Lima with two baristas, a 07:00–14:00 and a 14:00–21:00 shift and three days got a plan
  * where each barista worked both shifts on one day (14 h, 6 h of overtime, 0 h rest),
  * although one shift a day each is just as even. Peru: 8 h a day is the ordinary limit and

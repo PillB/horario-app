@@ -19,7 +19,7 @@ const MAX_PER_GROUP = 20;
 
 /**
  * A finding in the user's language: its `text` key under `compliance.finding` when the
- * locale has it, else the engine's English sentence (CHG-154).
+ * locale has it, else the engine's English sentence (CHG-156).
  */
 export const findingText = (finding: Pick<Finding, 'message' | 'text'>, t: (key: string, params?: Record<string, string>) => string): string =>
   (finding.text ? t(`compliance.finding.${finding.text.key}`, finding.text.params) : '') || finding.message;

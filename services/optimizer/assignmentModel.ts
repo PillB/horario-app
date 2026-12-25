@@ -17,7 +17,7 @@
  *
  * Hard constraints (the same as the greedy's)
  *   cov[s]:  Σ_w x[w,s] ≤ required(s), the template's coverage minus the stored shifts
- *            already on that date and template (CHG-154)
+ *            already on that date and template (CHG-156)
  *   clq:     for each worker, every maximal clique of mutually conflicting slots, where
  *            two slots conflict when they overlap or the gap between them is under the
  *            minimum rest: Σ x ≤ 1. Conflicts form an interval graph on the intervals
@@ -45,7 +45,7 @@
  *   3. overtime    minimize Σ e[w,d] subject to stages 1 and 2, where e[w,d] ≥ the worker's
  *                  minutes on day d (stored + new) − the ordinary daily minutes (Peru 8 h):
  *                  overtime the law allows but prices. Skipped when no worker can go over
- *                  (CHG-154). Before, two shifts back to back on one person (14 h) scored the
+ *                  (CHG-156). Before, two shifts back to back on one person (14 h) scored the
  *                  same as one shift each for two people.
  *   4. continuity  maximize Σ c[w,s]·x[w,s] subject to stages 1 to 3, where c is 2 when
  *                  the existing roster has w on the same template on the same weekday,
@@ -90,7 +90,7 @@ export type Slot = {
   template: ShiftTemplate;
   /** Positions this run may fill: the template's coverage minus the stored shifts on it. */
   required: number;
-  /** Positions stored shifts already fill (CHG-154). */
+  /** Positions stored shifts already fill (CHG-156). */
   filled: number;
   start: number;
   end: number;
@@ -133,7 +133,7 @@ export type AssignmentModel = {
   binaries: string[];
   groups: RoleGroup[];
   /**
-   * Soft overtime (CHG-154): rows e ≥ minutes of a worker's day − the ordinary daily minutes,
+   * Soft overtime (CHG-156): rows e ≥ minutes of a worker's day − the ordinary daily minutes,
    * and the e columns (continuous, ≥ 0), for days where a worker could go over. Empty when the
    * law sets no ordinary daily hours or nobody can exceed them.
    */
@@ -160,7 +160,7 @@ export type ScheduleScore = {
   filled: number;
   /** Σ over role groups of the largest |hours − group mean|, in minutes. */
   spreadMinutes: number;
-  /** Σ over workers and run dates of the minutes above the ordinary daily hours (CHG-154). */
+  /** Σ over workers and run dates of the minutes above the ordinary daily hours (CHG-156). */
   overtimeMinutes: number;
   continuity: number;
 };

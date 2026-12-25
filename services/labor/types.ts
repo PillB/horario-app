@@ -416,7 +416,7 @@ export type Finding = {
   message: string;
   /**
    * The same sentence as a translation key under `compliance.finding` and its values
-   * (CHG-154): findings reached Spanish screens in English. Rules without it show `message`.
+   * (CHG-156): findings reached Spanish screens in English. Rules without it show `message`.
    */
   text?: { key: string; params: Record<string, string> };
   hours?: number;

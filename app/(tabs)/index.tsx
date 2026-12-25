@@ -46,7 +46,7 @@ type HomeState = {
 /**
  * Which Home sections show. Staff (members) cannot set up the account or change the
  * schedule, so the setup checklist, location setup, quick actions, suggested actions,
- * habits and the "build your first shifts" button are a manager's (CHG-154). While the
+ * habits and the "build your first shifts" button are a manager's (CHG-156). While the
  * role is unknown, `isMember` is false and the manager view shows, as before.
  */
 function homeSections(s: HomeState) {
@@ -93,7 +93,7 @@ export default function HomeScreen() {
     void staffRequests.reload();
   });
   const { inviteModalVisible, openInvite, closeInvite } = useTeamInvite();
-  // Staff see no manager sections (`homeSections`, CHG-154).
+  // Staff see no manager sections (`homeSections`, CHG-156).
   const isMember = staffRequests.viewer?.canManage === false;
 
   // Suggested next actions, built from what is stored: open gaps, unpublished
@@ -227,7 +227,7 @@ export default function HomeScreen() {
         {rosterLoading ? <SkeletonCard rows={1} /> : rosterError ? (
           <View style={styles.errorBox} accessibilityRole="alert">
             {/* The detail line already says what failed (a network error says so); the title
-                said "network error" for every failure and repeated it (CHG-154). */}
+                said "network error" for every failure and repeated it (CHG-156). */}
             <ThemedText style={styles.errorText}>{t('home.loadError')}</ThemedText>
             <ThemedText style={styles.mutedText}>{rosterError}</ThemedText>
             <Pressable

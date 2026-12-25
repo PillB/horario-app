@@ -240,7 +240,7 @@ export default function SchedulerScreen() {
     if (workers.length === 0) seedTourData();
   }, [sampleDataOffered, takeSampleDataOffer, workersLoaded, workers.length, seedTourData]);
 
-  // The team step's day-off notice names each stored shift (CHG-154).
+  // The team step's day-off notice names each stored shift (CHG-156).
   const dayShifts = React.useMemo(() => toDayShifts(roster, shiftTemplates), [roster, shiftTemplates]);
 
   const [selectedShiftForNotes, setSelectedShiftForNotes] = React.useState<{

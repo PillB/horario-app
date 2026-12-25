@@ -11,7 +11,7 @@ import path from 'path';
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
-import { NavigationContext } from '@react-navigation/native';
+import { NavigationContext } from 'expo-router/react-navigation';
 
 import { formatPageTitle, PageTitle } from '@/components/PageTitle';
 

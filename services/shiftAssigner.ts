@@ -115,7 +115,7 @@ export type LaborConstraints = {
    * Hours a day after which work is overtime the law allows but prices (Peru 8 h, D.S.
    * 007-2002-TR). Not a hard limit: the exact engine first keeps coverage and even hours,
    * then plans as few minutes above it as it can, so it does not put one person on a
-   * morning and an afternoon shift while a coworker could take one of them (CHG-154).
+   * morning and an afternoon shift while a coworker could take one of them (CHG-156).
    */
   ordinaryDailyHours?: number;
 };
@@ -147,7 +147,7 @@ export type AssignmentInput = {
   workers: Worker[];
   /**
    * Already-committed roster entries (any date) used for overlap + fairness checks. A stored
-   * shift on a run date and template also fills one of that template's positions (CHG-154):
+   * shift on a run date and template also fills one of that template's positions (CHG-156):
    * a run on a week that is already partly scheduled only fills what is still open.
    */
   existingRoster: Shift[];
@@ -201,7 +201,7 @@ export type CoverageShortfall = {
   date: string;
   /** Number of workers the template needs. */
   required: number;
-  /** Number of workers on it: stored shifts plus this run's assignments (CHG-154). */
+  /** Number of workers on it: stored shifts plus this run's assignments (CHG-156). */
   assigned: number;
   /** required − assigned (always ≥ 1). */
   missing: number;
@@ -358,7 +358,7 @@ export const requiredSlots = (template: ShiftTemplate): number => {
 };
 
 /**
- * Positions of `templateId` on `date` that stored shifts already fill (CHG-154). Before,
+ * Positions of `templateId` on `date` that stored shifts already fill (CHG-156). Before,
  * both engines filled every position again, so a second run on a scheduled week suggested a
  * second person for every shift. A shift at another location does not fill this one's.
  */

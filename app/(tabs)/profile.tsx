@@ -145,7 +145,7 @@ function PlanBadge({
 
 // ─── Main screen ───────────────────────────────────────────────────────────────
 
-/** Children only for a manager (staff cannot buy a plan; the server refuses billing with 403, CHG-154). */
+/** Children only for a manager (staff cannot buy a plan; the server refuses billing with 403, CHG-156). */
 function ManagerOnly({ show, children }: { show: boolean; children: React.ReactNode }) {
   return show ? <>{children}</> : null;
 }
@@ -166,7 +166,7 @@ export default function ProfileScreen() {
 
   const { accountId } = useIdentity();
   // Staff cannot buy a plan or change locations (the server refuses both with 403), so they
-  // are not offered (CHG-154). Unknown role: the manager view, as before.
+  // are not offered (CHG-156). Unknown role: the manager view, as before.
   const isMember = useViewer(accountId)?.canManage === false;
   const { email, displayName, initials, isLoaded } = useUserInfo();
   const subscription = useSubscription();

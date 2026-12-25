@@ -3,10 +3,10 @@
 // Metro bundler configuration for the Horario app.
 //
 // NOTE — New Architecture (Fabric + TurboModules):
-//   `newArchEnabled: true` is already set in app.json.
+//   The New Architecture is the only one since Expo SDK 55 (no app.json flag).
 //   Metro itself requires no extra flags to support the New Architecture;
-//   the bridge-free runtime is activated at the native build level by that
-//   app.json flag together with the Expo SDK 53 / RN 0.79.2 defaults.
+//   the bridge-free runtime comes from the native build with the
+//   SDK 58 / React Native 0.88 defaults.
 //   Do not add undocumented experimental Metro flags here to "enable" it.
 
 const { getDefaultConfig } = require('expo/metro-config');

@@ -821,7 +821,7 @@ export const en = {
     dayOffReasonHint: 'A note for yourself',
     dayOffAdd: 'Add day off',
     dayOffAddHint: 'Saves the day off for the selected person',
-    // CHG-154: a day off does not move a shift already on the roster; say so and offer to remove it.
+    // CHG-156: a day off does not move a shift already on the roster; say so and offer to remove it.
     dayOffClash: '{name} still has {n} shift(s) on {date}. The day off does not remove them: remove them here, then use "Assign the week" to fill the gap.',
     dayOffClashShift: '{template} · {start}–{end} · {status}',
     dayOffClashRemove: 'Remove this shift',
@@ -1701,7 +1701,7 @@ export const en = {
     },
   },
   compliance: {
-    // The engine's sentences as keys (Finding.text, CHG-154); a rule without a key shows its English sentence.
+    // The engine's sentences as keys (Finding.text, CHG-156); a rule without a key shows its English sentence.
     finding: {
       invalidShift: 'This shift has an invalid start or end time (or lasts more than 24 h) and was not checked.',
       overlap: "These shifts overlap: one worker can't work both.",

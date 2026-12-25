@@ -244,7 +244,7 @@ export function useRosterMessages(
   /**
    * Roster writes that have answered. The roster changes before its save is sent, so the
    * reload it starts can run before the database has written the messages; this reloads
-   * once more after the answer (CHG-154: 15 published shifts showed "Messages to send (0)").
+   * once more after the answer (CHG-156: 15 published shifts showed "Messages to send (0)").
    */
   writesSettled = 0,
 ) {

@@ -38,7 +38,7 @@ type ViewMode = 'list' | 'calendar';
 type Props = {
   /** The week's labor cost card (CHG-124) is for managers only; hidden until known. */
   canManage?: boolean;
-  /** Roster writes that have answered (CHG-154): the messages reload after each one. */
+  /** Roster writes that have answered (CHG-156): the messages reload after each one. */
   rosterWritesSettled?: number;
   publishCelebration: { badgeVisible: boolean; confettiBurst: boolean };
   rosterByDate: Record<string, RosterShift[]>;

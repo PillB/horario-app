@@ -21,7 +21,7 @@ import { useTimeOff } from '@/hooks/useTimeOff';
 
 type WorkerRef = { id: string; name: string };
 
-/** A stored shift as the day-off notice shows it (CHG-154). */
+/** A stored shift as the day-off notice shows it (CHG-156). */
 export type DayShift = { id: string; workerId: string; date: string; template: string; start: string; end: string; published: boolean };
 
 /** Roster shifts with their template's name and times; a shift whose template is gone is left out. */
@@ -52,7 +52,7 @@ type Props = {
   reloadSignal?: number;
   /**
    * The roster's shifts. A day off saved on a day the person is already scheduled says so and
-   * offers to remove each shift; before CHG-154 the published shift stayed with no word.
+   * offers to remove each shift; before CHG-156 the published shift stayed with no word.
    */
   shifts?: readonly DayShift[];
   onRemoveShift?: (shiftId: string) => Promise<void> | void;

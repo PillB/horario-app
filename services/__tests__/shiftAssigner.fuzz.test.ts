@@ -18,7 +18,7 @@
  *   I6  daily / ISO-weekly hours (attributed to the start date) within limits (when set)
  *   I7  per template: stored + assigned + missing === required, assigned <= the positions
  *       stored shifts left open, and the shortfall entry exists iff a position stays open,
- *       with consistent numbers (a stored shift on the slot fills a position, CHG-154)
+ *       with consistent numbers (a stored shift on the slot fills a position, CHG-156)
  *   I8  no open slot while some worker could still legally take it (greedy completeness)
  *
  * The same invariants are checked on the ILP optimizer's output (CHG-085, real HiGHS),
@@ -401,7 +401,7 @@ const bruteForceCoverage = (input: AssignmentInput): number => {
     const t = catalog.get(s.templateId);
     return t ? [{ workerId: s.workerId, date: s.date, ...absInterval(t, s.date, clock), isNew: false }] : [];
   });
-  // Positions stored shifts on the date already fill are not open (CHG-154).
+  // Positions stored shifts on the date already fill are not open (CHG-156).
   const storedOn = (t: ShiftTemplate) => input.existingRoster.filter((sh) => sh.date === input.date && sh.templateId === t.id).length;
   const positions = input.templates.flatMap((t) => Array.from({ length: Math.max(0, requiredOf(t) - storedOn(t)) }, () => t));
   let best = 0;

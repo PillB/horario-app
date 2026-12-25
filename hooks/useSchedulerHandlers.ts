@@ -3,7 +3,7 @@
  * for the Scheduler screen.  Extracted here to keep scheduler.tsx lean.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Platform, ScrollView } from 'react-native';
+import { AccessibilityInfo, Alert, Platform, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useDemandForecast } from '@/hooks/useDemandForecast';
@@ -273,7 +273,7 @@ const noAssignmentText = (
   });
 
 /**
- * Why a run suggested nobody. Stored shifts count toward coverage since CHG-154, so a week
+ * Why a run suggested nobody. Stored shifts count toward coverage since CHG-156, so a week
  * whose positions are all filled is now a normal outcome: before, it said "no templates
  * configured yet" (the only case it knew without a shortfall).
  */
@@ -538,7 +538,7 @@ export function useSchedulerHandlers() {
   const actionBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselineTargetsRef = useRef<DemandForecast[] | null>(null);
   const prevOnboardingFlagsRef = useRef({ workers: false, templates: false, forecast: false });
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   /** The running auto-assign: a newer run or unmount cancels it. */
   const autoAssignRunRef = useRef<AbortController | null>(null);
 
@@ -1153,7 +1153,7 @@ export function useSchedulerHandlers() {
     const checks = (days.length > 0 ? days : ['']).map((day) =>
       validateAvailabilitySubmission({ ...availabilityForm, day }, workers),
     );
-    // In the user's language: `.message` is English (CHG-154).
+    // In the user's language: `.message` is English (CHG-156).
     const messages = [...new Set(checks.flatMap((c) => (c.errors.length ? [readinessMessage(c.errors, t)] : [])))];
     if (messages.length > 0 || checks.some((c) => !c.normalizedDay)) {
       setAvailabilityError(messages.join(' '));
@@ -1732,7 +1732,7 @@ export function useSchedulerHandlers() {
           existingRoster: getRoster(),
           constraints: settings.constraints,
           timeZone: settings.timeZone,
-          // Stored shifts of the chosen location count toward each template's coverage (CHG-154).
+          // Stored shifts of the chosen location count toward each template's coverage (CHG-156).
           coverageLocation: autoAssignLocationId ?? '',
         },
         { signal: run.signal },

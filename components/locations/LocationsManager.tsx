@@ -33,11 +33,11 @@ type Props = {
   planLabel?: string;
   /** Bumped by the screen when it regains focus: each change after mount reloads the list (the mount loads it anyway). */
   reloadSignal?: number;
-  /** A member: the list only, no add / edit / delete (the server refuses them with 403, CHG-154). */
+  /** A member: the list only, no add / edit / delete (the server refuses them with 403, CHG-156). */
   readOnly?: boolean;
 };
 
-/** A member sees the list only (CHG-154). */
+/** A member sees the list only (CHG-156). */
 const canAdd = (loaded: boolean, readOnly: boolean | undefined): boolean => loaded && readOnly !== true;
 
 export function LocationsManager({ accountId, reloadSignal, lockedLocationIds, planLabel, readOnly }: Props) {
@@ -171,7 +171,7 @@ type RowProps = {
 function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, onDelete, readOnly, styles }: RowProps) {
   const { t, langCode } = useT();
   const countryName = useCountryName(LANG_TO_BCP47[langCode] ?? 'en-US');
-  // A country's rules are named in the user's language ("Perú", not the pack's "Peru", CHG-154).
+  // A country's rules are named in the user's language ("Perú", not the pack's "Peru", CHG-156).
   const code = location.jurisdictionCode;
   const rulesName = /^[A-Z]{2}$/.test(code) ? countryName(code) : getJurisdiction(code)?.name ?? code;
   return (

@@ -132,7 +132,7 @@ describe('locale keys', () => {
     expect(differ).toEqual([]);
   });
 
-  it('Spanish never says the English word "roster" (CHG-154: 38 strings did; it is "cuadrante")', () => {
+  it('Spanish never says the English word "roster" (CHG-156: 38 strings did; it is "cuadrante")', () => {
     const english = Object.entries(leaves(es)).filter(([, value]) => /\broster/i.test(String(value))).map(([key]) => key);
     expect(english).toEqual([]);
   });

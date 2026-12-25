@@ -79,7 +79,7 @@ export const usePersistedList = <T extends { id: string }>(key: string, load: ()
   /** The key the state above belongs to. */
   const [stateKey, setStateKey] = useState(key);
   /**
-   * Counts writes whose request has answered (CHG-154). A write changes the list before its
+   * Counts writes whose request has answered (CHG-156). A write changes the list before its
    * request is sent, so a read keyed on the list alone (the message outbox) can run before the
    * database committed and never again; keyed on this too, it runs once more after the answer.
    */

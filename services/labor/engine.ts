@@ -200,7 +200,7 @@ const breakTriggerMinutes = (triggers: BreakTrigger[], workedHours: number): num
 
 type Emit = (f: Omit<Finding, 'jurisdiction' | 'workerId'>) => void;
 
-// Translation keys of findings (Finding.text, CHG-154). Mexico's per-kind wording has no key yet.
+// Translation keys of findings (Finding.text, CHG-156). Mexico's per-kind wording has no key yet.
 const dailyOvertimeText = (kind: string, excess: number, limit: number): Pick<Finding, 'text'> =>
   kind ? {} : { text: { key: 'dailyOvertime', params: { hours: String(round2(excess)), limit: String(limit) } } };
 const restUnverifiedText = (verdict: Verdict | undefined, gapH: number): Pick<Finding, 'text'> =>

@@ -1,5 +1,5 @@
 /**
- * Labor findings in the user's language (CHG-154). The 2026-12-25 walkthrough showed
+ * Labor findings in the user's language (CHG-156). The 2026-12-25 walkthrough showed
  * "6 h above the 8 h limit is overtime." and the refrigerio warnings in English on a Spanish
  * screen. Every finding that carries a `text` key must read exactly like the engine's English
  * sentence once rendered with the English locale (so the key and the engine cannot drift),

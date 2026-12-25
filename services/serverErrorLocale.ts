@@ -13,7 +13,7 @@ let active: Translations = en;
  * The first language is read from storage after the first render, while every screen starts
  * its loads in its first effects. A load that failed in that gap was worded in English and
  * stayed so: on 2026-12-25 a Spanish Home and Analytics showed "Network error. Please check
- * your connection." after a failed first load, Spanish after a retry (CHG-154). So once a
+ * your connection." after a failed first load, Spanish after a retry (CHG-156). So once a
  * LocaleProvider is mounted, the wording of a failure waits for the first language, at most
  * LOCALE_WAIT_MS. Without a provider (services used alone, tests) nothing waits.
  */

@@ -232,7 +232,7 @@ export function finalizeSchedule(model: AssignmentModel, proposed: AssignedShift
 type RunStage = (stage: Stage, share: number) => Promise<Record<string, number> | null>;
 
 /**
- * Stages 2–4 after coverage: fairness, soft overtime (CHG-154), continuity. Each runs only when
+ * Stages 2–4 after coverage: fairness, soft overtime (CHG-156), continuity. Each runs only when
  * it can change something, and keeps the earlier stages' results within a minute of rounding.
  * Returns the coverage schedule followed by each later stage's schedule.
  */

@@ -259,7 +259,7 @@ describe('MyRequestsView (a member for themselves)', () => {
     expect(offerShift).toHaveBeenCalledWith('shift_ben', 'w_ana', '');
   });
 
-  it('lists my shifts by date, then start time (CHG-154: the evening came first when stored first)', () => {
+  it('lists my shifts by date, then start time (CHG-156: the evening came first when stored first)', () => {
     const shift = (id: string, date: string, templateId: string) =>
       ({ id, accountId: 'a', date, workerId: 'w_ben', templateId, location: '', status: 'Published' as const, notified: false });
     const twoADay = {

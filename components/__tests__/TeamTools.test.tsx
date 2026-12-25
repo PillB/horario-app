@@ -47,7 +47,7 @@ it('loads the days off again when an approval elsewhere bumps reloadSignal', asy
 });
 
 /**
- * CHG-154: Diego called in sick for Wednesday; the manager saved the day off and his published
+ * CHG-156: Diego called in sick for Wednesday; the manager saved the day off and his published
  * Wednesday shift stayed with no word anywhere (UX walkthrough 2026-12-20, problem 3). Now the
  * step names the shifts still on that day, each with its own Remove, and Keep closes the notice.
  */

@@ -1,5 +1,5 @@
 /**
- * A stored shift fills its position (CHG-154). The 2026-12-25 walkthrough ran
+ * A stored shift fills its position (CHG-156). The 2026-12-25 walkthrough ran
  * "Assign the week" on a week that was already filled and published: both engines
  * suggested a second person for all 15 shifts (each needed one), and on the 20 Dec
  * walk a full week reported 35 open shifts. Expected values are worked by hand.

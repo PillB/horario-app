@@ -21,7 +21,7 @@ type LocaleContextValue = {
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  // Before the first render's effects start any load (CHG-154): failures wait for the language.
+  // Before the first render's effects start any load (CHG-156): failures wait for the language.
   expectServerErrorLocale();
   const value = useLocale();
   // Refusals from the proxy are turned into text in the services, outside React (CHG-110).
