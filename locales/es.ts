@@ -1337,7 +1337,7 @@ export const es = {
     nobody: 'Nadie más con el rol "{role}" puede tomarlo. Agrega disponibilidad o una persona en el paso del equipo.',
     publishedNote: 'Este turno está publicado. Después del cambio, las dos personas tendrán un mensaje en "Mensajes por enviar".',
     pickA11y: 'Darle el turno a {name}',
-    pickHint: 'Guarda el cambio',
+    noLonger: '{name} ya no puede tomar este turno. La lista ya está actualizada.', pickHint: 'Guarda el cambio',
     saved: 'Ahora {name} tiene el turno del {date}.',
     failed: 'No se cambió la persona: {error}',
     reasons: {

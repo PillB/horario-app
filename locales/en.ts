@@ -2450,6 +2450,7 @@ export const en = {
     publishedNote: 'This shift is published. After the change, both people get a message under "Messages to send".',
     pickA11y: 'Give the shift to {name}',
     pickHint: 'Saves the change',
+    noLonger: '{name} can no longer take this shift. The list is up to date now.',
     saved: '{name} now has the shift on {date}.',
     failed: 'The person was not changed: {error}',
     reasons: {

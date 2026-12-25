@@ -73,6 +73,18 @@ describe('ChangePerson', () => {
     expect(has(tree, 'change-person-list-s1')).toBe(false);
   });
 
+  it('checks again on the press: a person who can no longer take it is not saved, and the list says why (Codex review, PR 104)', async () => {
+    const after = options.map((o) => (o.worker.id === 'ben' ? { ...o, reason: 'min_rest' as const } : o));
+    const load = jest.fn().mockResolvedValueOnce({ ok: true, options }).mockResolvedValue({ ok: true, options: after });
+    const { tree, onChange } = await open(undefined, load);
+    await act(async () => { press(tree, 'change-person-pick-ben'); });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(textOf(tree.root)).toContain('Ben can no longer take this shift. The list is up to date now.');
+    expect(has(tree, 'change-person-off-ben')).toBe(true);
+    await act(async () => { press(tree, 'change-person-pick-cruz'); });
+    expect(onChange.mock.calls).toEqual([['s1', 'cruz']]);
+  });
+
   it('keeps the list open when the save is refused', async () => {
     const { tree } = await open(jest.fn().mockResolvedValue({ success: false }));
     await act(async () => { press(tree, 'change-person-pick-ben'); });
