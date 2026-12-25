@@ -1,8 +1,11 @@
 /**
  * One gap count in every place (CHG-159, UX walkthrough 2026-12-20 problem 5): Home's
  * sentence when nothing is open, and the calendar's labelled "N open" under a day.
+ * Home's team card (CHG-161).
  */
-import { noGapsKey } from '@/app/(tabs)/index';
+import { noGapsKey, teamCardText } from '@/app/(tabs)/index';
+import { en } from '@/locales/en';
+import { es } from '@/locales/es';
 import { openPositionsOn } from '@/components/scheduler/WeekCalendar';
 
 describe('Home: what the gaps card says when nothing is open', () => {
@@ -11,6 +14,24 @@ describe('Home: what the gaps card says when nothing is open', () => {
     // The walkthrough's case: demand stored, none in this week or next.
     expect(noGapsKey(0, 21)).toBe('home.staffingGaps.noTargetsInWindow');
     expect(noGapsKey(0, 0)).toBe('home.staffingGaps.noTargets');
+  });
+});
+
+describe("Home: the team card's title and button", () => {
+  it('asks an empty team for people and shows a stored team its size', () => {
+    expect(teamCardText(0)).toEqual({ title: 'home.invite.title', button: 'home.invite.addPeople' });
+    // It kept saying "Build your team: add people" with six people on the team.
+    expect(teamCardText(6)).toEqual({ title: 'home.invite.people', button: 'home.invite.openTeam' });
+    expect(teamCardText(1).title).toBe('home.invite.onePerson');
+  });
+  it('claims neither while the team is loading or could not be read', () => {
+    expect(teamCardText(null)).toEqual({ title: 'home.invite.yourTeam', button: 'home.invite.openTeam' });
+  });
+  it.each([null, 0, 1, 6])('has its texts in English and Spanish (%s people)', (people) => {
+    for (const key of Object.values(teamCardText(people))) {
+      const name = key.replace('home.invite.', '');
+      expect([en, es].map((l) => typeof (l.home.invite as Record<string, string>)[name])).toEqual(['string', 'string']);
+    }
   });
 });
 

@@ -352,30 +352,14 @@ export default function HomeScreen() {
         />
       )}
 
-      <ThemedView style={styles.card}>
-        <ThemedText type="defaultSemiBold">{t('home.invite.title')}</ThemedText>
-        <ThemedText style={styles.mutedText}>{t('home.invite.desc')}</ThemedText>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('home.invite.addPeople')}
-          accessibilityHint={t('home.invite.addPeopleHint')}
-          style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}
-          onPress={() => router.push(schedulerHref('workers'))}
-          testID="home-add-people"
-        >
-          <ThemedText style={styles.inviteButtonText}>{t('home.invite.addPeople')}</ThemedText>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('home.invite.cta')}
-          accessibilityHint={t('home.invite.ctaHint')}
-          style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
-          onPress={openInvite}
-          testID="home-team-code"
-        >
-          <ThemedText style={styles.inviteButtonText}>{t('home.invite.cta')}</ThemedText>
-        </Pressable>
-      </ThemedView>
+      <HomeTeam
+        loading={rosterLoading}
+        error={rosterError}
+        workers={setup.workers}
+        onOpenTeam={() => router.push(schedulerHref('workers'))}
+        onOpenCode={openInvite}
+        styles={styles}
+      />
 
       {habitsCard.hidden ? (
         <Pressable
@@ -394,6 +378,53 @@ export default function HomeScreen() {
 }
 
 type HomeStyles = ReturnType<typeof makeStyles>;
+
+/** The title and button of the team card: an empty team is asked for people, a stored one shows its size (CHG-161). */
+export const teamCardText = (people: number | null): { title: string; button: string } => {
+  if (people === 0) return { title: 'home.invite.title', button: 'home.invite.addPeople' };
+  if (people === null) return { title: 'home.invite.yourTeam', button: 'home.invite.openTeam' };
+  return { title: people === 1 ? 'home.invite.onePerson' : 'home.invite.people', button: 'home.invite.openTeam' };
+};
+
+/** The team: how to add people, or how many there are; no number while it loads or after a failed load. */
+function HomeTeam({ loading, error, workers, onOpenTeam, onOpenCode, styles }: {
+  loading: boolean;
+  error: string | null;
+  workers: number;
+  onOpenTeam: () => void;
+  onOpenCode: () => void;
+  styles: HomeStyles;
+}) {
+  const { t } = useT();
+  const people = loading || error ? null : workers;
+  const text = teamCardText(people);
+  return (
+    <ThemedView style={styles.card}>
+      <ThemedText type="defaultSemiBold" testID="home-team-title">{t(text.title, { n: String(people ?? '') })}</ThemedText>
+      <ThemedText style={styles.mutedText}>{t(people === 0 ? 'home.invite.desc' : 'home.invite.teamDesc')}</ThemedText>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(text.button)}
+        accessibilityHint={t('home.invite.addPeopleHint')}
+        style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}
+        onPress={onOpenTeam}
+        testID="home-add-people"
+      >
+        <ThemedText style={styles.inviteButtonText}>{t(text.button)}</ThemedText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('home.invite.cta')}
+        accessibilityHint={t('home.invite.ctaHint')}
+        style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
+        onPress={onOpenCode}
+        testID="home-team-code"
+      >
+        <ThemedText style={styles.inviteButtonText}>{t('home.invite.cta')}</ThemedText>
+      </Pressable>
+    </ThemedView>
+  );
+}
 
 /** The posting habit and milestones, with the button that hides them (CHG-106). */
 function HomeHabits({ postingHabit, milestones, showMilestones, onOpenRoster, onHide, styles }: {

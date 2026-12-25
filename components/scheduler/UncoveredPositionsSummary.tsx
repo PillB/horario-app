@@ -1,5 +1,6 @@
 /**
- * Demand step: open positions before and after the forecast (CHG-147). Counts people, not money:
+ * Demand step: open positions now, or before and after a forecast that ran (CHG-147, CHG-161: a
+ * week typed by hand used to read "+21, before forecast 14, after 35"). Counts people, not money:
  * a money figure appears under each count only once a manager has set what one open position
  * costs the business (Analytics), in its locations' currency. Before CHG-147 this card was
  * "Lost revenue exposure", positions × a fixed 325 in dollars.
@@ -20,6 +21,7 @@ import { useColorScheme } from '@/hooks/useColorScheme';
 import { useT } from '@/contexts/LocaleContext';
 
 type Props = {
+  /** The demand a forecast started from; the same list as `currentTargets` when none has run. */
   baselineTargets: DemandForecast[];
   currentTargets: DemandForecast[];
   roster: Shift[];
@@ -113,6 +115,15 @@ export const UncoveredPositionsSummary = ({
       </>
     );
   };
+
+  if (baselineTargets === currentTargets) {
+    return (
+      <ThemedView style={styles.lossSummary}>
+        <ThemedText type="defaultSemiBold">{t('scheduler.demand.openPositions')}</ThemedText>
+        <View>{column(t('scheduler.demand.openPositionsNow'), metrics.currentGap, 'open-positions-now')}</View>
+      </ThemedView>
+    );
+  }
 
   return (
     <ThemedView style={styles.lossSummary}>

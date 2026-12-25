@@ -9,6 +9,7 @@ jest.mock('@/contexts/LocaleContext', () => ({
 }));
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { TimezoneBar, utcOffsetLabel } from '@/components/scheduler/TimezoneBar';
@@ -67,6 +68,18 @@ describe('TimezoneBar', () => {
     const late = renderJson('America/Lima');
     expect(late).toContain('22:30');
     expect(late).toContain("Mon 14 Dec");
+  });
+
+  // CHG-161: on a phone the bar's six texts shrank into four narrow columns. It is now two whole
+  // phrases that move to a second line; the browser test UX-1 measures it at 390 px.
+  it('is two phrases, the zone and the time now, in a row that wraps', () => {
+    jest.setSystemTime(new Date('2026-12-15T11:57:00Z'));
+    let tree: ReactTestRenderer | undefined;
+    act(() => { tree = renderer.create(<TimezoneBar timeZone="America/Lima" />); });
+    const bar = tree!.toJSON() as unknown as { children: unknown[]; props: { style: object } };
+    expect(bar.children).toHaveLength(2);
+    expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ flexWrap: 'wrap', minHeight: 44 });
+    act(() => tree?.unmount());
   });
 
   it('labels half-hour offsets and daylight saving by the instant', () => {

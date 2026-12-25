@@ -70,44 +70,30 @@ export function TimezoneBar({ timeZone }: { timeZone?: string } = {}): React.JSX
 
   const styles = StyleSheet.create({
     container: {
-      height: 44,
+      minHeight: 44,
       width: '100%',
       flexDirection: 'row',
+      // Two whole phrases: on a phone the date and time move under the zone (CHG-161;
+      // as six texts in one line they shrank into four narrow columns at 390 px).
+      flexWrap: 'wrap',
       alignItems: 'center',
+      justifyContent: 'space-between',
+      columnGap: 12,
+      paddingVertical: 6,
       backgroundColor: colors.surface,
       borderLeftWidth: 3,
       borderLeftColor: brand.primary,
       paddingHorizontal: 10,
     },
-    icon: {
-      fontSize: 16,
-      marginRight: 6,
+    phrase: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.text,
     },
     labelText: {
-      fontSize: 12,
+      fontSize: 13,
+      lineHeight: 18,
       color: colors.textSecondary,
-      marginRight: 4,
-    },
-    tzText: {
-      fontSize: 13,
-      color: colors.text,
-    },
-    spacer: {
-      flex: 1,
-    },
-    dateText: {
-      fontSize: 13,
-      color: colors.text,
-      marginRight: 4,
-    },
-    separator: {
-      fontSize: 12,
-      color: colors.textSecondary,
-      marginRight: 4,
-    },
-    timeText: {
-      fontSize: 13,
-      color: colors.text,
     },
   })
 
@@ -117,18 +103,12 @@ export function TimezoneBar({ timeZone }: { timeZone?: string } = {}): React.JSX
       accessibilityRole="text"
       accessibilityLabel={accessibilityLabel}
     >
-      <ThemedText style={styles.icon}>⏰</ThemedText>
-      <ThemedText style={styles.labelText}>
-        {t('timezone.schedulingIn')}
+      <ThemedText style={styles.phrase} testID="timezone-bar-zone">
+        <ThemedText style={styles.labelText}>{`⏰ ${t('timezone.schedulingIn')} `}</ThemedText>
+        {tzDisplay}
       </ThemedText>
-      <ThemedText style={styles.tzText}>{tzDisplay}</ThemedText>
-      <View style={styles.spacer} />
       {hasMounted ? (
-        <>
-          <ThemedText style={styles.dateText}>{dateStr}</ThemedText>
-          <ThemedText style={styles.separator}>·</ThemedText>
-          <ThemedText style={styles.timeText}>{timeStr}</ThemedText>
-        </>
+        <ThemedText style={styles.phrase} testID="timezone-bar-now">{`${dateStr} · ${timeStr}`}</ThemedText>
       ) : null}
     </View>
   )

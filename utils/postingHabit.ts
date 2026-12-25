@@ -14,6 +14,10 @@
  *   the deadline. Later additions and swaps are normal and must not undo it.
  * - Weeks with no shifts (closed, holidays) are skipped: they neither count nor
  *   break the run.
+ * - A week whose deadline had passed before the business published anything is
+ *   its start, not a late week (CHG-161): nobody could have posted it ahead, and
+ *   a new owner used to begin on "0 of 1 weeks". One extra week is loaded before
+ *   the window to tell a new business from one whose older weeks scrolled out.
  * - The run is shown next to "N of the last M weeks", which a single late week
  *   barely moves (broken streaks lower persistence: Silverman & Barasch, JCR 2022).
  */
@@ -39,8 +43,9 @@ export type HabitShift = {
  * late: the deadline passed without it.
  * open: the deadline has not passed and it is not posted yet.
  * empty: no shifts that week (skipped).
+ * start: the deadline had passed before the first schedule was ever published (skipped).
  */
-export type WeekVerdict = 'ahead' | 'late' | 'open' | 'empty';
+export type WeekVerdict = 'ahead' | 'late' | 'open' | 'empty' | 'start';
 
 export type HabitWeek = {
   /** Monday of the week (YYYY-MM-DD). */
@@ -72,7 +77,8 @@ export const mondayOf = (key: string): string => addDaysToKey(key, -((weekdayOfK
 export const habitWindow = (today: string, noticeDays: number, weeks = HABIT_WEEKS) => {
   const thisMonday = mondayOf(today);
   return {
-    fromDate: addDaysToKey(thisMonday, -7 * (weeks - 1)),
+    // One week more than is shown: see startedOn().
+    fromDate: addDaysToKey(thisMonday, -7 * weeks),
     // Every week whose deadline is today or earlier, plus the next open one.
     toDate: addDaysToKey(mondayOf(addDaysToKey(today, noticeDays)), 13),
   };
@@ -109,7 +115,18 @@ export const weekVerdict = (shifts: number, posted: number, decided: boolean): W
   return shifts === 0 ? 'empty' : 'late';
 };
 
-/** Consecutive ahead weeks from the newest decided week back; open and empty weeks are skipped. */
+/**
+ * The day a new business published its first shift; null when the week before
+ * the shown ones already has shifts (an established business: every week counts),
+ * and `today` when nothing has been published yet.
+ */
+const startedOn = (loaded: readonly HabitShift[], firstShown: string, today: string, timeZone?: string): string | null => {
+  if (loaded.some((s) => s.date < firstShown)) return null;
+  const days = loaded.flatMap((s) => (s.publishedAt ? publishedOn(s.publishedAt, timeZone) ?? [] : []));
+  return days.reduce((first, day) => (day < first ? day : first), today);
+};
+
+/** Consecutive ahead weeks from the newest decided week back; open, empty and start weeks are skipped. */
 export const currentRun = (weeks: readonly HabitWeek[]): number => {
   let run = 0;
   for (let i = weeks.length - 1; i >= 0; i--) {
@@ -120,7 +137,7 @@ export const currentRun = (weeks: readonly HabitWeek[]): number => {
   return run;
 };
 
-/** Longest run of ahead weeks; empty and open weeks do not break it. */
+/** Longest run of ahead weeks; empty, open and start weeks do not break it. */
 export const bestRunOf = (weeks: readonly HabitWeek[]): number => {
   let best = 0;
   let current = 0;
@@ -137,15 +154,18 @@ export function computePostingHabit(
 ): PostingHabit {
   const noticeDays = Math.max(0, Math.round(opts.noticeDays ?? DEFAULT_NOTICE_DAYS));
   const { fromDate, toDate } = habitWindow(opts.today, noticeDays, opts.weeks ?? HABIT_WEEKS);
+  const firstShown = addDaysToKey(fromDate, 7);
   const byWeek = groupByWeek(shifts, fromDate, toDate);
+  const started = startedOn([...byWeek.values()].flat(), firstShown, opts.today, opts.timeZone);
 
   const weeks: HabitWeek[] = [];
   let openShown = false;
-  for (let monday = fromDate; monday <= toDate; monday = addDaysToKey(monday, 7)) {
+  for (let monday = firstShown; monday <= toDate; monday = addDaysToKey(monday, 7)) {
     const deadline = addDaysToKey(monday, -noticeDays);
     const list = byWeek.get(monday) ?? [];
     const posted = countPostedBy(list, deadline, opts.timeZone);
-    const verdict = weekVerdict(list.length, posted, daysBetweenKeys(deadline, opts.today) > 0);
+    const judged = weekVerdict(list.length, posted, daysBetweenKeys(deadline, opts.today) > 0);
+    const verdict = judged === 'late' && started !== null && deadline < started ? 'start' : judged;
     // Only one open week is shown: the next one to post.
     if (verdict === 'open') {
       if (openShown) break;

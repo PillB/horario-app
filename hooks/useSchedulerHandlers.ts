@@ -32,6 +32,7 @@ import { MIN_WORKER_AGE, validateBirthDate } from '@/utils/workerLaborValidation
 import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
 import { useChangePerson } from '@/hooks/useChangePerson';
+import { useDemandForms } from '@/hooks/useDemandForms';
 import { fetchDaysOffOn } from '@/hooks/useTimeOff';
 import { displayStringProblem } from '@/utils/sanitize';
 import type { AssignedShift, CoverageShortfall } from '@/services/shiftAssigner';
@@ -446,12 +447,6 @@ export function useSchedulerHandlers() {
     templateId: '',
     date: '',
   });
-  const [targetForm, setTargetForm] = useState({
-    date: '',
-    role: 'Support',
-    required: '3',
-    notes: 'Weekend backlog',
-  });
   const [workerForm, setWorkerForm] = useState<WorkerFormState>(EMPTY_WORKER_FORM);
   const [templateForm, setTemplateForm] = useState(EMPTY_TEMPLATE_FORM);
   /** The stored worker / template the form is editing; null = the form adds a new one. */
@@ -481,15 +476,6 @@ export function useSchedulerHandlers() {
   const editingWorkerId = idOf(editingWorker);
   const editingTemplateId = idOf(editingTemplate);
   const [fallbackMode, setFallbackMode] = useState<'homogeneous' | 'manual' | 'pos'>('homogeneous');
-  const [fallbackForm, setFallbackForm] = useState({
-    role: 'Support',
-    startDate: '',
-    days: '7',
-    homogeneousDemand: '4',
-    shiftsPerDay: '2',
-    workersPerShift: '2',
-    notes: 'Baseline targets without history',
-  });
   const [fallbackMessage, setFallbackMessage] = useState<string | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
   const [forecastPending, setForecastPending] = useState(false);
@@ -508,8 +494,6 @@ export function useSchedulerHandlers() {
 
   useEffect(() => {
     setShiftForm((prev) => (prev.date ? prev : { ...prev, date: isoDate(2) }));
-    setTargetForm((prev) => (prev.date ? prev : { ...prev, date: isoDate(3) }));
-    setFallbackForm((prev) => (prev.startDate ? prev : { ...prev, startDate: isoDate(0) }));
   }, []);
 
   // ── Refs ──────────────────────────────────────────────────────────────────
@@ -570,18 +554,14 @@ export function useSchedulerHandlers() {
     () => createChangeHandler(setShiftForm, recordInteraction),
     [recordInteraction]
   );
-  const updateFallbackField = useMemo(
-    () => createChangeHandler(setFallbackForm, recordInteraction),
-    [recordInteraction]
-  );
-  const updateTargetField = useCallback(
-    (key: keyof typeof targetForm) =>
-      (value: string) => {
-        recordInteraction();
-        setForecastEditStarted(true);
-        setTargetForm((prev) => ({ ...prev, [key]: value }));
-      },
-    [recordInteraction]
+  // Defaults come from the stored team, templates, roster and demand (CHG-161).
+  const markTargetEdited = useCallback(() => {
+    recordInteraction();
+    setForecastEditStarted(true);
+  }, [recordInteraction]);
+  const { targetForm, fallbackForm, updateTargetField, updateFallbackField } = useDemandForms(
+    { workers, templates: shiftTemplates, roster, rosterLoaded, targets: demandTargets },
+    { onTargetEdit: markTargetEdited, onFallbackEdit: recordInteraction },
   );
 
   const rosterLookup = useMemo(() => {
@@ -804,9 +784,8 @@ export function useSchedulerHandlers() {
   const runForecast = useCallback(() => {
     if (!isForecastInputValid || forecasting || forecastLoading) return;
     setForecastPending(false);
-    if (!baselineTargetsRef.current && demandTargets.length) {
-      baselineTargetsRef.current = demandTargets;
-    }
+    // "Before" is the demand this run starts from; without a run there is nothing to compare (CHG-161).
+    if (demandTargets.length) baselineTargetsRef.current = demandTargets;
     triggerForecast({ date: forecastDate, role: forecastRole });
   }, [
     baselineTargetsRef,
@@ -976,27 +955,6 @@ export function useSchedulerHandlers() {
     isForecastInputValid,
     runForecast,
   ]);
-
-  useEffect(() => {
-    if (!targetForm.date || !targetForm.role) return;
-    const match = demandTargets.find(
-      (t) =>
-        t.date === targetForm.date && t.role.toLowerCase() === targetForm.role.toLowerCase()
-    );
-    if (match && `${match.required}` !== targetForm.required) {
-      setTargetForm((prev) => ({
-        ...prev,
-        required: `${match.required}`,
-        notes: prev.notes || match.notes || '',
-      }));
-    }
-  }, [demandTargets, targetForm.date, targetForm.role, targetForm.required, targetForm.notes]);
-
-  useEffect(() => {
-    if (!baselineTargetsRef.current && demandTargets.length) {
-      baselineTargetsRef.current = demandTargets;
-    }
-  }, [demandTargets]);
 
   // A link such as /scheduler?section=forecast opens that step.
   useEffect(() => {

@@ -20,6 +20,9 @@ const shifts = (date: string, n: number, publishedOn: string | null): HabitShift
     ? { date, status: 'Published' as const, publishedAt: `${publishedOn}T12:00:00.000Z` }
     : { date, status: 'Draft' as const, publishedAt: null }));
 
+/** A shift in the week before the shown ones (Monday 2026-09-21): a business that was already scheduling. */
+const ESTABLISHED = shifts('2026-09-23', 1, '2026-09-01');
+
 describe('mondayOf / habitWindow', () => {
   it('finds the Monday of a week, Sunday included', () => {
     expect(mondayOf('2026-11-16')).toBe('2026-11-16');
@@ -27,8 +30,9 @@ describe('mondayOf / habitWindow', () => {
     expect(mondayOf('2026-11-23')).toBe('2026-11-23');
   });
 
-  it('loads eight weeks back and the weeks still open', () => {
-    expect(habitWindow(TODAY, 7)).toEqual({ fromDate: '2026-09-28', toDate: '2026-12-06' });
+  it('loads eight weeks back, one more to tell a new business, and the weeks still open', () => {
+    // Shown: 09-28 to 11-16 (eight Mondays); 09-21 is only looked at.
+    expect(habitWindow(TODAY, 7)).toEqual({ fromDate: '2026-09-21', toDate: '2026-12-06' });
   });
 });
 
@@ -109,14 +113,14 @@ describe('computePostingHabit', () => {
     );
     expect(habit.weeks.find((w) => w.weekStart === '2026-11-16')?.verdict).toBe('ahead');
     const utc = computePostingHabit(
-      [{ date: '2026-11-16', status: 'Published', publishedAt: '2026-11-10T03:00:00.000Z' }],
+      [...ESTABLISHED, { date: '2026-11-16', status: 'Published', publishedAt: '2026-11-10T03:00:00.000Z' }],
       { today: TODAY, noticeDays: 7, timeZone: 'UTC' },
     );
     expect(utc.weeks.find((w) => w.weekStart === '2026-11-16')?.verdict).toBe('late');
   });
 
   it('a 14-day goal moves the deadline', () => {
-    const habit = computePostingHabit(shifts('2026-11-16', 2, '2026-11-05'), { today: TODAY, noticeDays: 14, timeZone: TZ });
+    const habit = computePostingHabit([...ESTABLISHED, ...shifts('2026-11-16', 2, '2026-11-05')], { today: TODAY, noticeDays: 14, timeZone: TZ });
     const week = habit.weeks.find((w) => w.weekStart === '2026-11-16');
     expect(week?.deadline).toBe('2026-11-02');
     expect(week?.verdict).toBe('late');
@@ -124,10 +128,55 @@ describe('computePostingHabit', () => {
 
   it('ignores a malformed publish time instead of throwing', () => {
     const habit = computePostingHabit(
-      [{ date: '2026-11-16', status: 'Published', publishedAt: 'not a date' }],
+      [...ESTABLISHED, { date: '2026-11-16', status: 'Published', publishedAt: 'not a date' }],
       { today: TODAY, noticeDays: 7, timeZone: TZ },
     );
     expect(habit.weeks.find((w) => w.weekStart === '2026-11-16')?.verdict).toBe('late');
+  });
+});
+
+// CHG-161: the walkthrough's café published its first week on Saturday 2026-12-19, two days
+// before it started. Its deadline (Monday 12-14) had passed before the account had a schedule.
+describe('the first schedule of a new business', () => {
+  const OPENING = { today: '2026-12-19', noticeDays: 7, timeZone: 'America/Lima' };
+  const verdicts = (habit: ReturnType<typeof computePostingHabit>) =>
+    Object.fromEntries(habit.weeks.filter((w) => w.shifts > 0).map((w) => [w.weekStart, w.verdict]));
+
+  it('is not counted as late', () => {
+    const habit = computePostingHabit(shifts('2026-12-21', 30, '2026-12-19'), OPENING);
+    expect(verdicts(habit)).toEqual({ '2026-12-21': 'start' });
+    expect(habit).toMatchObject({ run: 0, aheadWeeks: 0, decidedWeeks: 0 });
+  });
+
+  it('counts from the first week that could have been posted ahead, late or not', () => {
+    const habit = computePostingHabit([
+      ...shifts('2026-12-21', 30, '2026-12-19'),
+      ...shifts('2026-12-28', 30, '2026-12-20'), // deadline 12-21: ahead
+      ...shifts('2027-01-04', 30, '2026-12-30'), // deadline 12-28: late
+    ], { ...OPENING, today: '2027-01-05' });
+    expect(verdicts(habit)).toEqual({ '2026-12-21': 'start', '2026-12-28': 'ahead', '2027-01-04': 'late' });
+    expect(habit).toMatchObject({ aheadWeeks: 1, decidedWeeks: 2 });
+  });
+
+  it('a week whose deadline is the day of the first publish still counts', () => {
+    const habit = computePostingHabit([
+      ...shifts('2026-11-09', 3, '2026-11-09'),
+      ...shifts('2026-11-16', 1, '2026-11-09'),
+      ...shifts('2026-11-17', 9, null),
+    ], { today: TODAY, noticeDays: 7, timeZone: TZ });
+    expect(verdicts(habit)).toEqual({ '2026-11-09': 'start', '2026-11-16': 'late' });
+  });
+
+  it('drafts of an account that never published are not late either', () => {
+    const habit = computePostingHabit(shifts('2026-12-21', 5, null), OPENING);
+    expect(verdicts(habit)).toEqual({ '2026-12-21': 'start' });
+  });
+
+  it('gives no such allowance to a business with an older schedule', () => {
+    const habit = computePostingHabit([...ESTABLISHED, ...shifts('2026-10-05', 4, '2026-10-04')], { today: TODAY, noticeDays: 7, timeZone: TZ });
+    expect(verdicts(habit)).toEqual({ '2026-10-05': 'late' });
+    // The older week itself is not shown.
+    expect(habit.weeks[0].weekStart).toBe('2026-09-28');
   });
 });
 
