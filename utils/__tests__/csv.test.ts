@@ -4,7 +4,7 @@
  * and es-MX use a point, es-ES / es-AR / pt-BR a comma), RFC 4180 quoting and
  * CRLF, the UTF-8 byte order mark, and OWASP's list of formula triggers.
  */
-import { BOM, csvCell, csvDialectFor, csvNumber, toCsv } from '@/utils/csv';
+import { BOM, csvCell, csvDialectFor, csvNumber, toCsv, unguardCell } from '@/utils/csv';
 
 const PERU = { separator: ',', decimal: '.' } as const;
 const SPAIN = { separator: ';', decimal: ',' } as const;
@@ -67,5 +67,15 @@ describe('toCsv', () => {
   it('starts with the byte order mark and ends every line with CRLF', () => {
     expect(toCsv([['Persona', 'Horas'], ['José', 7.5]], SPAIN)).toBe(`${BOM}Persona;Horas\r\nJosé;7,50\r\n`);
     expect(BOM).toBe('﻿');
+  });
+});
+
+describe('unguardCell', () => {
+  const comma = { separator: ',', decimal: '.' } as const;
+  it.each(['=SUM(A1)', '+51987654321', '-1+2', '@cmd', '\tx'])('reads back what csvCell guarded: %j', (value) => {
+    expect(unguardCell(csvCell(value, comma))).toBe(value);
+  });
+  it.each(["'Tis", "'", 'plain', "''=x"])('leaves an apostrophe that guards nothing: %j', (value) => {
+    expect(unguardCell(value)).toBe(value);
   });
 });

@@ -573,17 +573,6 @@ describe('former staff (CHG-110)', () => {
     expect(screen.h.actionBanner).toEqual({ type: 'error', message: 'scheduler.sync.saveFailed' });
     screen.unmount();
   });
-
-  it('adds no sample people to an account whose only people are former staff', async () => {
-    mockData.formerWorkers = [ZOE];
-    const screen = await render();
-    await act(async () => {
-      await screen.h.seedTourData();
-    });
-    expect(screen.h.workers).toEqual([]);
-    expect(screen.h.actionBanner).toBeNull();
-    screen.unmount();
-  });
 });
 
 // ─── D1 ───────────────────────────────────────────────────────────────────────
@@ -1049,5 +1038,21 @@ describe('readWorkerExtras (CHG-111)', () => {
   it('answers the translation key of the first bad field', () => {
     expect(readWorkerExtras({ ...form, phone: 'call me' }, '2026-11-30')).toEqual({ ok: false, errorKey: 'workerContact.errors.PHONE_INVALID' });
     expect(readWorkerExtras({ ...form, email: 'ana@' }, '2026-11-30')).toEqual({ ok: false, errorKey: 'workerContact.errors.EMAIL_INVALID' });
+  });
+});
+
+describe('auto-assign with nothing to suggest (CHG-156)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { nothingToSuggestText } = require('@/hooks/useSchedulerHandlers') as typeof import('@/hooks/useSchedulerHandlers');
+  const t = (key: string, params?: Record<string, string>) => (params ? `${key} ${JSON.stringify(params)}` : key);
+  it('says a full week is full, not that there are no templates', () => {
+    expect(nothingToSuggestText([], [{ id: 't1', name: 'AM' }], t)).toBe('scheduler.msg.autoAssignAllFilled');
+  });
+  it('still says there are no templates when there are none', () => {
+    expect(nothingToSuggestText([], [], t)).toBe('scheduler.msg.autoAssignNoTemplates');
+  });
+  it('names the first gap and its reason when one is open', () => {
+    expect(nothingToSuggestText([{ templateId: 't1', date: '2026-12-25', reasonCode: 'role_mismatch' }], [{ id: 't1', name: 'AM' }], t))
+      .toContain('"template":"AM"');
   });
 });

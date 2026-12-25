@@ -7,7 +7,7 @@ name: Deploy to production
 # OFF until the owner turns it on: nothing runs unless the repository variable
 # HORARIO_DEPLOY_ENABLED is "true". docs/manual-setup/DEPLOY_PRODUCTION.md lists
 # the accounts, secrets and variables to create first. The app runs on Cloudflare
-# Workers (CHG-155, was Vercel): the Production variables are the variables of the
+# Workers (CHG-165, was Vercel): the Production variables are the variables of the
 # GitHub environment "production"; the server secrets are Worker secrets.
 #
 # Under `workflow_run`, `github.sha` is main's CURRENT tip, not the commit CI

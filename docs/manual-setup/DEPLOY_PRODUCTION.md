@@ -4,7 +4,7 @@ Production deploys run from GitHub after CI passes on `main`, to Cloudflare Work
 
 ## What a deploy does
 
-The app runs on **Cloudflare Workers** in the `horario` Cloudflare account (CHG-155, Pablo's pick on 2026-12-25; it was planned for Vercel). One Worker, `equipara`, serves the pages, the API routes and the files; `wrangler.jsonc` and `worker/` configure it.
+The app runs on **Cloudflare Workers** in the `horario` Cloudflare account (CHG-165, Pablo's pick on 2026-12-25; it was planned for Vercel). One Worker, `equipara`, serves the pages, the API routes and the files; `wrangler.jsonc` and `worker/` configure it.
 
 1. Runs only for a commit that passed CI on `main` and is still `main`'s tip. An older commit is skipped, because the newer commit's own run deploys it.
 2. Waits for approval if the `production` environment requires a reviewer.

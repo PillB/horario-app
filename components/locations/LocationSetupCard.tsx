@@ -30,6 +30,7 @@ import {
 import type { BusinessLocation, LocationInput, LocationResult } from '@/services/locationService';
 import { INDUSTRIES, type Industry, type LocationErrorCode, validateLocationInput, zoneFitsCountry } from '@/utils/locationValidation';
 import { isValidTimeZone } from '@/utils/zonedTime';
+import { labelInName } from '@/utils/labelInName';
 
 type Props = {
   /** Location to edit; omit to add a new one (detection runs only then). */
@@ -44,7 +45,16 @@ const PACK_COUNTRY_SET = new Set(PACK_COUNTRIES);
 const FORM_ERRORS: LocationErrorCode[] = ['NAME_INVALID', 'COUNTRY_INVALID', 'TIME_ZONE_INVALID', 'TIME_ZONE_COUNTRY_MISMATCH', 'INDUSTRY_INVALID', 'HEADCOUNT_INVALID'];
 
 /** Localized country names; falls back to the code where Intl.DisplayNames is missing (e.g. Hermes). */
-const useCountryName = (bcp47: string) =>
+/**
+ * The name field. Untyped, it follows the language: a default taken at the first render was
+ * English, since the stored language loads after it ("Main location" on a Spanish screen, CHG-156).
+ */
+const useLocationName = (stored: string | undefined, t: (key: string) => string): [string, (name: string) => void] => {
+  const [typed, setTyped] = useState<string | null>(stored ?? null);
+  return [typed ?? t('locations.defaultName'), setTyped];
+};
+
+export const useCountryName = (bcp47: string) =>
   useMemo(() => {
     let names: Intl.DisplayNames | null = null;
     try {
@@ -103,7 +113,7 @@ export function LocationSetupCard({ initial, onSave, onSaved, onCancel }: Props)
   const editing = Boolean(initial);
   const { suggestion, loading: detecting } = useJurisdictionSuggestion(!editing);
 
-  const [name, setName] = useState(initial?.name ?? t('locations.defaultName'));
+  const [name, setName] = useLocationName(initial?.name, t);
   const [country, setCountry] = useState<string | null>(initial?.countryCode ?? null);
   const [countryPicked, setCountryPicked] = useState(editing);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -230,6 +240,7 @@ export function LocationSetupCard({ initial, onSave, onSaved, onCancel }: Props)
   })();
 
   const showPicker = pickerOpen || !country;
+  const saveText = saving ? t('locations.saving') : t('locations.save');
 
   return (
     <ThemedView style={styles.card} testID="location-setup-card">
@@ -434,11 +445,11 @@ export function LocationSetupCard({ initial, onSave, onSaved, onCancel }: Props)
           testID="location-save"
           accessibilityRole="button"
           accessibilityState={{ disabled: saving || !country }}
-          accessibilityLabel={t('locations.saveA11y')}
+          accessibilityLabel={labelInName(saveText, t('locations.saveA11y'))}
           accessibilityHint={t('locations.saveHint')}
           style={({ pressed }) => [styles.primaryButton, (saving || !country) && styles.disabled, pressed && styles.pressed]}
         >
-          <ThemedText style={styles.primaryButtonText}>{saving ? t('locations.saving') : t('locations.save')}</ThemedText>
+          <ThemedText style={styles.primaryButtonText}>{saveText}</ThemedText>
         </Pressable>
       </View>
     </ThemedView>

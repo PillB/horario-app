@@ -30,9 +30,53 @@ import { useColorScheme } from '@/hooks/useColorScheme';
 import { PageTitle } from '@/components/PageTitle';
 import type { SchedulerSection } from '@/hooks/useSchedulerHandlers';
 import type { OnboardingStep } from '@/types/scheduler';
+import { labelInName } from '@/utils/labelInName';
 
 const schedulerHref = (section?: SchedulerSection): Href =>
   (section ? { pathname: '/scheduler', params: { section } } : '/scheduler') as Href;
+
+/**
+ * What the gaps card says when nothing is open (CHG-159): "all filled" only when
+ * demand is stored for this week or next; demand stored for other dates only is not
+ * a reason to call these two weeks full.
+ */
+export const noGapsKey = (windowTargets: number, storedTargets: number): string =>
+  windowTargets > 0 ? 'home.staffingGaps.allStaffed'
+    : storedTargets > 0 ? 'home.staffingGaps.noTargetsInWindow'
+      : 'home.staffingGaps.noTargets';
+
+/** Open positions (people still missing), the figure Analytics counts. */
+const openPositions = (gaps: readonly { gap: number }[]): number => gaps.reduce((sum, g) => sum + g.gap, 0);
+
+type HomeState = {
+  isMember: boolean;
+  rosterLoading: boolean;
+  rosterError: boolean;
+  setupLeft: boolean;
+  needsLocation: boolean;
+  habitsHidden: boolean;
+};
+
+/**
+ * Which Home sections show. Staff (members) cannot set up the account or change the
+ * schedule, so the setup checklist, location setup, quick actions, suggested actions,
+ * habits and the "build your first shifts" button are a manager's (CHG-156). While the
+ * role is unknown, `isMember` is false and the manager view shows, as before.
+ */
+function homeSections(s: HomeState) {
+  const loaded = !s.rosterLoading && !s.rosterError;
+  const manager = !s.isMember;
+  const setup = manager && loaded && s.setupLeft;
+  return {
+    loaded,
+    setup,
+    managerActions: manager,
+    locationSetup: manager && s.needsLocation,
+    quickActions: manager && !setup,
+    feed: manager && loaded,
+    habits: manager && !s.habitsHidden,
+  };
+}
 
 export default function HomeScreen() {
   const { t } = useT();
@@ -63,6 +107,8 @@ export default function HomeScreen() {
     void staffRequests.reload();
   });
   const { inviteModalVisible, openInvite, closeInvite } = useTeamInvite();
+  // Staff see no manager sections (`homeSections`, CHG-156).
+  const isMember = staffRequests.viewer?.canManage === false;
 
   // Suggested next actions, built from what is stored: open gaps, unpublished
   // drafts, missing availability or demand. Nothing is listed that is not true.
@@ -166,7 +212,11 @@ export default function HomeScreen() {
       },
     ];
   }, [habit, postingHabit.goal.days, setupDone, setupSteps.length, staffingGaps.length, t, windowTargets]);
-  const showSetup = !rosterLoading && !rosterError && setupDone < setupSteps.length;
+  const show = homeSections({
+    isMember, rosterLoading, rosterError: rosterError !== null, setupLeft: setupDone < setupSteps.length,
+    needsLocation: locationsLoaded && locations.length === 0, habitsHidden: habitsCard.hidden,
+  });
+  const showSetup = show.setup;
 
   return (
     <>
@@ -181,7 +231,7 @@ export default function HomeScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('home.openSchedulerA11y')}
+            accessibilityLabel={labelInName(t('home.openScheduler'), t('home.openSchedulerA11y'))}
             accessibilityHint={t('home.openSchedulerHint')}
             onPress={() => router.push(schedulerHref())}
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -190,7 +240,9 @@ export default function HomeScreen() {
         </View>
         {rosterLoading ? <SkeletonCard rows={1} /> : rosterError ? (
           <View style={styles.errorBox} accessibilityRole="alert">
-            <ThemedText style={styles.errorText}>{t('errors.networkError')}</ThemedText>
+            {/* The detail line already says what failed (a network error says so); the title
+                said "network error" for every failure and repeated it (CHG-156). */}
+            <ThemedText style={styles.errorText}>{t('home.loadError')}</ThemedText>
             <ThemedText style={styles.mutedText}>{rosterError}</ThemedText>
             <Pressable
               accessibilityRole="button"
@@ -210,7 +262,7 @@ export default function HomeScreen() {
             <View style={styles.kpiDivider} />
             <View style={styles.kpiCell}>
               <ThemedText type="title" style={[styles.kpiValue, { color: staffingGaps.length > 0 ? colors.error : colors.success }]}>
-                {String(staffingGaps.length)}
+                {String(openPositions(staffingGaps))}
               </ThemedText>
               <ThemedText style={styles.mutedText}>{t('home.weekStats.gaps')}</ThemedText>
             </View>
@@ -225,7 +277,7 @@ export default function HomeScreen() {
         onOpen={() => router.push(schedulerHref('workers'))}
       />
 
-      {locationsLoaded && locations.length === 0 ? (
+      {show.locationSetup ? (
         <ErrorBoundary>
           <LocationSetupCard onSave={saveLocation} />
         </ErrorBoundary>
@@ -245,14 +297,16 @@ export default function HomeScreen() {
           ) : upcomingShifts.length === 0 ? (
             <>
               <ThemedText style={styles.mutedText}>{t('home.upcomingShifts.empty')}</ThemedText>
+              {show.managerActions ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t('home.upcomingShifts.buildFirstA11y')}
+                accessibilityLabel={labelInName(t('home.upcomingShifts.buildFirst'), t('home.upcomingShifts.buildFirstA11y'))}
                 accessibilityHint={t('home.quickActions.buildShiftsHint')}
                 onPress={() => router.push(schedulerHref('shifts'))}
                 style={styles.emptyStateCta}>
                 <ThemedText style={styles.emptyStateCtaText}>{t('home.upcomingShifts.buildFirst')}</ThemedText>
               </Pressable>
+              ) : null}
             </>
           ) : (
             upcomingShifts.map((shift) => (
@@ -274,11 +328,7 @@ export default function HomeScreen() {
           {rosterLoading ? (
             <SkeletonCard rows={2} />
           ) : staffingGaps.length === 0 ? (
-            <ThemedText style={styles.mutedText}>
-              {setup.targets > 0
-                ? t('home.staffingGaps.allStaffed')
-                : t('home.staffingGaps.noTargets')}
-            </ThemedText>
+            <ThemedText style={styles.mutedText}>{t(noGapsKey(windowTargets, setup.targets))}</ThemedText>
           ) : (
             staffingGaps.map((gap) => (
               <View key={`${gap.date}::${gap.role}`} style={styles.rowBetween}>
@@ -299,7 +349,7 @@ export default function HomeScreen() {
       ) : null}
 
       {/* The setup checklist already links to the same places. */}
-      {showSetup ? null : (
+      {show.quickActions ? (
       <ThemedView style={styles.card}>
         <ThemedText type="subtitle">{t('home.quickActions.title')}</ThemedText>
         <View style={isWideLayout ? styles.columns : styles.actions}>
@@ -311,7 +361,7 @@ export default function HomeScreen() {
             <Pressable
               key={key}
               accessibilityRole="button"
-              accessibilityLabel={t(`home.quickActions.${key}A11y`)}
+              // No separate label: the name is the visible title and description (WCAG 2.5.3, CHG-162).
               accessibilityHint={t(`home.quickActions.${key}Hint`)}
               onPress={() => router.push(schedulerHref(section))}
               style={({ pressed }) => [styles.actionButton, isWideLayout && styles.column, pressed && styles.actionPressed]}>
@@ -321,9 +371,9 @@ export default function HomeScreen() {
           ))}
         </View>
       </ThemedView>
-      )}
+      ) : null}
 
-      {!rosterLoading && !rosterError ? (
+      {show.feed ? (
         <ThemedView style={styles.card}>
           <PersonalizedFeed
             items={feedItems}
@@ -332,46 +382,30 @@ export default function HomeScreen() {
         </ThemedView>
       ) : null}
 
-      {habitsCard.hidden ? null : (
+      {show.habits ? (
         <HomeHabits
           postingHabit={postingHabit}
           milestones={milestones}
-          showMilestones={!rosterLoading && !rosterError}
+          showMilestones={show.loaded}
           onOpenRoster={() => router.push(schedulerHref('shifts'))}
           onHide={() => habitsCard.setHidden(true)}
           styles={styles}
         />
-      )}
+      ) : null}
 
-      <ThemedView style={styles.card}>
-        <ThemedText type="defaultSemiBold">{t('home.invite.title')}</ThemedText>
-        <ThemedText style={styles.mutedText}>{t('home.invite.desc')}</ThemedText>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('home.invite.addPeople')}
-          accessibilityHint={t('home.invite.addPeopleHint')}
-          style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}
-          onPress={() => router.push(schedulerHref('workers'))}
-          testID="home-add-people"
-        >
-          <ThemedText style={styles.inviteButtonText}>{t('home.invite.addPeople')}</ThemedText>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('home.invite.cta')}
-          accessibilityHint={t('home.invite.ctaHint')}
-          style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
-          onPress={openInvite}
-          testID="home-team-code"
-        >
-          <ThemedText style={styles.inviteButtonText}>{t('home.invite.cta')}</ThemedText>
-        </Pressable>
-      </ThemedView>
+      <HomeTeam
+        loading={rosterLoading}
+        error={rosterError}
+        workers={setup.workers}
+        onOpenTeam={() => router.push(schedulerHref('workers'))}
+        onOpenCode={openInvite}
+        styles={styles}
+      />
 
       {habitsCard.hidden ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.achievements.showA11y')}
+          accessibilityLabel={labelInName(t('home.achievements.show'), t('home.achievements.showA11y'))}
           accessibilityHint={t('home.achievements.showHint')}
           onPress={() => habitsCard.setHidden(false)}
           style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
@@ -385,6 +419,53 @@ export default function HomeScreen() {
 }
 
 type HomeStyles = ReturnType<typeof makeStyles>;
+
+/** The title and button of the team card: an empty team is asked for people, a stored one shows its size (CHG-161). */
+export const teamCardText = (people: number | null): { title: string; button: string } => {
+  if (people === 0) return { title: 'home.invite.title', button: 'home.invite.addPeople' };
+  if (people === null) return { title: 'home.invite.yourTeam', button: 'home.invite.openTeam' };
+  return { title: people === 1 ? 'home.invite.onePerson' : 'home.invite.people', button: 'home.invite.openTeam' };
+};
+
+/** The team: how to add people, or how many there are; no number while it loads or after a failed load. */
+function HomeTeam({ loading, error, workers, onOpenTeam, onOpenCode, styles }: {
+  loading: boolean;
+  error: string | null;
+  workers: number;
+  onOpenTeam: () => void;
+  onOpenCode: () => void;
+  styles: HomeStyles;
+}) {
+  const { t } = useT();
+  const people = loading || error ? null : workers;
+  const text = teamCardText(people);
+  return (
+    <ThemedView style={styles.card}>
+      <ThemedText type="defaultSemiBold" testID="home-team-title">{t(text.title, { n: String(people ?? '') })}</ThemedText>
+      <ThemedText style={styles.mutedText}>{t(people === 0 ? 'home.invite.desc' : 'home.invite.teamDesc')}</ThemedText>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(text.button)}
+        accessibilityHint={t('home.invite.addPeopleHint')}
+        style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}
+        onPress={onOpenTeam}
+        testID="home-add-people"
+      >
+        <ThemedText style={styles.inviteButtonText}>{t(text.button)}</ThemedText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('home.invite.cta')}
+        accessibilityHint={t('home.invite.ctaHint')}
+        style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
+        onPress={onOpenCode}
+        testID="home-team-code"
+      >
+        <ThemedText style={styles.inviteButtonText}>{t('home.invite.cta')}</ThemedText>
+      </Pressable>
+    </ThemedView>
+  );
+}
 
 /** The posting habit and milestones, with the button that hides them (CHG-106). */
 function HomeHabits({ postingHabit, milestones, showMilestones, onOpenRoster, onHide, styles }: {
@@ -417,7 +498,7 @@ function HomeHabits({ postingHabit, milestones, showMilestones, onOpenRoster, on
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('home.achievements.hideA11y')}
+        accessibilityLabel={labelInName(t('home.achievements.hide'), t('home.achievements.hideA11y'))}
         accessibilityHint={t('home.achievements.hideHint')}
         onPress={onHide}
         style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>

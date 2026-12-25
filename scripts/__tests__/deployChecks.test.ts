@@ -261,7 +261,7 @@ describe('writeDeployment', () => {
   const SHA = 'a'.repeat(40);
   const read = () => JSON.parse(fs.readFileSync(path.join(dir, 'deployment.json'), 'utf8'));
 
-  it('names the deploy commit only (a Vercel Git build\'s commit no longer counts, CHG-155), else null', () => {
+  it('names the deploy commit only (a Vercel Git build\'s commit no longer counts, CHG-165), else null', () => {
     deploy.writeDeployment(dir, { HORARIO_DEPLOY_SHA: SHA, VERCEL_GIT_COMMIT_SHA: 'b'.repeat(40) }, new Date('2026-12-11T00:00:00Z'));
     expect(read()).toEqual({ commit: SHA, built_at: '2026-12-11T00:00:00.000Z' });
     deploy.writeDeployment(dir, { VERCEL_GIT_COMMIT_SHA: 'B'.repeat(40) });
@@ -277,7 +277,7 @@ describe('writeDeployment', () => {
   });
 });
 
-describe('Workers deploy files (CHG-155)', () => {
+describe('Workers deploy files (CHG-165)', () => {
   it('reads no CSP from headers without one', () => {
     expect(deploy.cspFromHeaders({ all: { 'X-Frame-Options': 'DENY' } })).toBeNull();
     expect(deploy.cspFromHeaders(null)).toBeNull();

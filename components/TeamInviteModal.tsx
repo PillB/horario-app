@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemedText } from '@/components/ThemedText';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useT } from '@/contexts/LocaleContext';
+import { labelInName } from '@/utils/labelInName';
 
 /**
  * TeamInviteModal — the team code kept on this device.
@@ -156,7 +157,7 @@ export function TeamInviteModal({ visible, onClose }: TeamInviteModalProps): Rea
                   style={({ pressed }) => [styles.button, styles.buttonFlex, dynamicStyles.primaryButton, pressed && styles.buttonPressed]}
                   onPress={() => { void handleCopyCode(); }}
                   accessibilityRole="button"
-                  accessibilityLabel={t('teamInvite.copyA11y')}
+                  accessibilityLabel={labelInName(t('teamInvite.copyCode'), t('teamInvite.copyA11y'))}
                   accessibilityHint={t('teamInvite.copyHint')}
                 >
                   <ThemedText style={styles.buttonTextLight}>{t('teamInvite.copyCode')}</ThemedText>
@@ -168,7 +169,7 @@ export function TeamInviteModal({ visible, onClose }: TeamInviteModalProps): Rea
                   style={({ pressed }) => [styles.button, styles.buttonFlex, dynamicStyles.secondaryButton, pressed && styles.buttonPressed]}
                   onPress={() => { void regenerateCode(); }}
                   accessibilityRole="button"
-                  accessibilityLabel={t('teamInvite.regenerateA11y')}
+                  accessibilityLabel={labelInName(t('teamInvite.regenerate'), t('teamInvite.regenerateA11y'))}
                   accessibilityHint={t('teamInvite.regenerateHint')}
                 >
                   <ThemedText style={styles.buttonTextSecondary}>{t('teamInvite.regenerate')}</ThemedText>

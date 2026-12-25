@@ -31,6 +31,8 @@ import { HOURLY_RATE_MAX, parseHourlyRate } from '@/utils/workerPay';
 import { MIN_WORKER_AGE, validateBirthDate } from '@/utils/workerLaborValidation';
 import { newUuid } from '@/utils/schedulingValidation';
 import { autoAssignSettings } from '@/utils/autoAssignSettings';
+import { useChangePerson } from '@/hooks/useChangePerson';
+import { useDemandForms } from '@/hooks/useDemandForms';
 import { fetchDaysOffOn } from '@/hooks/useTimeOff';
 import { displayStringProblem } from '@/utils/sanitize';
 import type { AssignedShift, CoverageShortfall } from '@/services/shiftAssigner';
@@ -69,14 +71,6 @@ type ActionBanner = { type: 'success' | 'error' | 'info'; message: string } | nu
 
 /** A person to remove with their shifts, counted before and from today (F-11). */
 export type WorkerRemoval = { workerId: string; name: string; upcoming: number; past: number };
-
-/**
- * True only when the stored people loaded, completely, and there are none: with a
- * failed, unfinished or cut-short load "no workers" is unknown (CHG-088). Former
- * staff count as people: the account is in use (CHG-110).
- */
-const isKnownEmptyTeam = (team: { loaded: boolean; error: string | null; truncated: boolean; people: number }): boolean =>
-  team.loaded && !team.error && !team.truncated && team.people === 0;
 
 /** A refusal tied to one roster row. */
 export type ShiftRowNotice = { shiftId: string; message: string } | null;
@@ -273,6 +267,20 @@ const noAssignmentText = (
   });
 
 /**
+ * Why a run suggested nobody. Stored shifts count toward coverage since CHG-156, so a week
+ * whose positions are all filled is now a normal outcome: before, it said "no templates
+ * configured yet" (the only case it knew without a shortfall).
+ */
+export const nothingToSuggestText = (
+  unassigned: { templateId: string; date: string; reasonCode: string }[],
+  templates: { id: string; name: string }[],
+  t: (key: string, params?: Record<string, string>) => string,
+): string => {
+  if (unassigned.length > 0) return noAssignmentText(unassigned[0], templates, t);
+  return templates.length === 0 ? t('scheduler.msg.autoAssignNoTemplates') : t('scheduler.msg.autoAssignAllFilled');
+};
+
+/**
  * What a refused edit leaves in the form: the message, and the `updatedAt` the
  * next save sends. After a 409 that is the version now stored, so saving again
  * replaces it with the form's values (on purpose, after the message said so);
@@ -389,12 +397,14 @@ export function useSchedulerHandlers() {
     setShiftsStatus,
     notifyShift,
     removeShift,
+    updateShift,
     loading: rosterLoading,
     loaded: rosterLoaded,
     error: rosterError,
     truncated: rosterTruncated,
     refresh: refreshRoster,
     getRoster,
+    writesSettled: rosterWritesSettled,
   } = useRoster(accountId);
   const { canAutoAssign, count: usageCount, refresh: refreshUsage } = useUsageLimit(userId, accountId);
   const { acknowledgeBreak, dismissPrompt, minutesActive, promptVisible, recordInteraction } =
@@ -452,12 +462,6 @@ export function useSchedulerHandlers() {
     templateId: '',
     date: '',
   });
-  const [targetForm, setTargetForm] = useState({
-    date: '',
-    role: 'Support',
-    required: '3',
-    notes: 'Weekend backlog',
-  });
   const [workerForm, setWorkerForm] = useState<WorkerFormState>(EMPTY_WORKER_FORM);
   const [templateForm, setTemplateForm] = useState(EMPTY_TEMPLATE_FORM);
   /** The stored worker / template the form is editing; null = the form adds a new one. */
@@ -487,15 +491,6 @@ export function useSchedulerHandlers() {
   const editingWorkerId = idOf(editingWorker);
   const editingTemplateId = idOf(editingTemplate);
   const [fallbackMode, setFallbackMode] = useState<'homogeneous' | 'manual' | 'pos'>('homogeneous');
-  const [fallbackForm, setFallbackForm] = useState({
-    role: 'Support',
-    startDate: '',
-    days: '7',
-    homogeneousDemand: '4',
-    shiftsPerDay: '2',
-    workersPerShift: '2',
-    notes: 'Baseline targets without history',
-  });
   const [fallbackMessage, setFallbackMessage] = useState<string | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
   const [forecastPending, setForecastPending] = useState(false);
@@ -514,8 +509,6 @@ export function useSchedulerHandlers() {
 
   useEffect(() => {
     setShiftForm((prev) => (prev.date ? prev : { ...prev, date: isoDate(2) }));
-    setTargetForm((prev) => (prev.date ? prev : { ...prev, date: isoDate(3) }));
-    setFallbackForm((prev) => (prev.startDate ? prev : { ...prev, startDate: isoDate(0) }));
   }, []);
 
   // ── Refs ──────────────────────────────────────────────────────────────────
@@ -576,18 +569,14 @@ export function useSchedulerHandlers() {
     () => createChangeHandler(setShiftForm, recordInteraction),
     [recordInteraction]
   );
-  const updateFallbackField = useMemo(
-    () => createChangeHandler(setFallbackForm, recordInteraction),
-    [recordInteraction]
-  );
-  const updateTargetField = useCallback(
-    (key: keyof typeof targetForm) =>
-      (value: string) => {
-        recordInteraction();
-        setForecastEditStarted(true);
-        setTargetForm((prev) => ({ ...prev, [key]: value }));
-      },
-    [recordInteraction]
+  // Defaults come from the stored team, templates, roster and demand (CHG-161).
+  const markTargetEdited = useCallback(() => {
+    recordInteraction();
+    setForecastEditStarted(true);
+  }, [recordInteraction]);
+  const { targetForm, fallbackForm, updateTargetField, updateFallbackField } = useDemandForms(
+    { workers, templates: shiftTemplates, roster, rosterLoaded, targets: demandTargets },
+    { onTargetEdit: markTargetEdited, onFallbackEdit: recordInteraction },
   );
 
   const rosterLookup = useMemo(() => {
@@ -810,9 +799,8 @@ export function useSchedulerHandlers() {
   const runForecast = useCallback(() => {
     if (!isForecastInputValid || forecasting || forecastLoading) return;
     setForecastPending(false);
-    if (!baselineTargetsRef.current && demandTargets.length) {
-      baselineTargetsRef.current = demandTargets;
-    }
+    // "Before" is the demand this run starts from; without a run there is nothing to compare (CHG-161).
+    if (demandTargets.length) baselineTargetsRef.current = demandTargets;
     triggerForecast({ date: forecastDate, role: forecastRole });
   }, [
     baselineTargetsRef,
@@ -983,27 +971,6 @@ export function useSchedulerHandlers() {
     runForecast,
   ]);
 
-  useEffect(() => {
-    if (!targetForm.date || !targetForm.role) return;
-    const match = demandTargets.find(
-      (t) =>
-        t.date === targetForm.date && t.role.toLowerCase() === targetForm.role.toLowerCase()
-    );
-    if (match && `${match.required}` !== targetForm.required) {
-      setTargetForm((prev) => ({
-        ...prev,
-        required: `${match.required}`,
-        notes: prev.notes || match.notes || '',
-      }));
-    }
-  }, [demandTargets, targetForm.date, targetForm.role, targetForm.required, targetForm.notes]);
-
-  useEffect(() => {
-    if (!baselineTargetsRef.current && demandTargets.length) {
-      baselineTargetsRef.current = demandTargets;
-    }
-  }, [demandTargets]);
-
   // A link such as /scheduler?section=forecast opens that step.
   useEffect(() => {
     if (isSchedulerSection(section)) setSectionChoice(section);
@@ -1138,7 +1105,8 @@ export function useSchedulerHandlers() {
     const checks = (days.length > 0 ? days : ['']).map((day) =>
       validateAvailabilitySubmission({ ...availabilityForm, day }, workers),
     );
-    const messages = [...new Set(checks.flatMap((c) => c.errors.map((e) => e.message)))];
+    // In the user's language: `.message` is English (CHG-156).
+    const messages = [...new Set(checks.flatMap((c) => (c.errors.length ? [readinessMessage(c.errors, t)] : [])))];
     if (messages.length > 0 || checks.some((c) => !c.normalizedDay)) {
       setAvailabilityError(messages.join(' '));
       setAvailabilitySuccessPromptVisible(false);
@@ -1675,6 +1643,22 @@ export function useSchedulerHandlers() {
     [removeShift, reportRemoval, roster, workers]
   );
 
+  // ── Change the person on one shift (CHG-158) ─────────────────────────────
+  const changePersonApi = useChangePerson({
+    getRoster, workers, templates: shiftTemplates, locations, pickedLocation: autoAssignLocation, updateShift,
+  });
+  const loadReplacements = changePersonApi.loadOptions;
+  const handleChangePerson = useCallback(
+    async (shiftId: string, workerId: string) => {
+      const result = await changePersonApi.changePerson(shiftId, workerId);
+      const name = workers.find((w) => w.id === workerId)?.name ?? workerId;
+      if (result.success) showActionBanner(t('changePerson.saved', { name, date: result.shift.date }), 'success');
+      else showActionBanner(t('changePerson.failed', { error: result.error }), 'error');
+      return result;
+    },
+    [changePersonApi, showActionBanner, t, workers],
+  );
+
   // ── Auto-assign ───────────────────────────────────────────────────────────
 
   /**
@@ -1716,6 +1700,8 @@ export function useSchedulerHandlers() {
           existingRoster: getRoster(),
           constraints: settings.constraints,
           timeZone: settings.timeZone,
+          // Stored shifts of the chosen location count toward each template's coverage (CHG-156).
+          coverageLocation: autoAssignLocationId ?? '',
         },
         { signal: run.signal },
       );
@@ -1731,12 +1717,7 @@ export function useSchedulerHandlers() {
     setAutoAssignShortfalls(result.unassigned.length > 0 ? result.unassigned : null);
     setAutoAssignProof(shortfallProof(result.assignments.length, result.solver.coverageBound));
     if (result.assignments.length === 0) {
-      showActionBanner(
-        lead + (result.unassigned.length > 0
-          ? noAssignmentText(result.unassigned[0], shiftTemplates, t)
-          : t('scheduler.msg.autoAssignNoTemplates')),
-        'info'
-      );
+      showActionBanner(lead + nothingToSuggestText(result.unassigned, shiftTemplates, t), 'info');
       return;
     }
     setAutoAssignRun({
@@ -1861,62 +1842,6 @@ export function useSchedulerHandlers() {
     showActionBanner(msg, 'success');
   }, [seedBaselineTargets, showActionBanner, t]);
 
-  /**
-   * Seeds the app with realistic sample data after tour completion.
-   * Idempotent: only runs if no workers exist yet.
-   * Creates 3 workers, 2 templates, and 4 shifts across the current + next week.
-   */
-  const seedTourData = useCallback(async () => {
-    // Only into an account whose stored workers loaded and are empty: with a
-    // failed or unfinished load, "no workers" is unknown (CHG-088).
-    // A truncated list is not known to be empty either.
-    if (!isKnownEmptyTeam({ loaded: workersLoaded, error: workersError, truncated: workersTruncated, people: workers.length + formerWorkers.length })) return;
-
-    // Helper: YYYY-MM-DD for today + offset days
-    const dateOffset = (days: number): string => isoDate(days);
-
-    // Step 1 — add sample workers
-    const [w1, w2] = await Promise.all([
-      addWorker('Alex Johnson', 'Server', ['Tables', 'POS']),
-      addWorker('Maria Garcia', 'Barista', ['Espresso', 'Cold Brew']),
-    ]);
-    // Third worker added serially to avoid race on optimistic state
-    await addWorker('James Williams', 'Server', ['Tables', 'Bar']);
-
-    // Step 2 — add sample templates
-    const [tmpl1, tmpl2] = await Promise.all([
-      addShiftTemplate('Morning Server', 'Server', '08:00', '14:00', 2),
-      addShiftTemplate('Evening Barista', 'Barista', '16:00', '22:00', 1),
-    ]);
-
-    // Step 3 — build roster shifts using IDs from the result objects
-    const w1Id = w1.worker?.id;
-    const w2Id = w2.worker?.id;
-    const t1Id = tmpl1.template?.id;
-    const t2Id = tmpl2.template?.id;
-
-    const shiftPromises: ReturnType<typeof addShift>[] = [];
-    if (w1Id && t1Id) {
-      shiftPromises.push(
-        addShift({ date: dateOffset(1), workerId: w1Id, templateId: t1Id, location: '', status: 'Draft', notified: false }),
-        addShift({ date: dateOffset(3), workerId: w1Id, templateId: t1Id, location: '', status: 'Published', notified: true }),
-      );
-    }
-    if (w2Id && t2Id) {
-      shiftPromises.push(
-        addShift({ date: dateOffset(2), workerId: w2Id, templateId: t2Id, location: '', status: 'Draft', notified: false }),
-        addShift({ date: dateOffset(5), workerId: w2Id, templateId: t2Id, location: '', status: 'Published', notified: true }),
-      );
-    }
-    if (shiftPromises.length > 0) await Promise.all(shiftPromises);
-
-    // Celebrate with confetti + banner
-    if (!reduceMotionEnabled) {
-      setPublishCelebration({ badgeVisible: false, confettiBurst: true });
-    }
-    showActionBanner(t('tour.completed.seedConfirmation'), 'success');
-  }, [workersLoaded, workersError, workersTruncated, workers.length, formerWorkers.length, addWorker, addShiftTemplate, addShift, reduceMotionEnabled, setPublishCelebration, showActionBanner, t]);
-
   // ── Return all state and handlers for the screen ──────────────────────────
   // A second tap while a save is still on its way would add the row twice
   // (each save mints a new id).
@@ -1933,6 +1858,7 @@ export function useSchedulerHandlers() {
     workersLoaded,
     templatesLoaded,
     rosterLoaded,
+    rosterWritesSettled,
     syncStatus,
     retrySync,
     lastSyncedAt,
@@ -2045,6 +1971,8 @@ export function useSchedulerHandlers() {
     handleRemoveOverride,
     handleRemoveTemplate,
     handleRemoveShift,
+    loadReplacements,
+    handleChangePerson,
     runForecast,
     handleAutoAssign,
     applyAutoAssign,
@@ -2062,8 +1990,5 @@ export function useSchedulerHandlers() {
     usageCount,
     /** Bumped when the screen regains focus (not on mount): the plan banner reloads. */
     focusReloads,
-
-    // Tour
-    seedTourData,
   } as const;
 }

@@ -252,6 +252,19 @@ describe('LocationsManager', () => {
     expect(exists(tree, 'location-setup-card')).toBe(true);
   });
 
+  it('a member sees the list without add, edit or delete (CHG-156)', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ locations: [lima] }), { status: 200 }));
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<LocationsManager accountId="acc" readOnly />);
+    });
+    expect(exists(tree, `location-row-${lima.id}`)).toBe(true);
+    expect(exists(tree, `location-delete-${lima.id}`)).toBe(false);
+    expect(exists(tree, 'location-add')).toBe(false);
+    expect(tree.root.findAll((n) => n.props.accessibilityLabel === 'Edit Lima')).toEqual([]);
+  });
+
   it('shows a read-only change history on request (CHG-089)', async () => {
     const history = [
       {

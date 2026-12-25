@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: brand.primary,
+    backgroundColor: brand.primaryDark,
     alignItems: 'center',
     justifyContent: 'center',
   },

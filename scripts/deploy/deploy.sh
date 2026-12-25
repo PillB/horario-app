@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Deploy Equipara to production on Cloudflare Workers (CHG-155, was Vercel): Supabase
+# Deploy Equipara to production on Cloudflare Workers (CHG-165, was Vercel): Supabase
 # migrations, then the Worker, uploaded as a version and checked before it takes traffic.
 # .github/workflows/deploy.yml runs it after CI passes on main; the owner can run it by hand
 # from a clean clone, with the Production variables exported in the shell:

@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  *
- * The Worker's own helpers (CHG-155): which HTML module a page reads, the www redirect, the
+ * The Worker's own helpers (CHG-165): which HTML module a page reads, the www redirect, the
  * geolocation headers geo-hint trusts, and the headers every Worker response carries.
  */
 import HEADERS from '../headers.json';

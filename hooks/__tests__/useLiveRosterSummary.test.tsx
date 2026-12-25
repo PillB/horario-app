@@ -210,18 +210,22 @@ describe('useLiveRosterSummary', () => {
 // ─── F-12 (CHG-109): "This week" is Monday to Sunday, as on Analytics ─────────
 
 describe('homeWindows', () => {
-  it('Thursday 2026-11-26: the week is Mon 23 – Sun 29, gaps from today, the list a week ahead', () => {
+  it('Thursday 2026-11-26: the week is Mon 23 – Sun 29, gaps from today to the end of next week, the list a week ahead', () => {
     expect(homeWindows('2026-11-26')).toEqual({
       week: { from: '2026-11-23', to: '2026-11-29' },
-      gaps: { from: '2026-11-26', to: '2026-11-29' },
+      gaps: { from: '2026-11-26', to: '2026-12-06' },
       upcoming: { from: '2026-11-26', to: '2026-12-02' },
-      fetch: { from: '2026-11-23', to: '2026-12-02' },
+      fetch: { from: '2026-11-23', to: '2026-12-06' },
     });
   });
 
+  it('on a Saturday the gaps cover next week too (UX walkthrough 2026-12-19, CHG-159)', () => {
+    expect(homeWindows('2026-12-19').gaps).toEqual({ from: '2026-12-19', to: '2026-12-27' });
+  });
+
   it('on a Sunday the week ends today; on a Monday it starts today', () => {
-    expect(homeWindows('2026-11-29')).toMatchObject({ week: { from: '2026-11-23', to: '2026-11-29' }, gaps: { from: '2026-11-29', to: '2026-11-29' } });
-    expect(homeWindows('2026-11-30')).toMatchObject({ week: { from: '2026-11-30', to: '2026-12-06' }, fetch: { from: '2026-11-30', to: '2026-12-06' } });
+    expect(homeWindows('2026-11-29')).toMatchObject({ week: { from: '2026-11-23', to: '2026-11-29' }, gaps: { from: '2026-11-29', to: '2026-12-06' } });
+    expect(homeWindows('2026-11-30')).toMatchObject({ week: { from: '2026-11-30', to: '2026-12-06' }, fetch: { from: '2026-11-30', to: '2026-12-13' } });
   });
 
   it('across a year end (Thu 2026-12-31: ISO week Mon 28 Dec – Sun 3 Jan)', () => {

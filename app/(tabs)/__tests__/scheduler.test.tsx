@@ -4,7 +4,7 @@ import { TextInput } from 'react-native';
 
 import SchedulerScreen, { findCoveringAvailability, getWeekdayFromDate, ShiftTemplate, Worker } from '../scheduler';
 import { getSupabaseClient } from '@/services/supabaseClient';
-import { todayKey } from '@/utils/dateKeys';
+import { addDaysToKey, todayKey, weekdayOfKey } from '@/utils/dateKeys';
 import { PressableType } from '@/hooks/testUtils/hostTypes';
 
 // The scheduler shows one step at a time; each test names the step it needs.
@@ -40,8 +40,21 @@ jest.mock('@/hooks/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
 
+// A guide the user just finished. Before CHG-155 this wrote three sample people,
+// two templates and four shifts (two published) into the real account.
+let mockGuideJustFinished = false;
 jest.mock('@/contexts/WelcomeTourContext', () => ({
-  useWelcomeTour: () => ({ registerTarget: jest.fn(), recordTourAction: jest.fn(), takeSampleDataOffer: () => false, sampleDataOffered: false }),
+  useWelcomeTour: () => ({
+    registerTarget: jest.fn(),
+    recordTourAction: jest.fn(),
+    // Taken once, as the real context does.
+    takeSampleDataOffer: () => {
+      const offered = mockGuideJustFinished;
+      mockGuideJustFinished = false;
+      return offered;
+    },
+    sampleDataOffered: mockGuideJustFinished,
+  }),
 }));
 
 jest.mock('@/contexts/LocaleContext', () => {
@@ -68,12 +81,16 @@ jest.mock('@/contexts/LocaleContext', () => {
   };
 });
 
+const mockAddWorker = jest.fn().mockResolvedValue({ success: true, worker: { id: 'w-new' } });
+const mockAddTemplate = jest.fn().mockResolvedValue({ success: true, template: { id: 't-new' } });
 jest.mock('@/hooks/useWorkers', () => ({
   useWorkers: () => ({
     workers: [],
     formerWorkers: [],
     loading: false,
+    loaded: true,
     error: null,
+    addWorker: mockAddWorker,
     addAvailability: jest.fn().mockResolvedValue({ success: true, availability: {} }),
     refresh: jest.fn(),
   }),
@@ -83,7 +100,9 @@ jest.mock('@/hooks/useShiftTemplates', () => ({
   useShiftTemplates: () => ({
     shiftTemplates: [],
     loading: false,
+    loaded: true,
     error: null,
+    addShiftTemplate: mockAddTemplate,
     refresh: jest.fn(),
   }),
 }));
@@ -187,12 +206,16 @@ describe('scheduler fallback quick setup', () => {
     // Fill in the role field so form validation passes and seedBaselineTargets is called
     const roleInput = tree.root
       .findAllByType(TextInput)
-      .find((node) => node.props?.placeholder === 'Support');
-    if (roleInput) {
-      await act(async () => {
-        roleInput.props.onChangeText('Support');
-      });
-    }
+      .find((node) => node.props?.placeholder === 'e.g. Cook');
+    const perDayInput = tree.root
+      .findAllByType(TextInput)
+      .find((node) => node.props?.accessibilityLabel === 'People per day');
+    // The team and templates are empty, so nothing is filled in for the manager (CHG-161).
+    expect([roleInput?.props.value, perDayInput?.props.value]).toEqual(['', '']);
+    await act(async () => {
+      roleInput!.props.onChangeText('Support');
+      perDayInput!.props.onChangeText('4');
+    });
 
     await act(async () => {
       await saveButton.props.onPress();
@@ -287,11 +310,11 @@ describe('scheduler accessibility (QA spot check 2026-10-20)', () => {
       expect(radio.props.accessibilityHint).toBeTruthy();
     }
     expect(count + radios.length).toBeGreaterThanOrEqual(5);
-    const modes = ['Homogeneous demand', 'Manual worker/shift counts', 'POS Import'];
+    const modes = ['Same number every day', 'Manual worker/shift counts', 'POS Import'];
     const checkedModes = radios
       .filter((r) => modes.includes(r.props.accessibilityLabel) && r.props['aria-checked'])
       .map((r) => r.props.accessibilityLabel);
-    expect(checkedModes).toEqual(['Homogeneous demand']);
+    expect(checkedModes).toEqual(['Same number every day']);
     act(() => { tree.unmount(); });
   });
 
@@ -313,13 +336,40 @@ describe('scheduler accessibility (QA spot check 2026-10-20)', () => {
   });
 
   // U3: date defaults come from the client clock after mount, not the build.
-  it("fills the quick-setup start date with today's date after mount", async () => {
+  // CHG-161: from Thursday on, the week being planned is the next one (it was always today).
+  it('fills the quick-setup start date after mount: today, or next Monday from Thursday on', async () => {
+    const today = todayKey();
+    const weekday = weekdayOfKey(today);
+    const lateInWeek = weekday === 0 || weekday >= 4;
+    const nextMonday = addDaysToKey(today, weekday === 0 ? 1 : 8 - weekday);
     const tree = await renderScheduler('forecast');
     const startDate = tree.root
       .findAllByType(TextInput)
       .find((node) => node.props.accessibilityLabel === 'Start date');
-    expect(startDate?.props.value).toBe(todayKey());
+    expect(startDate?.props.value).toBe(lateInWeek ? nextMonday : today);
     act(() => { tree.unmount(); });
+  });
+});
+
+describe('finishing a guide (UX walkthrough 2026-12-20, CHG-155)', () => {
+  beforeEach(() => {
+    (global as unknown as { fetch: jest.Mock }).fetch = jest
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    (getSupabaseClient as jest.Mock).mockReturnValue(null);
+  });
+  afterEach(() => { mockGuideJustFinished = false; });
+
+  it('writes no sample people or templates into an empty account', async () => {
+    mockGuideJustFinished = true;
+    mockAddWorker.mockClear();
+    mockAddTemplate.mockClear();
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<SchedulerScreen />); });
+    await act(async () => { await Promise.resolve(); });
+    expect(mockAddWorker.mock.calls).toEqual([]);
+    expect(mockAddTemplate.mock.calls).toEqual([]);
+    tree.unmount();
   });
 });
 

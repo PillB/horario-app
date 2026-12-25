@@ -12,10 +12,17 @@ import { Colors, type ThemeColors } from '@/constants/Colors';
 import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { VERDICT_ORDER, type ComplianceResult } from '@/hooks/useCompliance';
-import type { Verdict } from '@/services/labor/types';
+import type { Finding, Verdict } from '@/services/labor/types';
 
 /** Findings listed per group before "and N more". */
 const MAX_PER_GROUP = 20;
+
+/**
+ * A finding in the user's language: its `text` key under `compliance.finding` when the
+ * locale has it, else the engine's English sentence (CHG-156).
+ */
+export const findingText = (finding: Pick<Finding, 'message' | 'text'>, t: (key: string, params?: Record<string, string>) => string): string =>
+  (finding.text ? t(`compliance.finding.${finding.text.key}`, finding.text.params) : '') || finding.message;
 
 type Props = {
   result: ComplianceResult;
@@ -102,7 +109,7 @@ export const CompliancePanel = ({ result, weekStart }: Props) => {
                   key={`${finding.rule}-${finding.workerId}-${finding.shiftIds.join(',')}-${index}`}
                   style={[styles.finding, { borderLeftColor: color }]}
                 >
-                  <ThemedText style={styles.message}>{finding.message}</ThemedText>
+                  <ThemedText style={styles.message}>{findingText(finding, t)}</ThemedText>
                   {who ? <ThemedText style={styles.meta}>{who}</ThemedText> : null}
                   {finding.cite ? (
                     url ? (

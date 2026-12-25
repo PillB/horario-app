@@ -69,7 +69,6 @@ export const InputField = React.forwardRef<TextInputInstance, Props>(({
         keyboardType={keyboardType}
         style={styles.input}
         placeholderTextColor={placeholderColor}
-        accessibilityRole="none"
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={accessibilityHint ?? placeholder}
         testID={testID}

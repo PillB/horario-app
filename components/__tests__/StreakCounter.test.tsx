@@ -57,7 +57,7 @@ describe('StreakCounter (weekly posting habit)', () => {
     const onOpenRoster = jest.fn();
     const tree = render(<StreakCounter habit={habit} goal={GOAL} onOpenRoster={onOpenRoster} />);
     expect(texts(tree)).toContain('home.habit.next(week=2026-11-30,deadline=2026-11-23)');
-    const button = tree.root.find((n) => n.type === PressableType && n.props.accessibilityLabel === 'home.habit.openRosterA11y');
+    const button = tree.root.find((n) => n.type === PressableType && String(n.props.accessibilityLabel).endsWith('home.habit.openRosterA11y'));
     expect(button.props.accessibilityHint).toBe('home.habit.openRosterHint');
     act(() => button.props.onPress());
     expect(onOpenRoster).toHaveBeenCalled();
@@ -76,6 +76,16 @@ describe('StreakCounter (weekly posting habit)', () => {
     const retry = tree.root.find((n) => n.type === PressableType && n.props.accessibilityLabel === 'common.tryAgain');
     act(() => retry.props.onPress());
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  // CHG-161: a new owner started on "0 of 1 weeks"; with nothing decided it would read "0 of 0".
+  it('says when the count starts instead of a zero for a first schedule', () => {
+    const first = computePostingHabit([published('2026-11-16', '2026-11-14')], { today: '2026-11-18', noticeDays: 7, timeZone: 'UTC' });
+    const tree = render(<StreakCounter habit={first} goal={GOAL} />);
+    expect(texts(tree)).toContain('home.habit.notStarted');
+    expect(texts(tree).filter((s) => s.startsWith('home.habit.ofWeeks'))).toEqual([]);
+    const labels = tree.root.findAll((n) => n.type === View).map((n) => n.props.accessibilityLabel);
+    expect(labels).toContain('home.habit.weekA11y(date=2026-11-16,verdict=home.habit.verdict.start)');
   });
 
   it('recognises a run with informational copy', () => {

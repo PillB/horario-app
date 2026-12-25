@@ -293,6 +293,24 @@ export type MinorRule = {
   cite: Cite;
 };
 
+/**
+ * Public holidays (CHG-160). Work on one is a premium: `premiumMultiplier` is the pay
+ * for the hours worked including the base (Peru: the work plus a 100 % surcharge = 2×,
+ * on top of the day's pay the monthly salary already holds), unless a substitute rest
+ * day is given, which the schedule cannot know.
+ */
+export type HolidayRule = {
+  /** 'MM-DD' and the official name. */
+  fixed: { monthDay: string; name: string }[];
+  /** Days from Easter Sunday (Maundy Thursday −3, Good Friday −2). */
+  easter?: { offset: number; name: string }[];
+  /** The list is known to be complete from and to these dates; outside them no holiday is reported. */
+  knownFrom: DateKey;
+  knownTo: DateKey;
+  premiumMultiplier: number;
+  cite: Cite;
+};
+
 export type RulePack = {
   code: JurisdictionCode;
   currency: string;
@@ -335,6 +353,7 @@ export type RulePack = {
   minors?: MinorRule[];
   /** Australia: overnight shifts across a DST change are paid by the clock. */
   payByClock?: boolean;
+  holidays?: HolidayRule;
 };
 
 // ─── Engine inputs and outputs ───────────────────────────────────────────────
@@ -412,7 +431,13 @@ export type Finding = {
   jurisdiction: JurisdictionCode;
   workerId: string;
   shiftIds: string[];
+  /** English sentence; the screen shows `text` in the user's language when it has one. */
   message: string;
+  /**
+   * The same sentence as a translation key under `compliance.finding` and its values
+   * (CHG-156): findings reached Spanish screens in English. Rules without it show `message`.
+   */
+  text?: { key: string; params: Record<string, string> };
   hours?: number;
   multiplier?: number;
   amount?: { value: number; currency: string };

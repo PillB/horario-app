@@ -8,7 +8,7 @@
  *     - overtime bands of the pack (US, Canada: `pay.overtime`), hours × rate × (multiplier − 1);
  *     - every other premium finding that carries a multiplier (night premium,
  *       clopening hours, Mexico's hours above the weekly overtime cap, paid
- *       weekly rest), hours × rate × (multiplier − 1), except a premium the law
+ *       weekly rest, work on a public holiday in Peru at 2×, CHG-160), hours × rate × (multiplier − 1), except a premium the law
  *       bases on something other than the person's pay (Poland's night premium,
  *       on the minimum wage), which is listed as not priced;
  *     - every premium finding with a fixed amount in the pack's currency

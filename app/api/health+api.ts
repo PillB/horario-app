@@ -33,7 +33,7 @@ function isSet(value: string | undefined): boolean {
 
 function resolveEnvironment(env: NodeJS.ProcessEnv): HealthEnvironment {
   // NODE_ENV: "production" is a var of the Worker (wrangler.jsonc); local servers
-  // (`npx expo serve`, `expo start`) set their own (CHG-155, was VERCEL_ENV).
+  // (`npx expo serve`, `expo start`) set their own (CHG-165, was VERCEL_ENV).
   const raw = env.NODE_ENV;
   if (raw === 'production') return raw;
   return 'development';

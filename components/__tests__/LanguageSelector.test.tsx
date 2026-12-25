@@ -22,7 +22,7 @@ function renderOpen(): ReactTestRenderer {
   const root = tree as ReactTestRenderer;
   const trigger = root.root
     .findAllByType(PressableType)
-    .find((node) => node.props.accessibilityLabel === en.language.selectorA11y);
+    .find((node) => String(node.props.accessibilityLabel).endsWith(en.language.selectorA11y));
   act(() => {
     trigger?.props.onPress();
   });
@@ -40,8 +40,12 @@ describe('LanguageSelector', () => {
       expect(typeof radio.props['aria-checked']).toBe('boolean');
       expect(radio.props.accessibilityHint).toBeTruthy();
     }
-    const checked = radios.filter((r) => r.props['aria-checked']).map((r) => r.props.accessibilityLabel);
-    expect(checked).toEqual(['Spanish — Español']);
+    // Each option is named by the names it shows (no separate label since CHG-163).
+    const shownText = (r: (typeof radios)[number]) => r.findAll((n) => typeof n.children?.[0] === 'string').map((n) => n.children[0]).join(' ');
+    const checked = radios.filter((r) => r.props['aria-checked']).map(shownText);
+    expect(checked).toHaveLength(1);
+    expect(checked[0]).toContain('Español');
+    expect(checked[0]).toContain('Spanish');
   });
 
   it('wraps the options in a labelled radiogroup', () => {
@@ -51,5 +55,14 @@ describe('LanguageSelector', () => {
     );
     expect(groups).toHaveLength(1);
     expect(groups[0].props.accessibilityLabel).toBe(en.language.selectorLabel);
+  });
+});
+
+describe('LanguageSelector sheet structure (QA round 5, CHG-163)', () => {
+  it('the backdrop close button contains no other control', () => {
+    const tree = renderOpen();
+    const close = tree.root.findAllByType(PressableType).find((n) => n.props.accessibilityLabel === en.ui.closeLanguageA11y)!;
+    expect(close).toBeDefined();
+    expect(close.findAll((n) => n !== close && n.type === PressableType)).toHaveLength(0);
   });
 });

@@ -7,7 +7,7 @@
 
 import React, { createContext, useContext, useEffect } from 'react';
 import { useLocale, type TFunction } from '@/hooks/useLocale';
-import { setServerErrorLocale } from '@/services/serverErrorLocale';
+import { expectServerErrorLocale, markServerErrorLocaleReady, setServerErrorLocale } from '@/services/serverErrorLocale';
 import type { LangCode, Translations } from '@/locales/en';
 
 type LocaleContextValue = {
@@ -21,9 +21,14 @@ type LocaleContextValue = {
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
+  // Before the first render's effects start any load (CHG-156): failures wait for the language.
+  expectServerErrorLocale();
   const value = useLocale();
   // Refusals from the proxy are turned into text in the services, outside React (CHG-110).
-  useEffect(() => setServerErrorLocale(value.locale), [value.locale]);
+  useEffect(() => {
+    setServerErrorLocale(value.locale);
+    if (!value.isLoading) markServerErrorLocaleReady();
+  }, [value.locale, value.isLoading]);
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 

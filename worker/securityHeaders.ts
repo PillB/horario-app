@@ -1,6 +1,6 @@
 /**
  * Response headers for what the Worker answers (pages, API, not-found), from worker/headers.json,
- * the one list shared with the assets' `_headers` file (scripts/deploy/deployment.js) — CHG-155.
+ * the one list shared with the assets' `_headers` file (scripts/deploy/deployment.js) — CHG-165.
  * Headers already set by an API route stay, except the security headers, which always win.
  */
 import HEADERS from './headers.json';

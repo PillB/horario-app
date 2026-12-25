@@ -20,6 +20,9 @@ import { LaborCostCard } from './LaborCostCard';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { PublishConfirm } from './PublishConfirm';
 import { WeekActions } from './WeekActions';
+import { ChangePersonSlot } from './ChangePerson';
+import type { ReplacementLoad } from '@/hooks/useChangePerson';
+import { useWeekHolidays } from '@/hooks/useWeekHolidays';
 import { MessagesToSend, OutboxMessageActions, useRosterMessages, type OutboxSender } from './MessagesToSend';
 import type { DbOutboxMessage } from '@/services/rosterService';
 import { needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek } from '@/utils/weekPublish';
@@ -38,6 +41,8 @@ type ViewMode = 'list' | 'calendar';
 type Props = {
   /** The week's labor cost card (CHG-124) is for managers only; hidden until known. */
   canManage?: boolean;
+  /** Roster writes that have answered (CHG-156): the messages reload after each one. */
+  rosterWritesSettled?: number;
   publishCelebration: { badgeVisible: boolean; confettiBurst: boolean };
   rosterByDate: Record<string, RosterShift[]>;
   handlePublishShift: (shiftId: string) => void;
@@ -49,7 +54,12 @@ type Props = {
   /** False until the stored roster has loaded: the empty note waits for it. */
   rosterLoaded?: boolean;
   onSelectShiftForNotes?: (shift: RosterShift) => void;
-  upcomingShifts: RosterShift[];
+  /**
+   * The Monday of the week every card, the list and the calendar show (CHG-157),
+   * chosen in the step's week picker. Without it the section keeps its own, from this week.
+   */
+  weekStart?: string;
+  onWeekStartChange?: (weekStart: string) => void;
   staffingGaps: StaffingGap[];
   /** Demand targets and templates, for staffing against demand (CHG-142). */
   demandTargets?: readonly DemandForecast[];
@@ -64,6 +74,9 @@ type Props = {
   onAddPhone?: (workerId: string) => void;
   /** Publishes or unpublishes shifts of one week in one request (CHG-110). */
   onSetWeekStatus?: (ids: string[], status: 'Draft' | 'Published', weekStart: string) => Promise<{ success: boolean; error?: string }>;
+  /** "Change person" under each listed shift, for managers (CHG-158); both or neither. */
+  onLoadReplacements?: (shift: Shift) => Promise<ReplacementLoad>;
+  onChangePerson?: (shiftId: string, workerId: string) => Promise<{ success: boolean }>;
   /** Extra controls under a listed shift's buttons (attendance clock, CHG-111). */
   renderShiftExtra?: (shift: RosterShift) => React.ReactNode;
 };
@@ -200,8 +213,21 @@ const calendarPrintId = (shareOpen: boolean): string | undefined => (shareOpen ?
 
 const rowNoticeStyles = StyleSheet.create({ text: { fontSize: 13, lineHeight: 19, marginTop: 6 } });
 
+/** By day, then start time, then name: the order a manager reads a week in (CHG-157). */
+const sortByDayAndStart = (shifts: readonly RosterShift[]): RosterShift[] =>
+  [...shifts].sort((a, b) =>
+    a.date.localeCompare(b.date)
+    || (a.template?.start ?? '').localeCompare(b.template?.start ?? '')
+    || (a.worker?.name ?? '').localeCompare(b.worker?.name ?? ''));
+
 /** Monday of the current week (weeks run Monday to Sunday everywhere, CHG-111). */
 const currentWeekStartKey = (): string => isoWeekDates(todayKey())[0];
+
+/** The week the parent chose, or the section's own from this week when it chose none. */
+const useWeekState = (weekStart: string | undefined, onChange: ((week: string) => void) | undefined): [string, (week: string) => void] => {
+  const [own, setOwn] = useState(currentWeekStartKey);
+  return [weekStart ?? own, onChange ?? setOwn];
+};
 
 const makeLocalStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
@@ -312,7 +338,7 @@ const makeLocalStyles = (colors: ThemeColors, isDark: boolean) =>
       backgroundColor: isDark ? colors.surfaceRaised : Colors.light.surface,
     },
     toggleBtnActive: {
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
     },
     toggleBtnText: {
       fontSize: 14,
@@ -455,6 +481,7 @@ const usePrintStyles = (enabled: boolean) => {
 
 export const RosterSection = ({
   canManage,
+  rosterWritesSettled,
   publishCelebration,
   rosterByDate,
   handlePublishShift,
@@ -464,7 +491,8 @@ export const RosterSection = ({
   onRemoveShift,
   rosterLoaded = true,
   onSelectShiftForNotes,
-  upcomingShifts,
+  weekStart,
+  onWeekStartChange,
   staffingGaps,
   demandTargets,
   templates,
@@ -474,6 +502,8 @@ export const RosterSection = ({
   workers,
   onMessagesSent,
   onAddPhone,
+  onLoadReplacements,
+  onChangePerson,
 }: Props) => {
   const { t } = useT();
   const colorScheme = useColorScheme();
@@ -482,13 +512,11 @@ export const RosterSection = ({
   const local = makeLocalStyles(colors, isDark);
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
-  // The list starts short; every upcoming shift is one tap away (before CHG-098
-  // only the next four could be published or removed from the list).
   const [showAllShifts, setShowAllShifts] = useState(false);
-  const listedShifts = showAllShifts ? upcomingShifts : upcomingShifts.slice(0, LIST_PREVIEW_COUNT);
   const [isMaximized, setIsMaximized] = useState(false);
-  // Shared by every calendar instance and the compliance panel.
-  const [weekStartKey, setWeekStartKey] = useState(currentWeekStartKey);
+  // One week for every card, the list and the calendar (CHG-157); the screen's
+  // week picker owns it, else this section does.
+  const [weekStartKey, setWeekStartKey] = useWeekState(weekStart, onWeekStartChange);
 
   const allShifts = useMemo(() => Object.values(rosterByDate).flat(), [rosterByDate]);
   const compliance = useCompliance({
@@ -498,9 +526,14 @@ export const RosterSection = ({
     weekStart: weekStartKey,
   });
   const weekShifts = useMemo(() => shiftsInWeek(allShifts, weekStartKey), [allShifts, weekStartKey]);
+  const holidays = useWeekHolidays(scheduleLocations.locations, weekStartKey);
+  // The list is the chosen week, by day and start time (before CHG-157 it was the
+  // next shifts from today, whatever week the cards above showed).
+  const weekList = useMemo(() => sortByDayAndStart(weekShifts), [weekShifts]);
+  const listedShifts = showAllShifts ? weekList : weekList.slice(0, LIST_PREVIEW_COUNT);
 
   // Messages to staff (CHG-111): from last week on, reloaded when the roster changes.
-  const { outbox, sender, workersById, messageForShift } = useRosterMessages(allShifts, workers, addDaysToKey(currentWeekStartKey(), -7), onMessagesSent);
+  const { outbox, sender, workersById, messageForShift } = useRosterMessages(allShifts, workers, addDaysToKey(currentWeekStartKey(), -7), onMessagesSent, rosterWritesSettled);
   // While the share text is open it is the page's print region, not the calendar.
   const [shareOpen, setShareOpen] = useState(false);
   // A single Publish the labor-rule check has doubts about waits for "Publish anyway" (CHG-110).
@@ -547,6 +580,7 @@ export const RosterSection = ({
         weekStartKey={weekStartKey}
         onWeekStartChange={setWeekStartKey}
         shiftMarkers={compliance.markers}
+        holidays={holidays}
       />
     </View>
   );
@@ -677,16 +711,17 @@ export const RosterSection = ({
       ) : (
         /* List view — the next shifts, with publish / notify / remove */
         <>
-          {rosterLoaded && upcomingShifts.length === 0 ? (
-            <ThemedText style={local.mutedText}>{t('scheduler.roster.upcomingEmpty')}</ThemedText>
+          {rosterLoaded && weekList.length === 0 ? (
+            <ThemedText style={local.mutedText}>{t('weekPicker.listEmpty')}</ThemedText>
           ) : null}
           {listedShifts.map((shift) => (
             <View key={shift.id} style={local.listItem}>
               <Pressable
                 onPress={() => onSelectShiftForNotes?.(shift)}
                 accessibilityRole="button"
-                accessibilityLabel={t('shiftNotes.openNotes')}
-                accessibilityHint={`${shift.worker?.name ?? shift.workerId} · ${shift.date}`}
+                // The name comes from the row's text (person, template, date, status); the hint says
+                // what pressing does. A fixed label hid the row's words (WCAG 2.5.3, CHG-163).
+                accessibilityHint={t('shiftNotes.openNotes')}
               >
                 <View style={local.shiftRow}>
                   <View style={local.shiftRowLeft}>
@@ -725,16 +760,17 @@ export const RosterSection = ({
                 sender={sender}
                 onAddPhone={onAddPhone}
               />
+              <ChangePersonSlot canManage={canManage} shift={shift} onLoad={onLoadReplacements} onChange={onChangePerson} />
               <ShiftExtra render={renderShiftExtra} shift={shift} />
               <ShiftPublishQuestion pending={pendingPublish} shiftId={shift.id} onConfirm={confirmPublish} onCancel={() => setPendingPublish(null)} />
               <ShiftRowNoticeText notice={rowNotice} shiftId={shift.id} color={colors.error} />
             </View>
           ))}
-          {upcomingShifts.length > LIST_PREVIEW_COUNT ? (
+          {weekList.length > LIST_PREVIEW_COUNT ? (
             <TextActionButton
-              label={showAllShifts ? t('scheduler.roster.showFewer') : t('scheduler.roster.showAll', { n: String(upcomingShifts.length) })}
+              label={showAllShifts ? t('scheduler.roster.showFewer') : t('weekPicker.showAllWeek', { n: String(weekList.length) })}
               onPress={() => setShowAllShifts((value) => !value)}
-              accessibilityLabel={showAllShifts ? t('scheduler.roster.showFewer') : t('scheduler.roster.showAll', { n: String(upcomingShifts.length) })}
+              accessibilityLabel={showAllShifts ? t('scheduler.roster.showFewer') : t('weekPicker.showAllWeek', { n: String(weekList.length) })}
               accessibilityHint={t('scheduler.roster.showAllHint')}
               testID="roster-show-all"
             />

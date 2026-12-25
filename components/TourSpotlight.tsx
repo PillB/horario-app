@@ -220,13 +220,14 @@ function GuideModePicker({ colors }: { colors: ThemeColors }) {
                   key={mode}
                   onPress={() => startTourMode(mode)}
                   accessibilityRole="button"
-                  accessibilityLabel={title}
+                  // No accessibilityLabel: the name comes from the title and description shown, so
+                  // it always holds the visible words (WCAG 2.5.3, found by QA round 4, CHG-163).
                   style={({ pressed }) => [
                     styles.modeButton,
                     pressed && styles.modeButtonPressed,
                   ]}
                 >
-                  <ThemedText style={styles.modeEmoji}>{emoji}</ThemedText>
+                  <ThemedText style={styles.modeEmoji} aria-hidden>{emoji}</ThemedText>
                   <ThemedText style={styles.modeTitle}>{title}</ThemedText>
                   <ThemedText style={styles.modeDesc}>{desc}</ThemedText>
                 </Pressable>

@@ -3,7 +3,7 @@
  *
  * scripts/deploy/deploy.sh end to end, in a throwaway git repository with fake
  * `expo`, `wrangler` and `supabase` commands and a local HTTP server standing in for
- * the uploaded version's URL and the live site (Cloudflare Workers, CHG-155). Each refusal is checked by what did NOT
+ * the uploaded version's URL and the live site (Cloudflare Workers, CHG-165). Each refusal is checked by what did NOT
  * run: the fakes log every call, so "nothing was deployed" is a fact here.
  */
 import { execFile, execFileSync } from 'node:child_process';

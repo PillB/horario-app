@@ -22,6 +22,7 @@ import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useOptionalT } from '@/hooks/useOptionalT';
 import { reportClientError } from '@/services/errorReporting';
+import { labelInName } from '@/utils/labelInName';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -72,7 +73,7 @@ function DefaultFallback({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('common.retry')}
+        accessibilityLabel={labelInName(t('common.tryAgain'), t('common.retry'))}
         accessibilityHint={t('errors.retryHint')}
         testID="error-boundary-retry"
         onPress={onRetry}

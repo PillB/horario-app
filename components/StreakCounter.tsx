@@ -17,6 +17,7 @@ import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useEthicalReward } from '@/hooks/useEthicalReward';
 import type { HabitWeek, NoticeGoal, PostingHabit } from '@/utils/postingHabit';
+import { labelInName } from '@/utils/labelInName';
 
 type StreakCounterProps = {
   habit: PostingHabit | null;
@@ -27,7 +28,7 @@ type StreakCounterProps = {
   onOpenRoster?: () => void;
 };
 
-const SYMBOL: Record<HabitWeek['verdict'], string> = { ahead: '✓', late: '–', open: '○', empty: '·' };
+const SYMBOL: Record<HabitWeek['verdict'], string> = { ahead: '✓', late: '–', open: '○', empty: '·', start: '•' };
 
 /** "11/03" from "2026-11-03": short, locale-free and identical on server and client. */
 const shortDate = (key: string) => `${key.slice(5, 7)}/${key.slice(8, 10)}`;
@@ -57,6 +58,28 @@ function HabitUnavailable({ loading, onRetry, styles }: { loading: boolean; onRe
   );
 }
 
+/** The run and the steadier count, or, before any week could count, a sentence instead of "0 of 0" (CHG-161). */
+function HabitSummary({ habit, styles }: { habit: PostingHabit; styles: Styles }) {
+  const { t } = useT();
+  if (habit.decidedWeeks === 0) {
+    return <ThemedText style={styles.helperText} testID="habit-not-started">{t('home.habit.notStarted')}</ThemedText>;
+  }
+  return (
+    <View style={styles.summaryRow}>
+      <View style={styles.summaryCell}>
+        <ThemedText type="title" style={styles.bigNumber}>{String(habit.run)}</ThemedText>
+        <ThemedText style={styles.helperText}>{t('home.habit.inARow')}</ThemedText>
+      </View>
+      <View style={styles.summaryCell}>
+        <ThemedText type="title" style={styles.bigNumber}>
+          {t('home.habit.ofWeeks', { n: String(habit.aheadWeeks), m: String(habit.decidedWeeks) })}
+        </ThemedText>
+        <ThemedText style={styles.helperText}>{t('home.habit.recentWeeks')}</ThemedText>
+      </View>
+    </View>
+  );
+}
+
 /** The next week to post, its deadline, and the way to the roster. */
 function NextWeek({ week, onOpenRoster, styles }: { week: HabitWeek; onOpenRoster?: () => void; styles: Styles }) {
   const { t } = useT();
@@ -73,7 +96,7 @@ function NextWeek({ week, onOpenRoster, styles }: { week: HabitWeek; onOpenRoste
       {onOpenRoster ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.habit.openRosterA11y')}
+          accessibilityLabel={labelInName(t('home.habit.openRoster'), t('home.habit.openRosterA11y'))}
           accessibilityHint={t('home.habit.openRosterHint')}
           onPress={onOpenRoster}
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
@@ -114,24 +137,14 @@ export function StreakCounter({ habit, goal, loading = false, error = null, onRe
   return (
     <ThemedView style={styles.container}>
       {header}
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryCell}>
-          <ThemedText type="title" style={styles.bigNumber}>{String(habit.run)}</ThemedText>
-          <ThemedText style={styles.helperText}>{t('home.habit.inARow')}</ThemedText>
-        </View>
-        <View style={styles.summaryCell}>
-          <ThemedText type="title" style={styles.bigNumber}>
-            {t('home.habit.ofWeeks', { n: String(habit.aheadWeeks), m: String(habit.decidedWeeks) })}
-          </ThemedText>
-          <ThemedText style={styles.helperText}>{t('home.habit.recentWeeks')}</ThemedText>
-        </View>
-      </View>
+      <HabitSummary habit={habit} styles={styles} />
 
       <View style={styles.weeks} accessibilityRole="list" accessibilityLabel={t('home.habit.weeksA11y')}>
         {habit.weeks.map((w) => (
           <View
             key={w.weekStart}
-            accessibilityRole="text"
+            // A list's children are list items (axe aria-required-children, CHG-162).
+            role="listitem"
             accessibilityLabel={t('home.habit.weekA11y', { date: w.weekStart, verdict: verdictLabel(w) })}
             style={[styles.week, styles[`week_${w.verdict}`]]}>
             <ThemedText style={[styles.weekSymbol, w.verdict === 'ahead' && styles.weekSymbolAhead]}>{SYMBOL[w.verdict]}</ThemedText>
@@ -224,6 +237,10 @@ const makeStyles = (colors: ThemeColors, scheme: 'light' | 'dark') =>
     week_empty: {
       borderColor: colors.border,
       backgroundColor: 'transparent',
+    },
+    week_start: {
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
     },
     weekSymbol: {
       fontSize: 18,

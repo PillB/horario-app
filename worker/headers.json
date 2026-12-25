@@ -1,5 +1,5 @@
 {
-  "$comment": "Response headers for every page, API answer and asset (CHG-155; were in vercel.json). worker/securityHeaders.ts applies them to what the Worker answers; scripts/deploy/deployment.js writes dist/client/_headers from them for static assets and checks the CSP against the Production environment.",
+  "$comment": "Response headers for every page, API answer and asset (CHG-165; were in vercel.json). worker/securityHeaders.ts applies them to what the Worker answers; scripts/deploy/deployment.js writes dist/client/_headers from them for static assets and checks the CSP against the Production environment.",
   "all": {
     "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://*.clerk.accounts.dev https://challenges.cloudflare.com https://*.protect.clerk.com https://cdn.paddle.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.clerk.accounts.dev https://*.protect.clerk.com:* https://*.paddle.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com https://*.protect.clerk.com https://buy.paddle.com https://sandbox-buy.paddle.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';",
     "X-Content-Type-Options": "nosniff",

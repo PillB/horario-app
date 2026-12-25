@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The checks behind a production deploy on Cloudflare Workers (scripts/deploy/deploy.sh and
- * .github/workflows/deploy.yml; CHG-155, was Vercel). Plain Node, no dependencies, so it runs
+ * .github/workflows/deploy.yml; CHG-165, was Vercel). Plain Node, no dependencies, so it runs
  * before `npm ci` and inside the deploy script's own test.
  *
  *   node scripts/deploy/deployment.js env-file <out>
@@ -266,7 +266,7 @@ function cspAllowsHost(sources, host) {
  * The page's CSP against the Production environment (CHG-146). The app loads Clerk's script from
  * the publishable key's Frontend API host and talks to it and to Supabase; a CSP that does not name
  * them breaks sign-in, and a CSP that names a custom host the configuration does not use lets a
- * domain nobody here controls run script on the page (vercel.json, before CHG-155, named clerk.horario.app, a domain
+ * domain nobody here controls run script on the page (vercel.json, before CHG-165, named clerk.horario.app, a domain
  * of another company, until CHG-146).
  */
 function checkCsp(env, csp, errors) {

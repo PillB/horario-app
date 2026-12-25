@@ -1,4 +1,4 @@
-// Cloudflare Workers config for Equipara (CHG-155). Build first (`npx expo export -p web`).
+// Cloudflare Workers config for Equipara (CHG-165). Build first (`npx expo export -p web`).
 // scripts/deploy/deploy.sh uploads with a copy of this file that adds the Production variables
 // and the custom domains (deployment.js wrangler-config); secrets are Worker secrets.
 {

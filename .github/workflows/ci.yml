@@ -28,7 +28,7 @@ jobs:
         run: npm run lint:complexity
       - run: npm test -- --ci
       - run: npx expo export --platform web
-      # Bundles the Cloudflare Worker from that export without an account (CHG-155): a module
+      # Bundles the Cloudflare Worker from that export without an account (CHG-165): a module
       # wrangler cannot resolve, or a bundle over the size limit (64 MiB), fails here and not at deploy.
       - name: Worker bundle (wrangler dry run)
         run: npx wrangler deploy --dry-run --outdir .wrangler/dry
@@ -156,6 +156,14 @@ jobs:
           } > .env.local
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --trace off
+      - name: Keep the pictures of the UX walkthrough (what a person would look at)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ux-pictures
+          path: e2e-pictures/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Keep the report when a test fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

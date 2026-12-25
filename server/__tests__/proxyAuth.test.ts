@@ -9,7 +9,7 @@ type AuthModule = typeof import('../proxyAuth');
 type Route = { POST: (req: Request) => Promise<Response>; OPTIONS: (req: Request) => Response };
 
 const ENV_KEYS = [
-  'CLERK_JWKS_URL', 'CLERK_ISSUER', 'CLERK_AUTHORIZED_PARTIES', 'HORARIO_INSECURE_DEV_AUTH', 'HORARIO_DEV_ACCOUNT_ID',
+  'CLERK_JWKS_URL', 'CLERK_ISSUER', 'CLERK_AUTHORIZED_PARTIES', 'HORARIO_INSECURE_DEV_AUTH', 'HORARIO_DEV_ACCOUNT_ID', 'HORARIO_DEV_ROLE', 'HORARIO_DEV_USER_ID',
   'EXPO_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SERVICE_KEY', 'EXPO_PUBLIC_APP_ORIGIN',
   'EXPO_PUBLIC_APP_ENV',
 ];
@@ -172,7 +172,7 @@ describe('proxy authentication', () => {
     expect(prod).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
   });
 
-  it('refuses the insecure dev mode in a production app environment even without NODE_ENV=production (a Worker without its var, CHG-155)', async () => {
+  it('refuses the insecure dev mode in a production app environment even without NODE_ENV=production (a Worker without its var, CHG-165)', async () => {
     delete process.env.CLERK_JWKS_URL;
     process.env.HORARIO_INSECURE_DEV_AUTH = '1';
     process.env.HORARIO_DEV_ACCOUNT_ID = 'acct_dev';
@@ -180,6 +180,27 @@ describe('proxy authentication', () => {
     process.env.EXPO_PUBLIC_APP_ENV = 'production';
     const result = await loadAuth().authenticate(request(undefined, { action: 'listWorkers', accountId: 'someone_else' }));
     expect(result).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
+  });
+
+  it('acts as a staff member of the dev tenant with HORARIO_DEV_ROLE=member, never in production (CHG-156)', async () => {
+    delete process.env.CLERK_JWKS_URL;
+    process.env.HORARIO_INSECURE_DEV_AUTH = '1';
+    process.env.HORARIO_DEV_ACCOUNT_ID = 'acct_dev';
+    process.env.HORARIO_DEV_ROLE = 'member';
+    setNodeEnv('development');
+
+    process.env.HORARIO_DEV_USER_ID = 'staff_1';
+    expect(await loadAuth().authenticate(request())).toEqual({
+      ok: true, ctx: { userId: 'staff_1', accountId: 'acct_dev', canManage: false, insecureDev: true },
+    });
+    // The member is never the account owner, and a malformed id falls back to a fixed one.
+    process.env.HORARIO_DEV_USER_ID = 'acct_dev';
+    expect(await loadAuth().authenticate(request())).toMatchObject({ ok: true, ctx: { userId: 'acct_dev-member', canManage: false } });
+    process.env.HORARIO_DEV_USER_ID = 'bad id!';
+    expect(await loadAuth().authenticate(request())).toMatchObject({ ok: true, ctx: { userId: 'acct_dev-member', canManage: false } });
+
+    setNodeEnv('production');
+    expect(await loadAuth().authenticate(request())).toEqual({ ok: false, status: 503, error: 'Authentication is not configured' });
   });
 
   it('caches the key set between requests', async () => {

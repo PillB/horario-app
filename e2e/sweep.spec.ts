@@ -107,7 +107,7 @@ const pressOne = async (page: Page, route: string, name: string, note: Note): Pr
   // (the sweep stalled on Profile's "Terms of Service" link, which opens /terms).
   const stateOf = () =>
     el
-      .evaluate((e) => ['aria-checked', 'aria-expanded', 'aria-selected', 'aria-pressed'].map((a) => e.getAttribute(a)).join('|'), undefined, { timeout: 2000 })
+      .evaluate((e) => [...['aria-checked', 'aria-expanded', 'aria-selected', 'aria-pressed'].map((a) => e.getAttribute(a)), String((e as HTMLInputElement).checked)].join('|'), undefined, { timeout: 2000 })
       .catch(() => 'gone');
   const before = await snapshot(page, stateOf);
   try {

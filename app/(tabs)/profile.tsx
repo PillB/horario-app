@@ -31,9 +31,11 @@ import { useT } from '@/contexts/LocaleContext';
 import { useWelcomeTour, TOUR_MODES } from '@/contexts/WelcomeTourContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useSubscription } from '@/hooks/useSubscription';
+import { useViewer } from '@/hooks/useViewer';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { isDiagnosticsEnabled } from '@/utils/appEnv';
 import { PageTitle } from '@/components/PageTitle';
+import { labelInName } from '@/utils/labelInName';
 
 /** The locations the server says are beyond the plan (null = not known). */
 const lockedLocationIdsOf = (usage: PlanUsage | null): string[] | null => usage?.lockedLocationIds ?? null;
@@ -144,6 +146,18 @@ function PlanBadge({
 
 // ─── Main screen ───────────────────────────────────────────────────────────────
 
+/** Children only for a manager (staff cannot buy a plan; the server refuses billing with 403, CHG-156). */
+function ManagerOnly({ show, children }: { show: boolean; children: React.ReactNode }) {
+  return show ? <>{children}</> : null;
+}
+
+/** The plans table offers an upgrade only to a manager on a plan they have not bought and are not trying. */
+const upgradeOffer = (
+  isMember: boolean,
+  plan: { isSubscribed: boolean; isTrialing: boolean },
+  open: () => void,
+): (() => void) | undefined => (isMember || plan.isSubscribed || plan.isTrialing ? undefined : open);
+
 export default function ProfileScreen() {
   const { t, langCode, setLanguage, locale } = useT();
   const colorScheme = useColorScheme() ?? 'light';
@@ -152,6 +166,9 @@ export default function ProfileScreen() {
   const router = useRouter();
 
   const { accountId } = useIdentity();
+  // Staff cannot buy a plan or change locations (the server refuses both with 403), so they
+  // are not offered (CHG-156). Unknown role: the manager view, as before.
+  const isMember = useViewer(accountId)?.canManage === false;
   const { email, displayName, initials, isLoaded } = useUserInfo();
   const subscription = useSubscription();
   const signOut = useSignOut();
@@ -184,7 +201,7 @@ export default function ProfileScreen() {
     if (subscription.isTrialing) {
       return {
         badge: t('profile.subscription.trialBadge'),
-        badgeColor: brand.accentDark,
+        badgeColor: brand.accentText, // text on accentSurface: 4.84:1 (accentDark was 3.07:1, CHG-162)
         badgeBg: brand.accentSurface,
         title,
         desc: t('profile.subscription.trialLeft', { n: String(subscription.trialDaysLeft ?? 1) }),
@@ -325,6 +342,7 @@ export default function ProfileScreen() {
               </ThemedText>
             ) : null}
 
+            <ManagerOnly show={!isMember}>
             <Pressable
               onPress={handleBillingPress}
               style={({ pressed }) => [styles.secondaryButton, pressed && { opacity: 0.75 }]}
@@ -334,6 +352,7 @@ export default function ProfileScreen() {
             >
               <ThemedText style={styles.secondaryButtonText}>{t('profile.subscription.seePlans')}</ThemedText>
             </Pressable>
+            </ManagerOnly>
             {subscription.isPlatformAdmin ? (
               <Pressable
                 onPress={() => router.push('/admin' as Href)}
@@ -351,7 +370,7 @@ export default function ProfileScreen() {
         {/* What each plan includes. */}
         <ErrorBoundary>
           <CapabilityMatrix
-            onUpgradePress={subscription.isSubscribed || subscription.isTrialing ? undefined : handleBillingPress}
+            onUpgradePress={upgradeOffer(isMember, subscription, handleBillingPress)}
           />
         </ErrorBoundary>
         {pricingVisible ? <PricingModal visible onClose={() => setPricingVisible(false)} /> : null}
@@ -382,6 +401,7 @@ export default function ProfileScreen() {
             reloadSignal={focusReloads}
             lockedLocationIds={lockedLocationIdsOf(subscription.usage)}
             planLabel={TIER_META[subscription.tier].label}
+            readOnly={isMember}
           />
         </ErrorBoundary>
       </ThemedView>
@@ -425,7 +445,7 @@ export default function ProfileScreen() {
               pressed && { opacity: 0.75 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t('profile.actions.signOutA11y')}
+            accessibilityLabel={labelInName(t('profile.actions.signOutButton'), t('profile.actions.signOutA11y'))}
             accessibilityHint={t('profile.actions.signOutHint')}
           >
             <ThemedText style={styles.destructiveButtonText}>
@@ -483,7 +503,7 @@ export default function ProfileScreen() {
               pressed && { opacity: 0.75 },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t('profile.about.diagnosticsA11y')}
+            accessibilityLabel={labelInName(t('profile.about.diagnosticsButton'), t('profile.about.diagnosticsA11y'))}
             accessibilityHint={t('profile.about.diagnosticsHint')}
           >
             <ThemedText style={styles.secondaryButtonText}>
@@ -528,7 +548,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
       width: 56,
       height: 56,
       borderRadius: 28,
-      backgroundColor: brand.primary,
+      backgroundColor: brand.primaryDark,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -555,7 +575,7 @@ const makeStyles = (colors: ThemeColors, colorScheme: 'light' | 'dark') =>
     devBadge: {
       fontSize: 12,
       fontWeight: '700',
-      color: brand.accentDark, // #D97706 · AA on white
+      color: brand.accentText, // #B45309: 4.84:1 on the amber surface (#D97706 was 3.07:1, CHG-162)
       letterSpacing: 0.4,
     },
 

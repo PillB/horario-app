@@ -606,7 +606,7 @@ export default function PosUploadSection({
 
       {uploadState.stage === 'uploading' && (
         <View style={styles.loadingRow}>
-          <ActivityIndicator color={PRIMARY} />
+          <ActivityIndicator accessibilityLabel={t('common.loading')} color={PRIMARY} />
         </View>
       )}
 
