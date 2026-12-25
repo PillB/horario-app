@@ -4,7 +4,7 @@
  */
 import { coalesceRead } from '@/services/readCoalescer';
 import { getSessionToken } from '@/services/authToken';
-import { proxyErrorText } from '@/services/serverErrorLocale';
+import { fetchOrNetworkError, proxyErrorText } from '@/services/serverErrorLocale';
 import { reportPlanRefusal } from '@/services/planSignal';
 import type { BusinessLocation, LocationHistoryEntry, LocationInput } from '@/utils/locationValidation';
 import type { UncoveredValueSetting } from '@/utils/uncoveredValue';
@@ -31,7 +31,7 @@ const postToProxy = async <T>(body: Record<string, unknown>): Promise<LocationRe
     const token = await getSessionToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await fetch(proxyUrl(), { method: 'POST', headers, body: JSON.stringify(body) });
+    const response = await fetchOrNetworkError(proxyUrl(), { method: 'POST', headers, body: JSON.stringify(body) });
     const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
     if (!response.ok) {
       if (response.status === 402) reportPlanRefusal();

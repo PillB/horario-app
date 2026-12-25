@@ -426,13 +426,13 @@ describe('upsertDemandTarget', () => {
     expect(result.error).toBe('Validation failed');
   });
 
-  test('fetch throws → {success:false, error message from Error}', async () => {
+  test('fetch throws → {success:false, the network sentence, not the browser text}', async () => {
     mockFetch.mockRejectedValue(new Error('Network gone'));
 
     const result = await upsertDemandTarget(sampleTarget);
 
     expect(result.success).toBe(false);
-    expect(result.error).toBe('Network gone');
+    expect(result.error).toBe('Network error. Please check your connection.');
   });
 
   test('normalises required to Number() and defaults source to "override"', async () => {

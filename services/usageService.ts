@@ -1,4 +1,5 @@
 import { getSessionToken } from '@/services/authToken';
+import { fetchOrNetworkError } from '@/services/serverErrorLocale';
 
 const SECURE_PROXY_URL =
   process.env.EXPO_PUBLIC_SECURE_PROXY_URL ?? '/api/secure-proxy';
@@ -14,7 +15,7 @@ const proxyPost = async <T>(body: unknown): Promise<T | null> => {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    const res = await fetch(SECURE_PROXY_URL, {
+    const res = await fetchOrNetworkError(SECURE_PROXY_URL, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),

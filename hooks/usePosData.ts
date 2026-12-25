@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOptionalT } from '@/hooks/useOptionalT';
 
 import { getSessionToken } from '@/services/authToken';
-import { proxyErrorText } from '@/services/serverErrorLocale';
+import { fetchOrNetworkError, proxyErrorText } from '@/services/serverErrorLocale';
 import type { PosSalesRow } from '@/services/forecastEngine';
 
 const SECURE_PROXY_URL =
@@ -46,7 +46,7 @@ export const usePosData = (
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const response = await fetch(SECURE_PROXY_URL, {
+      const response = await fetchOrNetworkError(SECURE_PROXY_URL, {
         method: 'POST',
         headers,
         body: JSON.stringify({ action: 'listPosSales', accountId, limit }),
