@@ -15,6 +15,7 @@ import { addDaysToKey, daysBetweenKeys, weekdayOfKey } from '@/utils/dateKeys';
 import { parseHHMM, wallClockAt, zonedToUtc } from '@/utils/zonedTime';
 import { resolveDated } from './dated';
 import { getJurisdiction, jurisdictionChain } from './jurisdictions';
+import { holidayOn } from './holidays';
 import { applyOverrides } from './overrides';
 import { PACKS } from './packs';
 import type {
@@ -229,6 +230,7 @@ export function evaluateShifts(ctx: EvaluationContext, worker: LaborWorker, shif
   checkMinors(pack, ctx, worker, duties, startsOn, emit);
   const pay = computeOvertimePay(pack, duties, startsOn, emit);
   if (pack.payByClock) checkPayByClock(duties, tz, emit);
+  checkHolidays(pack, tz, duties, emit);
 
   return { findings, pay };
 }
@@ -501,6 +503,32 @@ function checkBreaks(pack: RulePack, duties: Duty[], emit: Emit) {
 }
 
 const workBefore = (d: Duty, t: number) => d.work.reduce((n, w) => n + Math.max(0, Math.min(w.end, t) - w.start), 0);
+
+// ─── Public holidays (CHG-160) ───────────────────────────────────────────────
+
+/**
+ * Hours worked inside a public holiday's local day (00:00 to 24:00 in the location's
+ * zone), one finding per duty and holiday: a night shift into a holiday counts only its
+ * hours after midnight. Premium, not violation: work is allowed, and a substitute rest
+ * day (which the schedule cannot know) replaces the surcharge.
+ */
+function checkHolidays(pack: RulePack, tz: string, duties: Duty[], emit: Emit) {
+  const rule = pack.holidays;
+  if (!rule) return;
+  for (const d of duties) {
+    for (const date of [addDaysToKey(d.date, -1), d.date, addDaysToKey(d.date, 1)]) {
+      const holiday = holidayOn(rule, date);
+      if (!holiday) continue;
+      const day = { start: zonedToUtc(date, 0, tz), end: zonedToUtc(date, 1440, tz) };
+      const h = d.work.reduce((n, w) => n + overlap(w, day), 0) / HOUR;
+      if (h <= EPS) continue;
+      emit({
+        rule: 'holiday.work', verdict: 'premium', shiftIds: ids(d), hours: round2(h), multiplier: rule.premiumMultiplier, cite: rule.cite,
+        message: `${round2(h)} h on ${holiday.name} (${date}), a public holiday: paid at ${rule.premiumMultiplier}× unless a substitute rest day is given.`,
+      });
+    }
+  }
+}
 
 // ─── Night work ──────────────────────────────────────────────────────────────
 

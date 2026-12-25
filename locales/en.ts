@@ -734,6 +734,8 @@ export const en = {
     legendDraft: 'Draft',
     legendPublished: 'Published',
     openCount: '{n} open',
+    holiday: 'Holiday: {name}',
+    holidayA11y: 'Public holiday: {name}',
     coverageMet: '{s}/{r} covered',
     coverageShort: '{s}/{r} short',
     monthView: 'Month',

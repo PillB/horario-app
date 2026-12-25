@@ -22,6 +22,7 @@ import { PublishConfirm } from './PublishConfirm';
 import { WeekActions } from './WeekActions';
 import { ChangePersonSlot } from './ChangePerson';
 import type { ReplacementLoad } from '@/hooks/useChangePerson';
+import { useWeekHolidays } from '@/hooks/useWeekHolidays';
 import { MessagesToSend, OutboxMessageActions, useRosterMessages, type OutboxSender } from './MessagesToSend';
 import type { DbOutboxMessage } from '@/services/rosterService';
 import { needsConfirm, publishCheckMessage, shiftPublishCheck, shiftsInWeek } from '@/utils/weekPublish';
@@ -522,6 +523,7 @@ export const RosterSection = ({
     weekStart: weekStartKey,
   });
   const weekShifts = useMemo(() => shiftsInWeek(allShifts, weekStartKey), [allShifts, weekStartKey]);
+  const holidays = useWeekHolidays(scheduleLocations.locations, weekStartKey);
   // The list is the chosen week, by day and start time (before CHG-157 it was the
   // next shifts from today, whatever week the cards above showed).
   const weekList = useMemo(() => sortByDayAndStart(weekShifts), [weekShifts]);
@@ -575,6 +577,7 @@ export const RosterSection = ({
         weekStartKey={weekStartKey}
         onWeekStartChange={setWeekStartKey}
         shiftMarkers={compliance.markers}
+        holidays={holidays}
       />
     </View>
   );

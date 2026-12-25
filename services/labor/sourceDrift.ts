@@ -108,6 +108,18 @@ const isConfirmed = (e: DatedEntryRef, confirmations: readonly PhaseConfirmation
   confirmations.some((c) => c.pack === e.pack && c.path === e.path && c.from === e.from &&
     daysBetween(c.confirmedOn, e.from) >= 0 && daysBetween(c.confirmedOn, e.from) <= UPCOMING_PHASE_DAYS);
 
+/**
+ * A holiday list that is about to run out is a phase too: after `knownTo` the engine
+ * reports no holiday, so the monitor asks for next year's list in time (CHG-160).
+ */
+export function holidayListEnding(code: string, pack: RulePack, today: DateKey): string[] {
+  if (!pack.holidays) return [];
+  const left = daysBetween(today, pack.holidays.knownTo);
+  return left <= UPCOMING_PHASE_DAYS
+    ? [`${code} › holidays: the list is known only to ${pack.holidays.knownTo} (${left} days). Check next year's holidays (new laws, moved rest days) and extend knownTo.`]
+    : [];
+}
+
 /** The time-dependent part of the monitor, with `today` passed in so it is testable. */
 export function driftReport(
   packs: Readonly<Record<string, RulePack>>,
@@ -124,6 +136,7 @@ export function driftReport(
       const age = daysBetween(review.reviewedOn, today);
       if (age > REVIEW_MAX_AGE_DAYS) dueForReview.push(`${code}: last checked ${review.reviewedOn} (${age} days ago, limit ${REVIEW_MAX_AGE_DAYS}) by ${review.record}. Re-read its primary sources and update the entry.`);
     }
+    upcomingPhases.push(...holidayListEnding(code, pack, today));
     const { dated, cites } = walkPack(code, pack);
     for (const entries of dated) {
       for (const e of entries) {

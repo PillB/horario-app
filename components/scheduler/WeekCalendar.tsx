@@ -47,6 +47,20 @@ interface WeekCalendarProps {
   weekStartKey?: string;
   onWeekStartChange?: (weekStartKey: string) => void;
   shiftMarkers?: Record<string, Verdict>;
+  /** Public holidays of the location's labor pack, date → name (CHG-160). */
+  holidays?: Record<string, string>;
+}
+
+/** The holiday's name under a day's label, when that day is one (CHG-160). */
+function HolidayMark({ holidays, date, style }: { holidays?: Record<string, string>; date: string; style: object }) {
+  const { t } = useT();
+  const name = holidays?.[date];
+  if (!name) return null;
+  return (
+    <Text style={style} testID={`calendar-holiday-${date}`} accessibilityLabel={t('weekCalendar.holidayA11y', { name })}>
+      {t('weekCalendar.holiday', { name })}
+    </Text>
+  );
 }
 
 type ViewMode = 'week' | 'month';
@@ -340,6 +354,7 @@ export function WeekCalendar({
   weekStartKey,
   onWeekStartChange,
   shiftMarkers,
+  holidays,
 }: WeekCalendarProps) {
   const { t } = useT();
   const colorScheme = useColorScheme();
@@ -499,6 +514,7 @@ export function WeekCalendar({
                 >
                   {formatDayLabel(day, t)}
                 </Text>
+                <HolidayMark holidays={holidays} date={key} style={styles.holidayText} />
                 {showCoverage ? (
                   <View style={styles.coverageRow}>
                     <View
@@ -918,6 +934,12 @@ function makeStyles(colors: ThemeColors) {
     },
     coverageText: {
       fontSize: 9,
+    },
+    holidayText: {
+      fontSize: 10,
+      fontWeight: '600',
+      color: colors.tintText,
+      textAlign: 'center',
     },
 
     // ---- Legend row (week view) ----
