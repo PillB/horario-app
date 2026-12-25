@@ -6,10 +6,10 @@
       "SignUpScreen": 17
     },
     "app/(tabs)/index.tsx": {
-      "HomeScreen": 28
+      "HomeScreen": 26
     },
     "app/(tabs)/profile.tsx": {
-      "ProfileScreen": 21
+      "ProfileScreen": 20
     },
     "app/(tabs)/scheduler.tsx": {
       "SchedulerScreen": 24
@@ -29,7 +29,7 @@
       "TeamInviteModal": 18
     },
     "components/locations/LocationSetupCard.tsx": {
-      "LocationSetupCard": 48
+      "LocationSetupCard": 47
     },
     "components/locations/LocationsManager.tsx": {
       "LocationsManager": 17
@@ -64,7 +64,6 @@
       "useMemo callback": 25
     },
     "server/proxyAuth.ts": {
-      "authenticate": 16,
       "verifyClerkToken": 18
     },
     "services/__tests__/shiftAssigner.fuzz.test.ts": {
@@ -100,7 +99,7 @@
       "buildAssignmentModel": 24
     },
     "services/optimizer/shiftOptimizer.ts": {
-      "optimizeAssignments": 23
+      "optimizeAssignments": 17
     },
     "services/syncQueue.ts": {
       "_flush": 21

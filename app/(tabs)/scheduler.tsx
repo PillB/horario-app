@@ -33,7 +33,7 @@ import { AdvancedControls } from '@/components/scheduler/AdvancedControls';
 import PosUploadSection from '@/components/scheduler/PosUploadSection';
 import { ForecastEnhancementsCard } from '@/components/scheduler/ForecastEnhancementsCard';
 import { SyncStatusBar } from '@/components/SyncStatusBar';
-import { TeamTools } from '@/components/scheduler/TeamTools';
+import { TeamTools, toDayShifts } from '@/components/scheduler/TeamTools';
 import { SchedulerRequests } from '@/components/requests/StaffRequestsPanel';
 import { LocationPicker } from '@/components/scheduler/LocationPicker';
 import { ShiftMessagesPanel } from '@/components/scheduler/ShiftMessagesPanel';
@@ -72,6 +72,7 @@ export default function SchedulerScreen() {
     workersLoaded,
     templatesLoaded,
     rosterLoaded,
+    rosterWritesSettled,
     syncStatus,
     retrySync,
     lastSyncedAt,
@@ -230,6 +231,9 @@ export default function SchedulerScreen() {
   // Pro-only controls say so before the server refuses them (CHG-110); the plan is the server's.
   const proLocks = useProLocks();
 
+  // The team step's day-off notice names each stored shift (CHG-156).
+  const dayShifts = React.useMemo(() => toDayShifts(roster, shiftTemplates), [roster, shiftTemplates]);
+
   const [selectedShiftForNotes, setSelectedShiftForNotes] = React.useState<{
     shiftId: string;
     workerName: string;
@@ -336,6 +340,7 @@ export default function SchedulerScreen() {
           onLoadReplacements={loadReplacements}
           onChangePerson={handleChangePerson}
           rosterLoaded={rosterLoaded}
+          rosterWritesSettled={rosterWritesSettled}
           staffingGaps={staffingGaps}
           demandTargets={demandTargets}
           templates={shiftTemplates}
@@ -474,7 +479,7 @@ export default function SchedulerScreen() {
             />
           </ErrorBoundary>
           <ErrorBoundary>
-            <TeamTools accountId={accountId} workers={workers} onImported={retrySync} reloadSignal={scheduleChanges} />
+            <TeamTools accountId={accountId} workers={workers} onImported={retrySync} reloadSignal={scheduleChanges} shifts={dayShifts} onRemoveShift={handleRemoveShift} />
           </ErrorBoundary>
         </View>
         ) : null}

@@ -129,6 +129,7 @@ export const en = {
 
   // ─── Home screen ───────────────────────────────────────────────────────────
   home: {
+    loadError: 'Your schedule could not be loaded.',
     hero: {
       tagline1: 'Cut no-shows by auto-matching availability to demand in seconds.',
       tagline2: 'Keep worker availability, templates, and roster health in sync.',
@@ -714,7 +715,7 @@ export const en = {
       rowA11y: '{date} {role}: {base} to {adjusted} people',
       more: '{n} more not shown',
     },
-    msg: { workerNameRequired: 'Worker name is required.', nameTooLong: 'Name must be 100 characters or fewer.', roleRequired: 'Role is required.', roleTooLong: 'Role must be 80 characters or fewer.', skillsTooLong: 'Skills must be 200 characters or fewer.', htmlChars: '{field} must not contain HTML characters.', invalidChars: '{field} contains invalid characters.', fieldName: 'Name', fieldRole: 'Role', fieldTemplateName: 'Template name', workerAdded: '{name} added! Now set their availability to enable accurate scheduling.', addWorkerFailed: 'Failed to add worker. Please try again.', templateNameRequired: 'Template name is required.', startTimeFormat: 'Start time must use the 24-hour HH:MM format (e.g. 09:00).', endTimeFormat: 'End time must use the 24-hour HH:MM format (e.g. 17:00).', coverageMin: 'Coverage must be at least 1.', breakMinutesFormat: 'Break must be a whole number of minutes from 0 to 240.', breakStartFormat: 'Break start must use the 24-hour HH:MM format (e.g. 13:00).', breakOutside: 'The {minutes} min break at {start} must start after {shiftStart} and end before {shiftEnd}.', breakNoRoom: 'A {minutes} min break does not fit inside this shift.', templateSaved: '"{name}" template saved! You can now auto-assign workers to this shift.', addTemplateFailed: 'Failed to add template. Please try again.', saveAvailabilityFailed: 'Failed to save availability. Please try again.', allFieldsRequired: 'All fields are required.', dateFormat: 'Date must use the YYYY-MM-DD format.', workerIdUnknown: 'Worker ID must match an existing worker.', templateIdUnknown: 'Template ID must match an existing template.', roleMismatch: 'Worker role ({workerRole}) must match template role ({templateRole}) before scheduling a shift.', alreadyScheduled: 'This worker, date, and template combination is already scheduled.', availabilityNotCovering: 'Worker availability on {day} must cover the template window {start} - {end}.', shiftOverlap: 'Worker already has a shift on {date} from {start} to {end}. Adjust the time window to avoid overlaps.', saveShiftFailed: 'Failed to save shift. Please try again.', dateRequired: 'Date is required.', notesTooLong: 'Notes must be 500 characters or fewer.', requiredNumber: 'Required must be a valid number.', requiredNonNegative: 'Required must be greater than or equal to 0.', requiredWhole: 'Required must be a whole number.', baselineRoleRequired: 'Role is required to create baseline demand.', startDateFormat: 'Start date must use the YYYY-MM-DD format.', daysPositive: 'Days must be a positive whole number.', homogeneousPositive: 'Enter how many people you need per day, more than 0.', countsPositive: 'Provide positive worker and shift counts.', dateRangeFailed: 'Unable to build a date range from the provided start date.', baselineNotesHomogeneous: 'Homogeneous demand fallback', baselineNotesManual: 'Manual worker/shift fallback', baselineSaved: 'Baseline demand targets saved. You can now publish coverage or refine forecasts.', baselineSaveFailed: 'Unable to save baseline targets. Please try again.', publishFailed: 'Failed to publish shift.', published: '{name} scheduled for {date}. Tell them, then mark the shift as told.', publishConfirmTitle: 'Publish shift', publishConfirmBody: 'Re-run validation and publish this roster entry?', alreadyDraft: 'Shift is already in Draft.', unpublished: 'Unpublished {name} for {date}.', publishBeforeTold: 'Publish the shift before marking it as told.', alreadyTold: 'This shift is already marked as told.', markedTold: 'Marked {name} as told about {date}. No message was sent.', autoAssignFailed: 'Auto-assign failed: {error}', autoAssignNone: 'Auto-assign: no valid assignments found. {template} on {date}: {reason}.', autoAssignNoTemplates: 'Auto-assign: no templates configured yet.', autoAssignFound: 'Auto-assign found {n} suggestion(s). Review and click "Apply".', autoAssignNeedsDate: 'Enter a valid date in the Shift creation form before auto-assigning.', autoAssignLoading: 'Your team, templates and roster are still loading. Try auto-assign again in a moment.', autoAssignLoadFailed: 'Your saved team, templates or roster could not be loaded, so auto-assign would work from an incomplete list. Retry loading first.', applied: 'Applied {n} of {n} auto-assign suggestion(s).', limitReachedTitle: 'Free limit reached', ok: 'OK' },
+    msg: { workerNameRequired: 'Worker name is required.', nameTooLong: 'Name must be 100 characters or fewer.', roleRequired: 'Role is required.', roleTooLong: 'Role must be 80 characters or fewer.', skillsTooLong: 'Skills must be 200 characters or fewer.', htmlChars: '{field} must not contain HTML characters.', invalidChars: '{field} contains invalid characters.', fieldName: 'Name', fieldRole: 'Role', fieldTemplateName: 'Template name', workerAdded: '{name} added! Now set their availability to enable accurate scheduling.', addWorkerFailed: 'Failed to add worker. Please try again.', templateNameRequired: 'Template name is required.', startTimeFormat: 'Start time must use the 24-hour HH:MM format (e.g. 09:00).', endTimeFormat: 'End time must use the 24-hour HH:MM format (e.g. 17:00).', coverageMin: 'Coverage must be at least 1.', breakMinutesFormat: 'Break must be a whole number of minutes from 0 to 240.', breakStartFormat: 'Break start must use the 24-hour HH:MM format (e.g. 13:00).', breakOutside: 'The {minutes} min break at {start} must start after {shiftStart} and end before {shiftEnd}.', breakNoRoom: 'A {minutes} min break does not fit inside this shift.', templateSaved: '"{name}" template saved! You can now auto-assign workers to this shift.', addTemplateFailed: 'Failed to add template. Please try again.', saveAvailabilityFailed: 'Failed to save availability. Please try again.', allFieldsRequired: 'All fields are required.', dateFormat: 'Date must use the YYYY-MM-DD format.', workerIdUnknown: 'Worker ID must match an existing worker.', templateIdUnknown: 'Template ID must match an existing template.', roleMismatch: 'Worker role ({workerRole}) must match template role ({templateRole}) before scheduling a shift.', alreadyScheduled: 'This worker, date, and template combination is already scheduled.', availabilityNotCovering: 'Worker availability on {day} must cover the template window {start} - {end}.', shiftOverlap: 'Worker already has a shift on {date} from {start} to {end}. Adjust the time window to avoid overlaps.', saveShiftFailed: 'Failed to save shift. Please try again.', dateRequired: 'Date is required.', notesTooLong: 'Notes must be 500 characters or fewer.', requiredNumber: 'Required must be a valid number.', requiredNonNegative: 'Required must be greater than or equal to 0.', requiredWhole: 'Required must be a whole number.', baselineRoleRequired: 'Role is required to create baseline demand.', startDateFormat: 'Start date must use the YYYY-MM-DD format.', daysPositive: 'Days must be a positive whole number.', homogeneousPositive: 'Enter how many people you need per day, more than 0.', countsPositive: 'Provide positive worker and shift counts.', dateRangeFailed: 'Unable to build a date range from the provided start date.', baselineNotesHomogeneous: 'Homogeneous demand fallback', baselineNotesManual: 'Manual worker/shift fallback', baselineSaved: 'Baseline demand targets saved. You can now publish coverage or refine forecasts.', baselineSaveFailed: 'Unable to save baseline targets. Please try again.', publishFailed: 'Failed to publish shift.', published: '{name} scheduled for {date}. Tell them, then mark the shift as told.', publishConfirmTitle: 'Publish shift', publishConfirmBody: 'Re-run validation and publish this roster entry?', alreadyDraft: 'Shift is already in Draft.', unpublished: 'Unpublished {name} for {date}.', publishBeforeTold: 'Publish the shift before marking it as told.', alreadyTold: 'This shift is already marked as told.', markedTold: 'Marked {name} as told about {date}. No message was sent.', autoAssignFailed: 'Auto-assign failed: {error}', autoAssignNone: 'Auto-assign: no valid assignments found. {template} on {date}: {reason}.', autoAssignNoTemplates: 'Auto-assign: no templates configured yet.', autoAssignAllFilled: 'Auto-assign: every position of this week already has someone. Nothing to add.', autoAssignFound: 'Auto-assign found {n} suggestion(s). Review and click "Apply".', autoAssignNeedsDate: 'Enter a valid date in the Shift creation form before auto-assigning.', autoAssignLoading: 'Your team, templates and roster are still loading. Try auto-assign again in a moment.', autoAssignLoadFailed: 'Your saved team, templates or roster could not be loaded, so auto-assign would work from an incomplete list. Retry loading first.', applied: 'Applied {n} of {n} auto-assign suggestion(s).', limitReachedTitle: 'Free limit reached', ok: 'OK' },
   },
 
   // ─── Weekday abbreviations ─────────────────────────────────────────────────
@@ -832,6 +833,14 @@ export const en = {
     dayOffReasonHint: 'A note for yourself',
     dayOffAdd: 'Add day off',
     dayOffAddHint: 'Saves the day off for the selected person',
+    // CHG-156: a day off does not move a shift already on the roster; say so and offer to remove it.
+    dayOffClash: '{name} still has {n} shift(s) on {date}. The day off does not remove them: remove them here, then use "Assign the week" to fill the gap.',
+    dayOffClashShift: '{template} · {start}–{end} · {status}',
+    dayOffClashRemove: 'Remove this shift',
+    dayOffClashRemoveA11y: 'Remove the {template} shift of {date}',
+    dayOffClashRemoveHint: 'Deletes this shift from the roster; a published one gets a cancellation message',
+    dayOffClashKeep: 'Keep them',
+    dayOffClashKeepHint: 'Closes this notice and keeps the shifts',
     daysOffEmpty: 'No days off for this person.',
     dayOffRemove: 'Remove day off on {date}',
     dayOffRemoveHint: 'Deletes this day off',
@@ -1292,6 +1301,7 @@ export const en = {
     title: '🎉 You\'re all set!',
     desc: 'You\'ve completed the tour and have everything you need to build smarter schedules, reduce no-shows, and keep your team in sync. Your first great week starts now.',
   },
+
 },
 
   capability: {
@@ -1703,6 +1713,20 @@ export const en = {
     },
   },
   compliance: {
+    // The engine's sentences as keys (Finding.text, CHG-156); a rule without a key shows its English sentence.
+    finding: {
+      invalidShift: 'This shift has an invalid start or end time (or lasts more than 24 h) and was not checked.',
+      overlap: "These shifts overlap: one worker can't work both.",
+      dailyMax: '{hours} h of ordinary time exceeds the {limit} h daily maximum.',
+      dailyOvertime: '{hours} h above the {limit} h limit is overtime.',
+      restUnverified: 'Only {hours} h of rest between shifts. No statutory minimum is verified here; check the agreed schedule.',
+      breakWorked: '{hours} h of work needs at least {required} min of break; {taken} min scheduled.',
+      breakSpan: 'A {hours} h shift needs at least {required} min of break; {taken} min scheduled.',
+      weeklyOvertime: '{hours} h above the {limit} h weekly limit are overtime.',
+      weeklyMax: '{hours} h in one week exceeds the {limit} h maximum.',
+      holidayWork: '{hours} h on {holiday} ({date}), a public holiday: paid at {multiplier}× unless a substitute rest day is given.',
+      weeklyRestDays: 'Only {free} of the required {required} days of weekly rest in the week of {week}.',
+    },
     title: 'Labor rules, week of {date}',
     none: 'No labor-rule findings for this week.',
     unlinked: '{n} shift(s) are not linked to one of your locations, so they were not checked.',

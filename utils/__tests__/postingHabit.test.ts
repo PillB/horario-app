@@ -173,8 +173,13 @@ describe('the first schedule of a new business', () => {
   });
 
   it('gives no such allowance to a business with an older schedule', () => {
-    const habit = computePostingHabit([...ESTABLISHED, ...shifts('2026-10-05', 4, '2026-10-04')], { today: TODAY, noticeDays: 7, timeZone: TZ });
-    expect(verdicts(habit)).toEqual({ '2026-10-05': 'late' });
+    // The older week went out on its Wednesday, after the shown week's deadline (09-21): without the
+    // look at the week before, the shown one would pass for a first schedule.
+    const habit = computePostingHabit([
+      ...shifts('2026-09-23', 1, '2026-09-23'),
+      ...shifts('2026-09-28', 4, '2026-09-27'),
+    ], { today: TODAY, noticeDays: 7, timeZone: TZ });
+    expect(verdicts(habit)).toEqual({ '2026-09-28': 'late' });
     // The older week itself is not shown.
     expect(habit.weeks[0].weekStart).toBe('2026-09-28');
   });

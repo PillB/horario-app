@@ -431,7 +431,13 @@ export type Finding = {
   jurisdiction: JurisdictionCode;
   workerId: string;
   shiftIds: string[];
+  /** English sentence; the screen shows `text` in the user's language when it has one. */
   message: string;
+  /**
+   * The same sentence as a translation key under `compliance.finding` and its values
+   * (CHG-156): findings reached Spanish screens in English. Rules without it show `message`.
+   */
+  text?: { key: string; params: Record<string, string> };
   hours?: number;
   multiplier?: number;
   amount?: { value: number; currency: string };

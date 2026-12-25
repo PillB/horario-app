@@ -259,6 +259,24 @@ describe('MyRequestsView (a member for themselves)', () => {
     expect(offerShift).toHaveBeenCalledWith('shift_ben', 'w_ana', '');
   });
 
+  it('lists my shifts by date, then start time (CHG-156: the evening came first when stored first)', () => {
+    const shift = (id: string, date: string, templateId: string) =>
+      ({ id, accountId: 'a', date, workerId: 'w_ben', templateId, location: '', status: 'Published' as const, notified: false });
+    const twoADay = {
+      ...team,
+      // AM 08:00 and Bar 18:00; stored evening first, and a later day before both.
+      shifts: [shift('late', '2027-05-05', 't_am'), shift('eve', '2027-05-04', 't_bar'), shift('morn', '2027-05-04', 't_am')],
+    };
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(<MyRequestsView state={makeState(memberBen)} team={twoADay} teamError={null} />);
+    });
+    const order = tree.root
+      .findAll((n) => typeof n.props.testID === 'string' && n.props.testID.startsWith('my-shift-offer-'))
+      .map((n) => n.props.testID.replace('my-shift-offer-', ''));
+    expect([...new Set(order)]).toEqual(['morn', 'eve', 'late']);
+  });
+
   it('checks the dates before sending time off', async () => {
     const askTimeOff = jest.fn(() => ok({}));
     const tree = mount(makeState(memberBen, { askTimeOff }));

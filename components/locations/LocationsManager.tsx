@@ -11,7 +11,8 @@ import React, { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { LocationHistoryList } from '@/components/locations/LocationHistoryList';
-import { LocationSetupCard } from '@/components/locations/LocationSetupCard';
+import { LocationSetupCard, useCountryName } from '@/components/locations/LocationSetupCard';
+import { LANG_TO_BCP47 } from '@/hooks/useLocale';
 import { ThemedText } from '@/components/ThemedText';
 import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { locationNeedsReconfirm } from '@/utils/locationValidation';
@@ -32,9 +33,14 @@ type Props = {
   planLabel?: string;
   /** Bumped by the screen when it regains focus: each change after mount reloads the list (the mount loads it anyway). */
   reloadSignal?: number;
+  /** A member: the list only, no add / edit / delete (the server refuses them with 403, CHG-156). */
+  readOnly?: boolean;
 };
 
-export function LocationsManager({ accountId, reloadSignal, lockedLocationIds, planLabel }: Props) {
+/** A member sees the list only (CHG-156). */
+const canAdd = (loaded: boolean, readOnly: boolean | undefined): boolean => loaded && readOnly !== true;
+
+export function LocationsManager({ accountId, reloadSignal, lockedLocationIds, planLabel, readOnly }: Props) {
   const { t } = useT();
   const colorScheme = useColorScheme() ?? 'light';
   const styles = makeStyles(Colors[colorScheme]);
@@ -108,13 +114,14 @@ export function LocationsManager({ accountId, reloadSignal, lockedLocationIds, p
             setEditing({ mode: 'edit', location });
           }}
           onDelete={() => void handleDelete(location)}
+          readOnly={readOnly === true}
           styles={styles}
         />
       ))}
 
       {message ? <ThemedText style={styles.muted} testID="locations-message">{message}</ThemedText> : null}
 
-      {loaded ? (
+      {canAdd(loaded, readOnly) ? (
         <Pressable
           onPress={() => {
             setMessage(null);
@@ -157,17 +164,22 @@ type RowProps = {
   confirmingDelete: boolean;
   onEdit: () => void;
   onDelete: () => void;
+  readOnly: boolean;
   styles: ReturnType<typeof makeStyles>;
 };
 
-function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, onDelete, styles }: RowProps) {
-  const { t } = useT();
+function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, onDelete, readOnly, styles }: RowProps) {
+  const { t, langCode } = useT();
+  const countryName = useCountryName(LANG_TO_BCP47[langCode] ?? 'en-US');
+  // A country's rules are named in the user's language ("Perú", not the pack's "Peru", CHG-156).
+  const code = location.jurisdictionCode;
+  const rulesName = /^[A-Z]{2}$/.test(code) ? countryName(code) : getJurisdiction(code)?.name ?? code;
   return (
     <View style={styles.locationRow} testID={`location-row-${location.id}`}>
       <View style={styles.locationInfo}>
         <ThemedText type="defaultSemiBold">{location.name}</ThemedText>
         <ThemedText style={styles.muted}>
-          {getJurisdiction(location.jurisdictionCode)?.name ?? location.jurisdictionCode} · {location.timeZone}
+          {rulesName} · {location.timeZone}
         </ThemedText>
         {locationNeedsReconfirm(location) ? (
           <ThemedText style={styles.reconfirm} accessibilityRole="alert">
@@ -180,6 +192,8 @@ function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, on
           </ThemedText>
         ) : null}
       </View>
+      {readOnly ? null : (
+      <>
       <Pressable
         onPress={onEdit}
         accessibilityRole="button"
@@ -201,6 +215,8 @@ function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, on
           {confirmingDelete ? t('locations.deleteConfirm') : t('locations.delete')}
         </ThemedText>
       </Pressable>
+      </>
+      )}
     </View>
   );
 }

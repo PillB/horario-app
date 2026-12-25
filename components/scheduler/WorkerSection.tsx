@@ -11,7 +11,7 @@ import { type ImperativeRouter } from 'expo-router';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { type Worker } from '@/types/scheduler';
-import { AvailabilityLabel } from './AvailabilityLabel';
+import { AvailabilityLabel, weekdayLabel } from './AvailabilityLabel';
 import { SectionCard } from './SectionCard';
 import { InputField } from './InputField';
 import { WorkerIdPicker } from './WorkerIdPicker';
@@ -213,7 +213,7 @@ export const WorkerSection = ({
                       <ConfirmRemoveButton
                         compactLabel="×"
                         onConfirm={() => onRemoveAvailability(worker.id, slot.id as string)}
-                        accessibilityLabel={t('scheduler.remove.slotA11y', { day: slot.day, from: slot.from, to: slot.to })}
+                        accessibilityLabel={t('scheduler.remove.slotA11y', { day: weekdayLabel(slot.day, t), from: slot.from, to: slot.to })}
                         accessibilityHint={t('scheduler.remove.slotHint')}
                         testID={`remove-slot-${slot.id}`}
                       />

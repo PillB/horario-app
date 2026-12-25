@@ -126,12 +126,12 @@ const validShifts = (shifts: LaborShift[], emit: Emit): LaborShift[] => {
   for (const s of shifts) {
     const ok = Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start && s.end - s.start <= MAX_SHIFT_MS;
     if (ok) valid.push(s);
-    else emit({ rule: 'input.invalid', verdict: 'violation', shiftIds: [s.id], message: 'This shift has an invalid start or end time (or lasts more than 24 h) and was not checked.' });
+    else emit({ rule: 'input.invalid', verdict: 'violation', shiftIds: [s.id], message: 'This shift has an invalid start or end time (or lasts more than 24 h) and was not checked.', text: { key: 'invalidShift', params: {} } });
   }
   valid.sort((a, b) => a.start - b.start);
   for (let i = 1; i < valid.length; i++) {
     for (let j = i - 1; j >= 0 && valid[j].end > valid[i].start; j--) {
-      emit({ rule: 'shift.overlap', verdict: 'violation', shiftIds: [valid[j].id, valid[i].id], message: 'These shifts overlap: one worker can\'t work both.' });
+      emit({ rule: 'shift.overlap', verdict: 'violation', shiftIds: [valid[j].id, valid[i].id], message: 'These shifts overlap: one worker can\'t work both.', text: { key: 'overlap', params: {} } });
     }
   }
   return valid;
@@ -200,6 +200,16 @@ const breakTriggerMinutes = (triggers: BreakTrigger[], workedHours: number): num
 // ─── Evaluation ──────────────────────────────────────────────────────────────
 
 type Emit = (f: Omit<Finding, 'jurisdiction' | 'workerId'>) => void;
+
+// Translation keys of findings (Finding.text, CHG-156). Mexico's per-kind wording has no key yet.
+const dailyOvertimeText = (kind: string, excess: number, limit: number): Pick<Finding, 'text'> =>
+  kind ? {} : { text: { key: 'dailyOvertime', params: { hours: String(round2(excess)), limit: String(limit) } } };
+const restUnverifiedText = (verdict: Verdict | undefined, gapH: number): Pick<Finding, 'text'> =>
+  verdict === 'warning' ? { text: { key: 'restUnverified', params: { hours: String(round2(gapH)) } } } : {};
+const breakText = (span: boolean, measured: number, worked: number, required: number, taken: number): Finding['text'] => ({
+  key: span ? 'breakSpan' : 'breakWorked',
+  params: { hours: String(round2(span ? measured : worked)), required: String(required), taken: String(round2(taken)) },
+});
 
 export function evaluateShifts(ctx: EvaluationContext, worker: LaborWorker, shifts: LaborShift[]): EvaluationResult {
   // Location overrides can only tighten the pack (services/labor/overrides.ts, CHG-089).
@@ -297,6 +307,7 @@ function checkDaily(pack: RulePack, ctx: EvaluationContext, worker: LaborWorker,
           emit({
             rule: 'daily.ordinaryMax', verdict: 'violation', shiftIds, hours: round2(excess), cite: rule.cite,
             message: `${round2(ordinary)} h of ordinary time exceeds the ${limit} h daily maximum.`,
+            text: { key: 'dailyMax', params: { hours: String(round2(ordinary)), limit: String(limit) } },
           });
         } else if (rule.excess === 'review') {
           emit({
@@ -309,6 +320,7 @@ function checkDaily(pack: RulePack, ctx: EvaluationContext, worker: LaborWorker,
           emit({
             rule: 'daily.overtime', verdict: 'premium', shiftIds, hours: round2(excess), cite: rule.cite,
             message: `${round2(excess)} h above the ${limit} h ${kind}limit is overtime.`,
+            ...dailyOvertimeText(kind, excess, limit),
           });
         }
       }
@@ -406,6 +418,7 @@ function checkRest(pack: RulePack, ctx: EvaluationContext, duties: Duty[], emit:
       } else if (gapH < min - EPS && !exempt) {
         emit({
           rule: 'rest.betweenShifts', verdict: rest.verdict ?? 'violation', shiftIds: pair, hours: round2(gapH), cite: rest.cite,
+          ...restUnverifiedText(rest.verdict, gapH),
           message: rest.verdict === 'warning'
             ? `Only ${round2(gapH)} h of rest between shifts. No statutory minimum is verified here; check the agreed schedule.`
             : gapH < (pack.dutyMergeGapHours ?? DEFAULT_SPLIT_SHIFT_GAP_HOURS)
@@ -470,6 +483,7 @@ function checkBreaks(pack: RulePack, duties: Duty[], emit: Emit) {
         breaksMissing = true;
         emit({
           rule: 'breaks.minimum', verdict: rule.verdict ?? 'violation', shiftIds: ids(d), cite: rule.cite,
+          text: breakText(span, measured, worked, required, taken),
           message: span
             ? `A ${round2(measured)} h shift needs at least ${required} min of break; ${round2(taken)} min scheduled.`
             : `${round2(worked)} h of work needs at least ${required} min of break; ${round2(taken)} min scheduled.`,
@@ -525,6 +539,7 @@ function checkHolidays(pack: RulePack, tz: string, duties: Duty[], emit: Emit) {
       emit({
         rule: 'holiday.work', verdict: 'premium', shiftIds: ids(d), hours: round2(h), multiplier: rule.premiumMultiplier, cite: rule.cite,
         message: `${round2(h)} h on ${holiday.name} (${date}), a public holiday: paid at ${rule.premiumMultiplier}× unless a substitute rest day is given.`,
+        text: { key: 'holidayWork', params: { hours: String(round2(h)), holiday: holiday.name, date, multiplier: String(rule.premiumMultiplier) } },
       });
     }
   }
@@ -654,6 +669,7 @@ function checkWeekly(
         emit({
           rule: 'weekly.overtime', verdict: 'premium', shiftIds, hours: round2(w.ordinary - limit), cite: wom.cite,
           message: `${round2(w.ordinary - limit)} h above the ${limit} h weekly limit are overtime.`,
+          text: { key: 'weeklyOvertime', params: { hours: String(round2(w.ordinary - limit)), limit: String(limit) } },
         });
       }
     }
@@ -688,6 +704,7 @@ function checkWeekly(
       emit({
         rule: 'weekly.max', verdict: pack.weeklyMax.verdict ?? 'violation', shiftIds, hours: round2(w.total), cite: pack.weeklyMax.cite,
         message: `${round2(w.total)} h in one week exceeds the ${pack.weeklyMax.hours} h maximum.`,
+        text: { key: 'weeklyMax', params: { hours: String(round2(w.total)), limit: String(pack.weeklyMax.hours) } },
       });
     }
   }
@@ -796,6 +813,7 @@ function checkWeeklyRestDays(pack: RulePack, ctx: EvaluationContext, duties: Dut
       emit({
         rule: 'rest.weeklyDays', verdict: 'violation', shiftIds: list.flatMap(ids), cite: rule.cite,
         message: `Only ${free} of the required ${required} days of weekly rest in the week of ${key}.`,
+        text: { key: 'weeklyRestDays', params: { free: String(free), required: String(required), week: key } },
       });
     }
   }

@@ -41,6 +41,8 @@ type ViewMode = 'list' | 'calendar';
 type Props = {
   /** The week's labor cost card (CHG-124) is for managers only; hidden until known. */
   canManage?: boolean;
+  /** Roster writes that have answered (CHG-156): the messages reload after each one. */
+  rosterWritesSettled?: number;
   publishCelebration: { badgeVisible: boolean; confettiBurst: boolean };
   rosterByDate: Record<string, RosterShift[]>;
   handlePublishShift: (shiftId: string) => void;
@@ -479,6 +481,7 @@ const usePrintStyles = (enabled: boolean) => {
 
 export const RosterSection = ({
   canManage,
+  rosterWritesSettled,
   publishCelebration,
   rosterByDate,
   handlePublishShift,
@@ -530,7 +533,7 @@ export const RosterSection = ({
   const listedShifts = showAllShifts ? weekList : weekList.slice(0, LIST_PREVIEW_COUNT);
 
   // Messages to staff (CHG-111): from last week on, reloaded when the roster changes.
-  const { outbox, sender, workersById, messageForShift } = useRosterMessages(allShifts, workers, addDaysToKey(currentWeekStartKey(), -7), onMessagesSent);
+  const { outbox, sender, workersById, messageForShift } = useRosterMessages(allShifts, workers, addDaysToKey(currentWeekStartKey(), -7), onMessagesSent, rosterWritesSettled);
   // While the share text is open it is the page's print region, not the calendar.
   const [shareOpen, setShareOpen] = useState(false);
   // A single Publish the labor-rule check has doubts about waits for "Publish anyway" (CHG-110).
