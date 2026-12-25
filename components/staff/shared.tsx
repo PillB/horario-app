@@ -9,7 +9,11 @@ import { ThemedText } from '@/components/ThemedText';
 import { Colors } from '@/constants/Colors';
 import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
-import { parseDateKey } from '@/utils/dateKeys';
+import { useLocations } from '@/hooks/useLocations';
+import { getBusinessTimeZone } from '@/utils/businessTimeZone';
+import { parseDateKey, todayKey } from '@/utils/dateKeys';
+import type { BusinessLocation } from '@/utils/locationValidation';
+import { resolveShiftLocation } from '@/utils/scheduleLocation';
 import type { StaffShift } from '@/utils/staffSchedule';
 
 /** "Friday, 25 Dec" in the app's language. */
@@ -32,9 +36,21 @@ export function StaffShiftRow({ shift, title, mine, place }: { shift: StaffShift
   );
 }
 
+/**
+ * The account's locations and the date it is at the business (not on the device: a phone
+ * ahead of Lima would skip Sunday's shift). Null until the locations have answered; a
+ * failed read falls back to the device's zone, as every screen does.
+ */
+export function useBusinessDay(accountId: string): { locations: BusinessLocation[]; timeZone: string; today: string } | null {
+  const { locations, loading } = useLocations(accountId);
+  if (loading) return null;
+  const timeZone = getBusinessTimeZone(resolveShiftLocation(locations) ?? locations[0] ?? null);
+  return { locations, timeZone, today: todayKey(timeZone) };
+}
+
 /** The list once it is there; before that a placeholder, or what failed with a retry. */
-export function StaffLoad({ shifts, error, onRetry, children }: {
-  shifts: StaffShift[] | null; error: string | null; onRetry: () => void; children: (shifts: StaffShift[]) => React.ReactNode;
+export function StaffLoad({ shifts, error, truncated, onRetry, children }: {
+  shifts: StaffShift[] | null; error: string | null; truncated: boolean; onRetry: () => void; children: (shifts: StaffShift[]) => React.ReactNode;
 }) {
   const { t } = useT();
   if (error !== null) {
@@ -45,7 +61,13 @@ export function StaffLoad({ shifts, error, onRetry, children }: {
       </View>
     );
   }
-  return shifts === null ? <SkeletonCard rows={3} /> : <>{children(shifts)}</>;
+  if (shifts === null) return <SkeletonCard rows={3} />;
+  return (
+    <>
+      {truncated ? <ErrorText>{t('scheduler.sync.truncated')}</ErrorText> : null}
+      {children(shifts)}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({

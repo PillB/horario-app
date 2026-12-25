@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 
 import { PageTitle } from '@/components/PageTitle';
+import { SkeletonCard } from '@/components/SkeletonCard';
 import { Muted } from '@/components/requests/shared';
 import { TextActionButton } from '@/components/scheduler/TextActionButton';
 import { ThemedText } from '@/components/ThemedText';
@@ -16,16 +17,16 @@ import { TourStep } from '@/components/TourStep';
 import { Colors } from '@/constants/Colors';
 import { useT } from '@/contexts/LocaleContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
-import { useLocations } from '@/hooks/useLocations';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useStaffSchedule } from '@/hooks/useStaffSchedule';
-import { addDaysToKey, todayKey } from '@/utils/dateKeys';
+import { addDaysToKey } from '@/utils/dateKeys';
+import type { BusinessLocation } from '@/utils/locationValidation';
 import { weekStartOf } from '@/utils/planningWeek';
 import { placeName } from '@/utils/scheduleLocation';
 import type { Viewer } from '@/utils/staffRequests';
 import { myUpcoming, type StaffShift } from '@/utils/staffSchedule';
 
-import { dayLabel, StaffLoad, StaffShiftRow } from './shared';
+import { dayLabel, StaffLoad, StaffShiftRow, useBusinessDay } from './shared';
 
 export function StaffHome({ accountId, viewer }: { accountId: string; viewer: Viewer }) {
   const { t } = useT();
@@ -78,11 +79,14 @@ function NotLinked({ viewer, onOpen }: { viewer: Viewer; onOpen: () => void }) {
 }
 
 function MyShifts({ accountId, workerId }: { accountId: string; workerId: string }) {
+  const day = useBusinessDay(accountId);
+  return day ? <MyShiftList accountId={accountId} workerId={workerId} today={day.today} locations={day.locations} /> : <SkeletonCard rows={3} />;
+}
+
+function MyShiftList({ accountId, workerId, today, locations }: { accountId: string; workerId: string; today: string; locations: readonly BusinessLocation[] }) {
   const { t, langCode } = useT();
-  const today = todayKey();
   const thisSunday = addDaysToKey(weekStartOf(today), 6);
   const schedule = useStaffSchedule(accountId, today, addDaysToKey(thisSunday, 7));
-  const { locations } = useLocations(accountId);
   useRefreshOnFocus(() => void schedule.refresh());
 
   const group = (title: string, empty: string, shifts: StaffShift[], testID: string) => (
@@ -101,7 +105,7 @@ function MyShifts({ accountId, workerId }: { accountId: string; workerId: string
     </View>
   );
   return (
-    <StaffLoad shifts={schedule.shifts} error={schedule.error} onRetry={() => void schedule.refresh()}>
+    <StaffLoad shifts={schedule.shifts} error={schedule.error} truncated={schedule.truncated} onRetry={() => void schedule.refresh()}>
       {(shifts) => {
         const mine = myUpcoming(shifts, workerId, today, thisSunday);
         return (

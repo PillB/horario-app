@@ -21,7 +21,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@/components/PageTitle', () => ({ PageTitle: () => null }));
 jest.mock('@/components/TourStep', () => ({ TourStep: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/hooks/useColorScheme', () => ({ useColorScheme: () => 'light' }));
-jest.mock('@/hooks/useLocations', () => ({ useLocations: () => ({ locations: [], loaded: true }) }));
+jest.mock('@/hooks/useLocations', () => ({ useLocations: () => ({ locations: [], loading: false, loaded: true }) }));
 jest.mock('@/utils/businessTimeZone', () => ({ getBusinessTimeZone: () => 'America/Lima' }));
 jest.mock('@/contexts/LocaleContext', () => {
   const { es: spanish } = jest.requireActual('@/locales/es');
@@ -126,6 +126,31 @@ describe('StaffHome', () => {
     await press(tree, 'staff-retry');
     expect(within(tree, 'my-this-week')).toContain('07:00 a 14:00');
     act(() => tree.unmount());
+  });
+});
+
+describe('the business’s day and full lists (review of PR 105)', () => {
+  // Sunday 27 December 20:00 in Lima is Monday 28 December in UTC, where this suite's device is.
+  const sundayNight = new Date('2026-12-28T01:00:00Z');
+
+  it('keeps Sunday’s shift while it is still Sunday at the business, on Home and in the week', async () => {
+    jest.setSystemTime(sundayNight);
+    mockRoster.mockImplementation(async ({ fromDate, toDate }) => ({
+      ok: true, truncated: false, data: [shift('ana-sun', '2026-12-27', 'ana', 'pm')].filter((s) => s.date >= fromDate && s.date <= toDate),
+    }));
+    const home = await render(<StaffHome accountId="acc" viewer={LINKED} />);
+    expect(within(home, 'my-this-week')).toContain('Hoy, domingo, 27 dic');
+    act(() => home.unmount());
+    const week = await render(<StaffSchedule accountId="acc" viewer={LINKED} />);
+    expect(within(week, 'staff-day-2026-12-27')).toContain('Ana · tú');
+    act(() => week.unmount());
+  });
+
+  it('says when a list was cut at the page limit', async () => {
+    mockRoster.mockResolvedValue({ ok: true, truncated: true, data: [ROSTER[0]] });
+    const home = await render(<StaffHome accountId="acc" viewer={LINKED} />);
+    expect(texts(home)).toContain(es.scheduler.sync.truncated);
+    act(() => home.unmount());
   });
 });
 
