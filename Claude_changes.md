@@ -29,6 +29,8 @@
 
 **Explorer on SDK 58:** the canary failed because the scan ran 300 ms after load, on a page with no title and a half-hydrated tree (document-title, button-name, nested-interactive; none 3 s later). The scan now waits for the title PageTitle sets on mount, then 1 s; the canary requires its planted problems to be among the findings instead of being the only ones.
 
+**Round 5 explorer (seed 5, 157 steps, 6 findings, now with markup and reason):** the language sheet's backdrop close button contained the whole option list (nested-interactive; it is now a sibling behind the sheet, and each language option is named by the two names it shows); the diagnostics panel's Copy and Clear buttons were white on #0D9488 (3.74:1) and #EF4444 (3.76:1), now `primaryDark` and Red 700, and their names keep the visible words (`labelInName`).
+
 **QA ledger:** `withinAppBudget` (`scripts/qa/ledger.ts`) reports, per size and pooled over rounds, how many fresh solver instances finished within the app's 2 s budget, with a Wilson 95 % interval; `ledger.md` prints it. Round 3 needed 2.6 s on one 50-worker week: the round's 10 s let it pass, the app would have stopped at 2 s with the best schedule found by then. Reported, not a gate.
 
 **Trade-offs:** a label that did not contain the visible text now repeats some words ("Create one free, Create account"); the alternative, rewriting 19 strings in 9 languages by hand, would drift again with the next translation. The CSV guard changes how the exported phone looks in a plain text editor ("'+51…"); spreadsheets show it as text without the apostrophe.

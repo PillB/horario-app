@@ -17,6 +17,7 @@ import { Colors, brand, type ThemeColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useAuditLog } from '@/hooks/useAuditLog';
 import { type LogEntry, type LogLevel } from '@/services/logger';
+import { labelInName } from '@/utils/labelInName';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -118,9 +119,9 @@ function ActionButton({
 }: ActionButtonProps): React.JSX.Element {
   const bgColor =
     variant === 'primary'
-      ? brand.primary
+      ? brand.primaryDark // white text 5.47:1 (brand.primary was 3.74:1, QA round 5, CHG-156)
       : variant === 'danger'
-      ? brand.error
+      ? Colors.light.error // Red 700: white text 6.47:1 (brand.error Red 500 was 3.76:1, CHG-156)
       : brand.primarySurface;
 
   const fgColor =
@@ -131,7 +132,7 @@ function ActionButton({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={labelInName(label, accessibilityLabel)}
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.actionButton,

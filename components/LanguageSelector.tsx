@@ -153,13 +153,17 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
         onRequestClose={() => setOpen(false)}
         statusBarTranslucent
       >
-        <Pressable
-          style={styles.overlay}
-          onPress={() => setOpen(false)}
-          accessibilityRole="button"
-          accessibilityLabel={locale.ui.closeLanguageA11y}
-          accessibilityHint={locale.ui.closeLanguageHint}
-        >
+        <View style={styles.overlay}>
+          {/* The backdrop is a sibling behind the sheet, not its parent: a close button that
+              contained the language list nested every option inside it (axe nested-interactive,
+              QA round 5, CHG-156). */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel={locale.ui.closeLanguageA11y}
+            accessibilityHint={locale.ui.closeLanguageHint}
+          />
           <ThemedView style={styles.sheet}>
             <ThemedText type="defaultSemiBold" style={styles.sheetTitle}>
               {locale.language.selectorLabel}
@@ -177,10 +181,10 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
                     style={[styles.langRow, isSelected && styles.langRowSelected]}
                     accessibilityRole="radio"
                     aria-checked={isSelected}
-                    accessibilityLabel={`${meta.langName} — ${meta.langNameNative}`}
+                    // No accessibilityLabel: the name comes from the two names shown (WCAG 2.5.3, CHG-156).
                     accessibilityHint={locale.language.selectorHint}
                   >
-                    <ThemedText style={styles.langFlag}>{meta.flag}</ThemedText>
+                    <ThemedText style={styles.langFlag} aria-hidden>{meta.flag}</ThemedText>
                     <View style={styles.langLabels}>
                       <ThemedText style={styles.langNative}>{meta.langNameNative}</ThemedText>
                       <ThemedText style={styles.langEnglish}>{meta.langName}</ThemedText>
@@ -195,7 +199,7 @@ export function LanguageSelector({ currentLang, onSelect, locale }: Props) {
             />
             </View>
           </ThemedView>
-        </Pressable>
+        </View>
       </Modal>
     </View>
   );

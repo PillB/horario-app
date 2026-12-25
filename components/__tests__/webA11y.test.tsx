@@ -19,6 +19,7 @@ import { SectionNav } from '../scheduler/SectionNav';
 import { StreakCounter } from '../StreakCounter';
 import { InputField } from '../scheduler/InputField';
 import { TemplateBreakFields } from '../scheduler/TemplateBreakFields';
+import { DiagnosticsPanel } from '../DiagnosticsPanel';
 import { SyncStatusBar } from '../SyncStatusBar';
 import { TemplateIdPicker } from '../scheduler/TemplateIdPicker';
 import { TextActionButton } from '../scheduler/TextActionButton';
@@ -158,5 +159,8 @@ describe('web accessibility (react-native-web + axe-core)', () => {
   it('a step tab is named with the number drawn in its marker (round 5, CHG-156)', async () => {
     const fresh = <SectionNav active="workers" onSelect={() => undefined} done={{ workers: false, templates: false, forecast: false, shifts: false }} counts={{}} />;
     expect(await labelNotInName(fresh)).toEqual([]);
+  });
+  it('the diagnostics buttons say their visible words (QA round 5, CHG-156)', async () => {
+    expect(await labelNotInName(<DiagnosticsPanel />)).toEqual([]);
   });
 });
