@@ -7,6 +7,9 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { addDaysToKey, todayKey } from '../utils/dateKeys';
+import { weekStartOf } from '../utils/planningWeek';
+
 import { addTemplate, addWorker, open, openStep, proxyResponse, unique } from './helpers';
 
 const PHONE = { width: 390, height: 844 };
@@ -15,8 +18,22 @@ const ROLE = unique('Cocina');
 const JOSE = unique('José');
 const ROSA = unique('Rosa');
 const TEMPLATE = unique('Mañana');
-/** The Monday of the shift that UX-4 gives to Rosa; UX-8 publishes it and reads it as Rosa. */
-let rosaDate = '';
+/**
+ * Next Monday where the business is (UX-6 puts it in Lima): the shift that UX-4 gives to Rosa,
+ * which UX-8 publishes and reads as Rosa under "Next week". The roster step opens on next week
+ * from Thursday on, so "one click on Next" was the week after next when CI ran on a Friday.
+ */
+const ROSA_DATE = addDaysToKey(weekStartOf(todayKey('America/Lima')), 7);
+
+/** Moves the roster step's week picker until the form's date is in the week that starts on `monday`. */
+const showWeek = async (page: Page, monday: string) => {
+  const form = page.getByLabel('Date', { exact: true });
+  await expect(async () => {
+    const shown = weekStartOf(await form.inputValue());
+    if (shown !== monday) await page.getByTestId(shown < monday ? 'week-picker-next' : 'week-picker-prev').click();
+    expect(weekStartOf(await form.inputValue())).toBe(monday);
+  }).toPass({ timeout: 30_000 });
+};
 
 test.describe.configure({ mode: 'serial' });
 
@@ -86,8 +103,10 @@ test('UX-3 demand starts from the templates, not from made-up numbers', async ({
 test('UX-4 a shift goes to another person in the week being planned', async ({ page }) => {
   await openStep(page, 'shifts');
   await page.getByTestId('week-picker-next').click();
+  await showWeek(page, ROSA_DATE);
   const range = await page.getByTestId('week-picker-range').innerText();
-  const date = await page.getByLabel('Date', { exact: true }).inputValue();
+  const date = ROSA_DATE;
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(date);
   await page.getByRole('button', { name: `Select worker ${JOSE}` }).first().click();
   await page.getByRole('button', { name: `Select template ${TEMPLATE}` }).first().click();
   const added = proxyResponse(page, 'upsertRosterShift');
@@ -104,7 +123,6 @@ test('UX-4 a shift goes to another person in the week being planned', async ({ p
   expect((await changed).status()).toBe(200);
   await expect(page.getByRole('button', { name: `Change the person on the shift of ${ROSA}, ${date}` })).toBeVisible();
   await expect(page.getByRole('button', { name: `Change the person on the shift of ${JOSE}, ${date}` })).toHaveCount(0);
-  rosaDate = date;
 });
 
 test('UX-5 Home shows the size of the team once there is one', async ({ page }) => {
@@ -166,9 +184,9 @@ test('UX-8 a person on the team reads the published week and their own shifts, w
   const { workers } = (await (await listed).json()) as { workers: { id: string; name: string }[] };
   const rosa = workers.find((w) => w.name === ROSA);
   expect(rosa, `${ROSA} on the team`).toBeDefined();
-  await page.getByTestId('week-picker-next').click();
+  await showWeek(page, ROSA_DATE);
   const published = proxyResponse(page, 'updateShiftStatus');
-  await page.getByRole('button', { name: `Publish this shift: ${ROSA}, ${rosaDate}` }).click();
+  await page.getByRole('button', { name: `Publish this shift: ${ROSA}, ${ROSA_DATE}` }).click();
   // The app asks first when the labor rules have something to say about the week.
   const anyway = page.getByRole('button', { name: 'Publish anyway' });
   await Promise.race([published, anyway.waitFor({ timeout: 30_000 }).catch(() => undefined)]);
@@ -190,7 +208,7 @@ test('UX-8 a person on the team reads the published week and their own shifts, w
     await open(page, '/scheduler');
     await expect(page.getByTestId('staff-schedule')).toBeVisible({ timeout: 60_000 });
     await page.getByTestId('week-picker-next').click();
-    await expect(page.getByTestId(`staff-day-${rosaDate}`)).toContainText(`${ROSA} · you`);
+    await expect(page.getByTestId(`staff-day-${ROSA_DATE}`)).toContainText(`${ROSA} · you`);
     await expect(page.getByTestId('section-tab-workers')).toHaveCount(0);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(wide, `pixels of sideways scrolling at ${size.width} px`).toBeLessThanOrEqual(0);
