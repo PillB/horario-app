@@ -75,10 +75,10 @@ function DiagnosticsScreen(): React.JSX.Element {
 
   const ctaBg =
     copyState === 'success'
-      ? brand.success
+      ? Colors.light.success
       : copyState === 'error'
-      ? brand.error
-      : brand.primary;
+      ? Colors.light.error
+      : brand.primaryDark; // white text reaches 4.5:1 on each (QA round 2026-12-28)
 
   return (
     <ThemedView style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -132,7 +132,7 @@ function DiagnosticsScreen(): React.JSX.Element {
           <Pressable
             onPress={handleCopyAll}
             accessibilityRole="button"
-            accessibilityLabel="Copy all log entries to clipboard"
+            accessibilityLabel={ctaLabel}
             accessibilityHint="Copies the log so you can paste it into a support ticket"
             accessibilityState={{ busy: false }}
             style={({ pressed }) => [

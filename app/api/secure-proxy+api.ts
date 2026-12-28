@@ -67,6 +67,7 @@ import { rateFromRow } from '@/utils/workerPay';
 import { isInstant, validateClockIn, validateCorrection, type AttendanceEntry } from '@/utils/attendanceValidation';
 import {
   isShiftStatus,
+  IMPORT_WORKERS_MAX,
   isUuid,
   validateAvailabilityInput,
   validateDemandTargetInput,
@@ -990,9 +991,6 @@ const contactColumns = (w: { phone?: string | null; email?: string | null }) => 
 
 /** The pay column a checked worker sets: only when it carries the rate (CHG-124). */
 const payColumns = (w: { hourlyRate?: number | null }) => (w.hourlyRate !== undefined ? { hourly_rate: w.hourlyRate } : {});
-
-/** Rows one import may hold. */
-const IMPORT_WORKERS_MAX = 200;
 
 /**
  * Adds several people in one step: every row is checked first, then all are

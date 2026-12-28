@@ -446,7 +446,7 @@ export default function PosUploadSection({
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.uploadButton, { opacity: 0.75 }]}
+              style={styles.uploadButton}
               onPress={handleChooseFile}
               accessibilityRole="button"
               accessibilityLabel={t('scheduler.pos.uploadButton')}
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   uploadButton: {
-    backgroundColor: PRIMARY,
+    backgroundColor: brand.primaryDark, // white text 5.47:1; the fill teal was 3.74:1
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -706,7 +706,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   actionButton: {
-    backgroundColor: PRIMARY,
+    backgroundColor: brand.primaryDark,
     borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 18,
