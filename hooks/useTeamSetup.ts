@@ -4,7 +4,7 @@ import { useOptionalT } from '@/hooks/useOptionalT';
 import { log } from '@/services/logger';
 import { csvCell, unguardCell, type CsvDialect } from '@/utils/csv';
 import { importWorkers, type DbShiftTemplate } from '@/services/rosterService';
-import { labelProblem, NAME_MAX, newUuid, ROLE_MAX, SKILL_MAX, validateWorkerInput } from '@/utils/schedulingValidation';
+import { IMPORT_WORKERS_MAX, labelProblem, NAME_MAX, newUuid, ROLE_MAX, SKILL_MAX, validateWorkerInput } from '@/utils/schedulingValidation';
 import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
 import { useWorkers, type WorkerWithAvailability } from '@/hooks/useWorkers';
@@ -106,6 +106,34 @@ export const readTeamRow = (cells: string[], row: number, t: Translate): { row: 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Reads a whole team file: a header row ("name" in the first cell) is skipped,
+ * blank rows are ignored, and every other row is checked. All or nothing: with
+ * a bad row no row is returned, so the file is fixed and imported once. More
+ * people than the proxy takes in one import (IMPORT_WORKERS_MAX) is an error in
+ * the screen's language (QA round 2026-12-28: 201 people showed the proxy's
+ * English refusal).
+ */
+export const readTeamCsv = (csv: string, t: Translate): { rows: TeamRow[]; errors: string[] } => {
+  const lines = csv.split(/\r?\n/);
+  const errors: string[] = [];
+  const rows: TeamRow[] = [];
+  const firstRow = parseCSVRow(lines[0] ?? '');
+  const startIndex = firstRow && /^name$/i.test(firstRow[0] ?? '') ? 1 : 0;
+  for (let i = startIndex; i < lines.length; i++) {
+    const cells = parseCSVRow(lines[i] ?? '');
+    if (cells === null) continue; // blank row
+    const read = readTeamRow(cells, i + 1, t);
+    if ('error' in read) errors.push(read.error);
+    else rows.push(read.row);
+  }
+  if (errors.length) return { rows: [], errors };
+  if (rows.length > IMPORT_WORKERS_MAX) {
+    return { rows: [], errors: [t('csvErrors.tooManyRows', { max: String(IMPORT_WORKERS_MAX) })] };
+  }
+  return { rows, errors };
+};
+
+/**
  * useTeamSetup
  *
  * Wraps `useWorkers` and layers on:
@@ -134,27 +162,7 @@ export const useTeamSetup = (accountId: string) => {
    */
   const bulkImportWorkers = useCallback(
     async (csv: string): Promise<BulkImportResult> => {
-      const lines = csv.split(/\r?\n/);
-      const errors: string[] = [];
-      const rows: TeamRow[] = [];
-
-      // Determine whether a header row is present
-      let startIndex = 0;
-      const firstRow = parseCSVRow(lines[0] ?? '');
-      if (firstRow && /^name$/i.test(firstRow[0] ?? '')) {
-        startIndex = 1;
-      }
-
-      for (let i = startIndex; i < lines.length; i++) {
-        const cells = parseCSVRow(lines[i] ?? '');
-        if (cells === null) continue; // blank row
-        const read = readTeamRow(cells, i + 1, t);
-        if ('error' in read) errors.push(read.error);
-        else rows.push(read.row);
-      }
-
-      // All or nothing: a file with a bad row is fixed and imported once, so
-      // importing it again cannot add the good rows a second time.
+      const { rows, errors } = readTeamCsv(csv, t);
       if (errors.length || rows.length === 0) return { imported: 0, errors };
 
       // The ids belong to this exact text: if the answer is lost and the same

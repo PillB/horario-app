@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 48,
     alignSelf: 'center',
-    backgroundColor: '#0D9488',
+    backgroundColor: '#0F766E', // brand.primaryDark: white text is 5.47:1 (fill teal was 3.74:1)
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 24,
@@ -693,7 +693,7 @@ const styles = StyleSheet.create({
 
   // Send button
   sendButton: {
-    backgroundColor: '#0D9488',
+    backgroundColor: '#0F766E', // brand.primaryDark, as the toast
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: 'center',

@@ -4,7 +4,9 @@
  */
 import { act } from 'react-test-renderer';
 
-import { readTeamRow, useTeamSetup } from '../useTeamSetup';
+import { IMPORT_WORKERS_MAX } from '@/utils/schedulingValidation';
+
+import { readTeamCsv, readTeamRow, useTeamSetup } from '../useTeamSetup';
 import { callsOf, installFakeProxy, renderHook, type ProxyBody } from '../testUtils/fakeProxy';
 
 type Hook = ReturnType<typeof useTeamSetup>;
@@ -53,6 +55,32 @@ describe('useTeamSetup.bulkImportWorkers', () => {
     expect(result?.imported).toBe(0);
     expect(result?.errors).toHaveLength(2);
     expect(callsOf(fetchMock, 'importWorkers')).toHaveLength(0);
+  });
+
+  it('refuses a file over the import cap before sending it, in the screen language', async () => {
+    // QA round 2026-12-28: 201 people reached the proxy, which answered in English
+    // ("workers must be a list of 1 to 200 people") on a Spanish screen too.
+    const fetchMock = server(() => ({ status: 400, body: { error: 'workers must be a list of 1 to 200 people' } }));
+    const hook = await renderHook(useProps, { accountId: 'acc-1' });
+    const rows = Array.from({ length: IMPORT_WORKERS_MAX + 1 }, (_, i) => `Person ${i},Cook,`);
+    let result: Awaited<ReturnType<Hook['bulkImportWorkers']>> | undefined;
+    await act(async () => {
+      result = await hook.result.bulkImportWorkers(`name,role,skills\n${rows.join('\n')}`);
+    });
+    expect(result).toEqual({ imported: 0, errors: ['Too many rows. Maximum is 200 per upload.'] });
+    expect(callsOf(fetchMock, 'importWorkers')).toHaveLength(0);
+  });
+
+  it('sends a file of exactly the import cap', async () => {
+    const fetchMock = server((body) => ({ body: { success: true, added: (body.workers as unknown[]).length, workers: [] } }));
+    const hook = await renderHook(useProps, { accountId: 'acc-1' });
+    const rows = Array.from({ length: IMPORT_WORKERS_MAX }, (_, i) => `Person ${i},Cook,`);
+    let result: Awaited<ReturnType<Hook['bulkImportWorkers']>> | undefined;
+    await act(async () => {
+      result = await hook.result.bulkImportWorkers(rows.join('\n'));
+    });
+    expect(result).toEqual({ imported: IMPORT_WORKERS_MAX, errors: [] });
+    expect(callsOf(fetchMock, 'importWorkers')).toHaveLength(1);
   });
 
   it('uses the same ids when the same text is imported again after a failure', async () => {
@@ -148,5 +176,30 @@ describe('team file contact columns (CHG-111)', () => {
     const cells = [`'${evil}`, "'@Cook", "'-grill", "'+51987654321", ''];
     expect(readTeamRow(cells, 2, (k) => k)).toEqual({ row: { name: evil, role: '@Cook', skills: ['-grill'], phone: '+51987654321' } });
     expect(readTeamRow(["'Tis", 'Cook'], 3, (k) => k)).toEqual({ row: { name: "'Tis", role: 'Cook', skills: [] } });
+  });
+});
+
+describe('readTeamCsv', () => {
+  const t = (key: string, params?: Record<string, string>) => `${key}${params ? JSON.stringify(params) : ''}`;
+
+  it('skips the header and blank rows and keeps the row numbers of the file', () => {
+    const read = readTeamCsv('name,role\n\nAna,Cook\n,Cook', t);
+    expect(read.rows).toEqual([]);
+    expect(read.errors).toEqual(['csvErrors.nameRequired{"row":"4"}']);
+    expect(readTeamCsv('Name,Role\nAna,Cook\n\nBea,Server', t).rows.map((r) => r.name)).toEqual(['Ana', 'Bea']);
+  });
+
+  it('refuses one person over the cap and takes exactly the cap', () => {
+    const file = (n: number) => Array.from({ length: n }, (_, i) => `P${i},Cook`).join('\n');
+    expect(readTeamCsv(file(IMPORT_WORKERS_MAX + 1), t)).toEqual({
+      rows: [],
+      errors: [`csvErrors.tooManyRows{"max":"${IMPORT_WORKERS_MAX}"}`],
+    });
+    expect(readTeamCsv(file(IMPORT_WORKERS_MAX), t).rows).toHaveLength(IMPORT_WORKERS_MAX);
+  });
+
+  it('reports bad rows before the cap, so the file is fixed first', () => {
+    const rows = Array.from({ length: IMPORT_WORKERS_MAX + 1 }, (_, i) => (i === 3 ? ',Cook' : `P${i},Cook`));
+    expect(readTeamCsv(rows.join('\n'), t).errors).toEqual(['csvErrors.nameRequired{"row":"4"}']);
   });
 });

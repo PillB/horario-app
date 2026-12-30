@@ -21,6 +21,8 @@ export const ROLE_MAX = 100;
 export const SKILL_MAX = 100;
 export const SKILLS_MAX = 50;
 export const LOCATION_MAX = 200;
+/** People one team import may hold (the proxy refuses more; the client says so first). */
+export const IMPORT_WORKERS_MAX = 200;
 export const NOTES_MAX = 500;
 export const COVERAGE_MAX = 500;
 export const REQUIRED_MAX = 10_000;

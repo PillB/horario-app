@@ -43,13 +43,31 @@ describe('serverLog', () => {
     ]);
   });
 
+  // Both requests are in flight before either logs, and they finish in the opposite order they
+  // started. The order is set by hand: with 5 ms and 1 ms timers it depended on the runner, and
+  // on a busy CI machine (drift job, PR 109, 2026-12-30) both timers were due in the same tick
+  // and fired in creation order.
   it('two requests running at once keep their own ids', async () => {
-    const one = (id: string, delay: number) =>
+    const gate = () => {
+      let open = () => undefined as void;
+      const opened = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { opened, open };
+    };
+    const firstGate = gate();
+    const secondGate = gate();
+    const one = (id: string, wait: Promise<void>) =>
       runWithRequest({ requestId: id }, async () => {
-        await new Promise((r) => setTimeout(r, delay));
+        await wait;
         serverLog('info', 'done');
       });
-    await Promise.all([one('first-000001', 5), one('second-00002', 1)]);
+    const first = one('first-000001', firstGate.opened);
+    const second = one('second-00002', secondGate.opened);
+    secondGate.open();
+    await second;
+    firstGate.open();
+    await first;
     expect(lines(log).map((l) => l.requestId)).toEqual(['second-00002', 'first-000001']);
   });
 

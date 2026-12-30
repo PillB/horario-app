@@ -120,3 +120,41 @@ describe('warning text in both themes', () => {
     expect(src).toMatch(/warningText: \{ color: colors\.warning/);
   });
 });
+
+// QA round 2026-12-28 (axe on the Demand step at 390 px and on Diagnostics): white button
+// text sat on the fill teal, 3.74:1 (2.1:1 with the choose-file button's extra 0.75 opacity).
+// A style `X` filled with teal whose text style `XText` is white is the pattern; white text
+// sits on brand.primaryDark (5.47:1).
+describe('white text on a teal fill', () => {
+  const FILL_TEAL = /backgroundColor: (PRIMARY|brand\.primary|colors\.tint|C\.tint|theme\.tint|'#0D9488')\s*,/;
+  const WHITE = /color: ('#FFFFFF'|'#FFF'|'#fff'|'#ffffff'|'white')/i;
+
+  /** Style name → body of its block, for the flat `name: { … }` blocks of a StyleSheet. */
+  const blocks = (src: string): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const m of src.matchAll(/^\s*(\w+): \{\n([\s\S]*?)^\s*\},?$/gm)) out.set(m[1] as string, m[2] as string);
+    return out;
+  };
+
+  it('finds the pattern (white text style beside a teal button style)', () => {
+    const sample = "  go: {\n    backgroundColor: PRIMARY,\n  },\n  goText: {\n    color: '#FFFFFF',\n  },\n";
+    const b = blocks(sample);
+    expect(FILL_TEAL.test(b.get('go') ?? '')).toBe(true);
+    expect(WHITE.test(b.get('goText') ?? '')).toBe(true);
+  });
+
+  it('no teal-filled style has a white text style', () => {
+    const offenders = DIRS.flatMap((dir) => sources(path.join(ROOT, dir))).flatMap((file) => {
+      const b = blocks(fs.readFileSync(file, 'utf8'));
+      return [...b.entries()]
+        .filter(([name, body]) => FILL_TEAL.test(body) && WHITE.test(b.get(`${name}Text`) ?? ''))
+        .map(([name]) => `${path.relative(ROOT, file)} ${name}`);
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it('the diagnostics copy button is not teal-filled behind its white text', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'app/(tabs)/diagnostics.tsx'), 'utf8');
+    expect(src).not.toMatch(/: brand\.(primary|success|error);/);
+  });
+});
