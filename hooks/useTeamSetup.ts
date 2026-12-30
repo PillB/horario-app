@@ -4,7 +4,7 @@ import { useOptionalT } from '@/hooks/useOptionalT';
 import { log } from '@/services/logger';
 import { csvCell, unguardCell, type CsvDialect } from '@/utils/csv';
 import { importWorkers, type DbShiftTemplate } from '@/services/rosterService';
-import { IMPORT_WORKERS_MAX, newUuid, validateWorkerInput } from '@/utils/schedulingValidation';
+import { IMPORT_WORKERS_MAX, labelProblem, NAME_MAX, newUuid, ROLE_MAX, SKILL_MAX, validateWorkerInput } from '@/utils/schedulingValidation';
 import { normalizeEmail, normalizePhone } from '@/utils/workerContactValidation';
 import type { ShiftTemplate } from '@/utils/schedulerMetrics';
 import { useWorkers, type WorkerWithAvailability } from '@/hooks/useWorkers';
@@ -62,6 +62,24 @@ const TEAM_CSV: CsvDialect = { separator: ',', decimal: '.' };
 type TeamRow = { name: string; role: string; skills: string[]; phone?: string | null; email?: string | null };
 type Translate = (key: string, params?: Record<string, string>) => string;
 
+type TeamLabel = ['name' | 'role' | 'skills', string, number];
+const LABEL_MESSAGE = { tooLong: 'csvErrors.textTooLong', control: 'csvErrors.textControl', invisible: 'csvErrors.textInvisible' } as const;
+
+/**
+ * The first name, role or skill the server would refuse, worded in the screen's language with its
+ * column (QA round 2026-12-30: the validator's English sentence used to land inside the Spanish row
+ * error). Missing values are reported before this, by their own messages.
+ */
+const teamLabelError = (labels: TeamLabel[], row: number, t: Translate): string | null => {
+  for (const [column, value, max] of labels) {
+    const problem = labelProblem(value, max);
+    if (problem && problem !== 'missing') {
+      return t(LABEL_MESSAGE[problem], { row: String(row), field: t(`csvErrors.columns.${column}`), ...(problem === 'tooLong' ? { max: String(max) } : {}) });
+    }
+  }
+  return null;
+};
+
 /**
  * One CSV row (name, role, skills, phone, email) as a person to import, or the
  * row's error. Phone and email are optional (CHG-111); a phone without a
@@ -77,6 +95,8 @@ export const readTeamRow = (cells: string[], row: number, t: Translate): { row: 
   const email = normalizeEmail(emailRaw);
   if (!email.ok) return { error: t('csvErrors.rowError', { row: String(row), error: t(`workerContact.errors.${email.code}`) }) };
   const skills = skillsRaw.split('|').map((s) => s.trim()).filter(Boolean);
+  const labelError = teamLabelError([['name', name, NAME_MAX], ['role', role, ROLE_MAX], ...skills.map((s): TeamLabel => ['skills', s, SKILL_MAX])], row, t);
+  if (labelError) return { error: labelError };
   const checked = validateWorkerInput({ name, role, skills, phone: phone.value, email: email.value });
   if (!checked.ok) return { error: t('csvErrors.rowError', { row: String(row), error: checked.error }) };
   const { name: n, role: r, skills: k } = checked.value;

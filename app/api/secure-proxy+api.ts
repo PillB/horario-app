@@ -2499,6 +2499,31 @@ export async function POST(request: Request): Promise<Response> {
 const withRequestId = (r: Result): unknown =>
   r.status >= 500 && isRecord(r.body) ? { ...r.body, requestId: currentRequest()?.requestId } : r.body;
 
+/**
+ * Whether any string or key in a parsed body holds a NUL character (U+0000). Postgres stores
+ * neither text nor jsonb with one, so such a request came back as a 500 "Database request
+ * failed" after reaching the database (QA round 2026-12-30), and a 5xx makes the client's event
+ * queue retry a batch that can never be stored. Walked without recursion, so a deep body cannot
+ * overflow the stack.
+ */
+export const hasNulCharacter = (value: unknown): boolean => {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (typeof item === 'string') {
+      if (item.includes('\u0000')) return true;
+    } else if (Array.isArray(item)) {
+      stack.push(...item);
+    } else if (item !== null && typeof item === 'object') {
+      for (const [key, inner] of Object.entries(item)) {
+        if (key.includes('\u0000')) return true;
+        stack.push(inner);
+      }
+    }
+  }
+  return false;
+};
+
 /** The request body with its action, or the 400 to answer. */
 async function readPayload(
   request: Request,
@@ -2507,6 +2532,7 @@ async function readPayload(
   if (!body.ok) return { ok: false, refusal: fail(body.status, body.error) };
   const payload = body.value;
   if (!isRecord(payload) || typeof payload.action !== 'string') return { ok: false, refusal: badRequest('Missing action') };
+  if (hasNulCharacter(payload)) return { ok: false, refusal: badRequest('Text cannot contain a null character (U+0000). Type it again instead of pasting it') };
   return { ok: true, payload: payload as Record<string, unknown> & { action: string } };
 }
 

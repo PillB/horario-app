@@ -119,4 +119,25 @@ describe('secure proxy under hostile payloads (no unhandled exceptions)', () => 
     }
     expect(unhandled).toEqual([]);
   }, 120_000);
+
+  // QA round 2026-12-30: a NUL character (U+0000) in any text reached Postgres, which cannot
+  // store it in text or jsonb, and came back as a 500 "Database request failed" (seen on
+  // upsertWorker, upsertShiftTemplate and logEvents against a real database; this fake one
+  // accepts anything). A 5xx also makes the event queue retry a batch that can never succeed.
+  it('refuses a NUL character anywhere in the body with a 400, before any database request', async () => {
+    const before = fetchSpy.mock.calls.filter(([input]) => String(typeof input === 'string' ? input : (input as Request).url ?? input).startsWith(SUPABASE)).length;
+    const cases: unknown[] = [
+      { action: 'upsertWorker', worker: { name: 'Ana\u0000Bad', role: 'Cook' } },
+      { action: 'upsertShiftTemplate', template: { name: 'Early', role: 'Cook\u0000', startTime: '09:00', endTime: '17:00', coverage: 1 } },
+      { action: 'logEvents', events: [{ id: '9b2f6c1e-6a1f-4b7e-9a51-2f0d3c4b5a61', event: 'screen_viewed', props: { x: 'a\u0000b' }, ts: 1 }] },
+      { action: 'importWorkers', workers: [{ name: 'Ok', role: 'Cook' }, { name: 'B', role: 'Cook', skills: ['\u0000'] }] },
+      { action: 'upsertWorker', worker: { name: 'Ana', role: 'Cook', ['k\u0000']: 1 } },
+    ];
+    for (const body of cases) {
+      const res = await call(body);
+      expect({ status: res.status, error: res.body.error }).toEqual({ status: 400, error: expect.stringMatching(/null character/) });
+    }
+    const after = fetchSpy.mock.calls.filter(([input]) => String(typeof input === 'string' ? input : (input as Request).url ?? input).startsWith(SUPABASE)).length;
+    expect(after).toBe(before);
+  });
 });

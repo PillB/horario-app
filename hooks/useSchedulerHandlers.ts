@@ -297,6 +297,8 @@ export const refusedEditState = (
 
 const idOf = (target: { id: string } | null | undefined): string | null => target?.id ?? null;
 
+const DISPLAY_PROBLEM_KEY = { html: 'scheduler.msg.htmlChars', control: 'scheduler.msg.invalidChars', invisible: 'scheduler.msg.invisibleChars' } as const;
+
 /** The first of `fields` (value, label key) that holds HTML or control characters, worded in the user's language. */
 const displayTextError = (
   fields: [string, string][],
@@ -304,7 +306,7 @@ const displayTextError = (
 ): string | null => {
   for (const [value, labelKey] of fields) {
     const problem = displayStringProblem(value);
-    if (problem) return t(problem === 'html' ? 'scheduler.msg.htmlChars' : 'scheduler.msg.invalidChars', { field: t(labelKey) });
+    if (problem) return t(DISPLAY_PROBLEM_KEY[problem], { field: t(labelKey) });
   }
   return null;
 };

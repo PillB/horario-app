@@ -1,3 +1,5 @@
+import { BIDI_CONTROLS, labelProblem } from '@/utils/schedulingValidation';
+
 /**
  * Display-string sanitisation utilities.
  *
@@ -41,12 +43,18 @@ export function validateDisplayString(value: string, fieldLabel: string): string
   const problem = displayStringProblem(value);
   if (problem === 'html') return `${fieldLabel} must not contain HTML characters.`;
   if (problem === 'control') return `${fieldLabel} contains invalid characters.`;
+  if (problem === 'invisible') return `${fieldLabel} needs a visible letter or number.`;
   return null;
 }
 
-/** What `validateDisplayString` rejects, as a code the screen words in the user's language (CHG-110). */
-export function displayStringProblem(value: string): 'html' | 'control' | null {
+/**
+ * What `validateDisplayString` rejects, as a code the screen words in the user's language (CHG-110).
+ * Text-direction overrides count as control characters, and a value with no visible character as
+ * invisible, the same rule the server applies to names and roles (QA round 2026-12-30).
+ */
+export function displayStringProblem(value: string): 'html' | 'control' | 'invisible' | null {
   if (/<|>|&[a-z]+;/i.test(value)) return 'html';
-  if (/[\x00-\x08\x0B-\x1F\x7F-\x9F]/.test(value)) return 'control';
+  if (/[\x00-\x08\x0B-\x1F\x7F-\x9F]/.test(value) || BIDI_CONTROLS.test(value)) return 'control';
+  if (value.trim().length > 0 && labelProblem(value, Number.MAX_SAFE_INTEGER) === 'invisible') return 'invisible';
   return null;
 }
