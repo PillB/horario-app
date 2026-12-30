@@ -92,11 +92,13 @@ Re-run only what failed while fixing, then the whole suite once before the commi
 
 ## 4. Complexity ceiling (chore(lint))
 
-`npm run lint:complexity` (`scripts/complexity/gate.js`, CI job `checks`) fails when a function's cyclomatic complexity (ESLint `complexity`) is above **15**.
+`npm run lint:complexity` (`scripts/complexity/gate.js`, CI job `checks`) fails when a function's cyclomatic complexity (ESLint `complexity`) is above **10**.
 
-- Why 15: McCabe proposed 10; NIST SP 500-235 (Watson and McCabe, 1996) accepts up to 15 when the team has the means to review and test the extra paths, which the ratchet and §3 provide. ESLint's default is 20. At 10 the repository has 129 functions over, at 15 it has 62, at 20 it has 36 (2026-11-21).
+- Why 10: McCabe's own limit, and the one Pablo's review-roles prompt sets (2026-12-25, CHG-166). NIST SP 500-235 (Watson and McCabe, 1996) allows up to 15 to teams with the means to test the extra paths; the ceiling was 15 from CHG-103 to CHG-165. ESLint's default is 20. Raising it needs a written justification and Pablo's approval.
+- 194 functions were above 10 on 2026-12-25 (145 of them between 11 and 15). They are baselined, which is trade-off T7 in `docs/TRADEOFFS.md`: they may only shrink, and the count should fall every quarter.
+- `scripts/complexity/__tests__/gate.test.ts` proves the gate bites: it lints a function at the ceiling (passes) and one a branch above it (fails). Lint-only commits are titled `chore(lint): …`.
 - **Trade-off, stated**: cyclomatic complexity counts paths, not difficulty. A flat `switch` that dispatches proxy actions scores high and reads easily; a short function with nested callbacks can score low and be hard. The ceiling is a prompt to split, and a reviewer may accept a baselined dispatch table. It does not replace review.
-- Functions over the ceiling when the gate was added are in `complexity-baseline.json` with their count. The gate is a ratchet: a new function above 15 fails, a baselined one that grows fails, one that shrank or went away fails until the baseline is updated (`npm run lint:complexity -- --update`). Never raise a baseline number to make CI pass; split the function. If raising it is truly right, say why in the PR.
+- Functions over the ceiling when the gate was added are in `complexity-baseline.json` with their count. The gate is a ratchet: a new function above the ceiling fails, a baselined one that grows fails, one that shrank or went away fails until the baseline is updated (`npm run lint:complexity -- --update`). Never raise a baseline number, add an entry or disable the rule inline to make CI pass; split the function. If raising it is truly right, say why in the PR.
 - The rule is not in `eslint.config.js`, because lint-staged runs ESLint with `--max-warnings=0` and would block every commit to a baselined file. Run the gate before pushing.
 
 ---
@@ -173,3 +175,39 @@ From `qa/` and `setup/` in the project files and the git history (CHG-000 to CHG
 9. **Accessibility regressions** (missing labels, contrast, aria-checked dropped by react-native-web): CLAUDE.md React rules and the locale key test. There is no automated axe check in the browser tests yet; the 2026-10-20 spot check was run by hand.
 10. **Complexity growth** in the screens and the labor engine (functions of complexity 30 to 50): §4.
 11. **Two engines that judge the same rule differently** (2026-12-11, CHG-125: auto-assign did not know the weekly rest that the compliance panel checks, so a schedule it filled week after week was then marked illegal by the app itself): when a rule is added to the labor engine, check whether the assigner must hold it too, and test the assigner's output with the engine as the oracle (`services/__tests__/shiftAssigner.weeklyRest.test.ts`, and for overtime caps, CHG-127, `shiftAssigner.overtime.test.ts`, which also compares the assigner's arithmetic with the engine on random shifts).
+
+---
+
+## 9. The loop for every task (R0 to R8)
+
+§2 says how a round is run. This table names the rounds of a task (Pablo's review-roles prompt, 2026-12-25). Each writes a line or two in `docs/ROUNDS.md`, and a round that reaches a conclusion about behaviour ships a test that would fail if the conclusion were wrong.
+
+| Round | What you do | The test that proves it |
+|---|---|---|
+| R0 Retrospect | Read `docs/ROUNDS.md`, §8 and the open issues; list the past failures that touch this task | A regression test for each one touched |
+| R1 Preamble and plan | Goal, constraints, definition of done, and the review roles the change triggers (`docs/process/REVIEW_ROLES.md` section 5) | An acceptance test written first, failing at first |
+| R2 Research | Authoritative sources, linked where the value or decision lives (§1.3) | Fixtures taken from the source, with its URL |
+| R3 Alternatives | §2.1: at least two routes, the reason an expert would reject each, a prototype of the risky part | A test that measures the deciding property |
+| R4 Red team | §2.2, and for every decision two alternatives and five ways it could be wrong, each resolved as Fixed, Does not apply, Trade-off (numbered) or Gap, under a "Decision red team" heading in the task's document | One test per attack or edge case |
+| R5 Implement | §2.3 | Unit tests on logic, browser or integration tests on glue |
+| R6 Validate | The gate (§6), mutations by hand (§3.2), and the benchmark from R2 or R3 | The measured number against the benchmark |
+| R7 Future-proof | §5: move the clock, the zone, the rule's next phase, a provider's answer, a rival or platform shipping the same feature | The feature reaches the safe state in `docs/process/REVIEW_ROLES.md` section 0 |
+| R8 Report | §7: what was done, every trade-off, what is not verified, each review role's verdict or "not reviewed by ROLE" | no test: a report |
+
+Never skip a round silently. When one does not apply, write why in `docs/ROUNDS.md`; R0 with no past failure and R8 write "no test:" and the reason.
+
+**Tests, in addition to §3.2:** fixtures come from outside the code under test (the fixture file does not import from the source tree), include hard negatives, keep a held-out set for anything tuned, and label synthetic results as synthetic.
+
+**Trade-offs** go in `docs/TRADEOFFS.md` as well as in the pull request. One that is taken and not written down fails the review.
+
+**Done** means: every command in §6 passes, the rounds are recorded, the trade-offs are listed, and anything not verified is listed as not verified.
+
+## 10. Review roles
+
+`docs/process/REVIEW_ROLES.md` names who reviews what: the owner (Pablo), an architect, and eight specialists (quality and release, security, adversary, labor law, forecast and optimization, UX and accessibility, product research, privacy and legal). It has the gates, the paths that call each role, the order of priority when two disagree and the prompt that starts a reviewer.
+
+1. List the triggered roles at R1.
+2. The author never reviews its own change. A reviewer is a fresh, read-only session, and its result is checked by `scripts/review/reviewResult.js`; an answer that does not parse is "not reviewed".
+3. A veto counts only inside the role's written scope, and only Pablo overrides it.
+
+Missing here, with nothing invented in their place: a shell linter, branch protection on `main` (owner's setting), and the seeded-defect set that would measure how well the reviewers find problems.

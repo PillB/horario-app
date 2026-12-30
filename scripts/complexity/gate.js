@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Cyclomatic complexity gate (CHG-103).
+ * Cyclomatic complexity gate (CHG-103; ceiling lowered from 15 to 10 in CHG-166).
  *
  * Every function in the repository must stay at or below CEILING (ESLint's
  * `complexity` rule, classic McCabe count plus `&&`, `||`, `??` and default
- * parameters). Functions that were already above it on 2026-11-21 are listed
+ * parameters). Functions that were already above it on 2026-12-25 are listed
  * in complexity-baseline.json with their count at that time. The gate is a
  * ratchet:
  *   - a new function above the ceiling fails;
@@ -27,7 +27,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const BASELINE_FILE = path.join(ROOT, 'complexity-baseline.json');
-const CEILING = 15;
+const CEILING = 10;
 const PATTERNS = ['**/*.{ts,tsx,js,jsx}'];
 const IGNORES = [
   'node_modules/**', 'dist/**', '.claude/**', 'playwright-report/**', 'test-results/**',
@@ -183,7 +183,7 @@ async function main(argv) {
     const { failures } = compare(current, baseline);
     const next = {
       ceiling: CEILING,
-      note: 'Functions above the ceiling when the gate was added (CHG-103). Entries may only go down or disappear; see scripts/complexity/gate.js.',
+      note: 'Functions above the ceiling when the gate was added at 15 (CHG-103) or the ceiling was lowered to 10 (CHG-166). Entries may only go down or disappear; see scripts/complexity/gate.js.',
       functions: toBaseline(current),
     };
     fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(next, null, 2)}\n`);
