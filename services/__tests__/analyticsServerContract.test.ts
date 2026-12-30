@@ -56,6 +56,14 @@ test('a prop name the server refuses is left out, with a warning, and the event 
   expect(serverTakes([event])).toEqual(expect.objectContaining({ ok: true }));
 });
 
+test('a NUL character in a prop value is dropped, so the proxy does not refuse the whole batch (QA round 2026-12-30)', async () => {
+  await trackEvent('client_error', { source: 'render', name: 'TypeError', message: 'pasted\u0000text', frame: '' });
+  const [event] = sentEvents();
+  expect(event.props.message).toBe('pastedtext');
+  expect(JSON.stringify(event)).not.toContain('\\u0000');
+  expect(serverTakes([event])).toEqual(expect.objectContaining({ ok: true }));
+});
+
 test('an event name the server refuses is not sent at all', async () => {
   await trackEvent('Not-A-Name' as never);
   expect(mockEnqueue).not.toHaveBeenCalled();

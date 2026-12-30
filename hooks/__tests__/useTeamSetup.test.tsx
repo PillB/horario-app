@@ -97,6 +97,23 @@ describe('team file contact columns (CHG-111)', () => {
     });
   });
 
+  // QA round 2026-12-30: a name or role the validator refused reached the screen as the
+  // validator's English sentence inside the Spanish row error.
+  it('names the column and the problem in the screen language, never the validator\'s English', () => {
+    expect(readTeamRow(['\u200B', 'Cook'], 2, t)).toEqual({
+      error: 'csvErrors.textInvisible{"row":"2","field":"csvErrors.columns.name"}',
+    });
+    expect(readTeamRow(['Ana', 'Co\u202Eok'], 3, t)).toEqual({
+      error: 'csvErrors.textControl{"row":"3","field":"csvErrors.columns.role"}',
+    });
+    expect(readTeamRow(['x'.repeat(101), 'Cook'], 4, t)).toEqual({
+      error: 'csvErrors.textTooLong{"row":"4","field":"csvErrors.columns.name","max":"100"}',
+    });
+    expect(readTeamRow(['Ana', 'Cook', 'grill|\u2060'], 5, t)).toEqual({
+      error: 'csvErrors.textInvisible{"row":"5","field":"csvErrors.columns.skills"}',
+    });
+  });
+
   it('sends phone and email with the import, and exports them as columns', async () => {
     const fetchMock = installFakeProxy(async (body: ProxyBody) => {
       if (body.action === 'listWorkers') {

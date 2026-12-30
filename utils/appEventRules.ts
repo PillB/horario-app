@@ -29,7 +29,9 @@ export function sendableProps(props: Record<string, unknown>): { props: Record<s
       dropped.push(k);
       continue;
     }
-    kept[k] = v;
+    // Postgres refuses a NUL character in jsonb, and the proxy refuses the whole batch for one
+    // (QA round 2026-12-30); an error message copied from pasted text can carry one.
+    kept[k] = typeof v === 'string' ? v.replace(/\u0000/g, '') : v;
     count += 1;
   }
   return { props: kept, dropped };

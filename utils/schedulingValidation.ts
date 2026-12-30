@@ -48,8 +48,46 @@ export const isDayOfWeek = (v: unknown): v is DayOfWeek => DAYS_OF_WEEK.includes
 export const isShiftStatus = (v: unknown): v is ShiftStatus => v === 'Draft' || v === 'Published';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max;
 const fail = (error: string) => ({ ok: false as const, error });
+
+/** C0 and C1 control characters, tab and line breaks included: a label is one line. */
+export const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
+/**
+ * Bidirectional embeddings, overrides and isolates (U+202A–202E, U+2066–2069). They reorder the
+ * text around them, so "\u202Eeman" shows as "name" (Trojan Source, CVE-2021-42574). The plain
+ * direction marks U+200E and U+200F stay allowed: Arabic and Hebrew names use them.
+ */
+export const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/;
+/** A character a reader sees: a letter, digit, punctuation or symbol (emoji included). */
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
+
+export type LabelProblem = 'missing' | 'tooLong' | 'control' | 'invisible';
+
+/**
+ * What is wrong with a one-line label (a name, role or skill), or null (QA round 2026-12-30).
+ * Before, any string with a non-space character passed: a name of only a zero-width space was
+ * stored as an empty-looking row, and a role with a hidden character never matched its
+ * template's role, so auto-assign never picked that person.
+ */
+export const labelProblem = (v: unknown, max: number): LabelProblem | null => {
+  if (typeof v !== 'string' || v.trim().length === 0) return 'missing';
+  if (v.trim().length > max) return 'tooLong';
+  if (CONTROL_CHARS.test(v) || BIDI_CONTROLS.test(v)) return 'control';
+  return VISIBLE.test(v) ? null : 'invisible';
+};
+
+const isText = (v: unknown, max: number): v is string => labelProblem(v, max) === null;
+
+/**
+ * The server's English refusal of a label: the old wording for a missing or too long one. A null
+ * answer means the value is a string, which the validators below rely on when they trim it.
+ */
+const labelError = (field: string, v: unknown, max: number): string | null => {
+  const problem = labelProblem(v, max);
+  if (problem === 'control') return `${field} contains control or text-direction characters`;
+  if (problem === 'invisible') return `${field} needs a visible letter or number`;
+  return problem ? `${field} is required (max ${max} chars)` : null;
+};
 
 /** `id` absent → undefined (the server inserts); present → must be a UUID. */
 const readId = (raw: Record<string, unknown>): { ok: true; id: string | undefined } | { ok: false; error: string } => {
@@ -65,8 +103,8 @@ export const validateWorkerInput = (raw: unknown, today?: string): ValidationRes
   if (!isRecord(raw)) return fail('worker is required');
   const id = readId(raw);
   if (!id.ok) return id;
-  if (!isText(raw.name, NAME_MAX)) return fail(`name is required (max ${NAME_MAX} chars)`);
-  if (!isText(raw.role, ROLE_MAX)) return fail(`role is required (max ${ROLE_MAX} chars)`);
+  const labelRefusal = labelError('name', raw.name, NAME_MAX) ?? labelError('role', raw.role, ROLE_MAX);
+  if (labelRefusal) return fail(labelRefusal);
   const skills = raw.skills === undefined ? [] : raw.skills;
   if (!Array.isArray(skills) || skills.length > SKILLS_MAX || !skills.every((s) => isText(s, SKILL_MAX))) {
     return fail(`skills must be up to ${SKILLS_MAX} short strings`);
@@ -84,8 +122,8 @@ export const validateWorkerInput = (raw: unknown, today?: string): ValidationRes
     ok: true,
     value: {
       ...(id.id !== undefined ? { id: id.id } : {}),
-      name: raw.name.trim(),
-      role: raw.role.trim(),
+      name: (raw.name as string).trim(),
+      role: (raw.role as string).trim(),
       skills: (skills as string[]).map((s) => s.trim()),
       ...labor.values,
       ...contact.values,
@@ -164,8 +202,8 @@ export const validateShiftTemplateInput = (raw: unknown): ValidationResult<Shift
   if (!isRecord(raw)) return fail('template is required');
   const id = readId(raw);
   if (!id.ok) return id;
-  if (!isText(raw.name, NAME_MAX)) return fail(`name is required (max ${NAME_MAX} chars)`);
-  if (!isText(raw.role, ROLE_MAX)) return fail(`role is required (max ${ROLE_MAX} chars)`);
+  const labelRefusal = labelError('name', raw.name, NAME_MAX) ?? labelError('role', raw.role, ROLE_MAX);
+  if (labelRefusal) return fail(labelRefusal);
   if (!isHHMM(raw.startTime)) return fail('startTime must be HH:MM');
   if (!isHHMM(raw.endTime)) return fail('endTime must be HH:MM');
   if (raw.startTime === raw.endTime) return fail('startTime and endTime must differ');
@@ -178,8 +216,8 @@ export const validateShiftTemplateInput = (raw: unknown): ValidationResult<Shift
     ok: true,
     value: {
       ...(id.id !== undefined ? { id: id.id } : {}),
-      name: raw.name.trim(),
-      role: raw.role.trim(),
+      name: (raw.name as string).trim(),
+      role: (raw.role as string).trim(),
       startTime: raw.startTime,
       endTime: raw.endTime,
       coverage: raw.coverage as number,
@@ -247,8 +285,9 @@ export type DemandTargetInput = DemandTargetKey & {
 export const validateDemandTargetKey = (raw: unknown): ValidationResult<DemandTargetKey> => {
   if (!isRecord(raw)) return fail('target is required');
   if (typeof raw.date !== 'string' || !isDateKey(raw.date)) return fail('date must be a real YYYY-MM-DD date');
-  if (!isText(raw.role, ROLE_MAX)) return fail(`role is required (max ${ROLE_MAX} chars)`);
-  return { ok: true, value: { date: raw.date, role: raw.role.trim() } };
+  const roleRefusal = labelError('role', raw.role, ROLE_MAX);
+  if (roleRefusal) return fail(roleRefusal);
+  return { ok: true, value: { date: raw.date, role: (raw.role as string).trim() } };
 };
 
 const optionalNumber = (v: unknown, min: number, max: number): number | null | undefined => {
