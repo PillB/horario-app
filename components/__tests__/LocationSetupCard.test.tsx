@@ -244,6 +244,9 @@ describe('LocationsManager', () => {
     await press(tree, `location-delete-${lima.id}`);
     expect(calls).not.toContain('deleteLocation');
     expect(tree.root.findAll((n) => typeof n.type === 'string' && n.props.children === 'Tap again to delete').length).toBeGreaterThan(0);
+    // Label in Name (QA round 2026-12-28): the armed button's name contains what it shows.
+    const armed = tree.root.find((n) => typeof n.type !== 'string' && n.props.testID === `location-delete-${lima.id}`);
+    expect(String(armed.props.accessibilityLabel)).toMatch(/^Tap again to delete\b/);
     await press(tree, `location-delete-${lima.id}`);
     expect(calls).toContain('deleteLocation');
     expect(exists(tree, `location-row-${lima.id}`)).toBe(false);

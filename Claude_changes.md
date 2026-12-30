@@ -6,6 +6,21 @@
 
 ---
 
+### CHG-167 — 2026-12-28 UTC
+**Type:** FIX (six-hourly QA round on 2026-12-28: explorer seed 5 and the round's break attempt)
+
+**Why:** the round's break attempt (a team file over the proxy's 200-person import cap) reproduced in the browser: on a Spanish screen the import showed the proxy's English "workers must be a list of 1 to 200 people". The explorer's axe scan (160 steps) found white text on the fill teal on two Demand-step buttons (3.74:1; 2.1:1 on "Choose CSV file", which also carried opacity 0.75) and on the Diagnostics copy button, and two buttons whose spoken name left out their visible text (the armed "Tap again to delete" of a location, and "Copy all logs to clipboard").
+
+**Fixed (each with a test that failed before the fix):**
+- `IMPORT_WORKERS_MAX` (200) moved to `utils/schedulingValidation.ts`, shared by the proxy and the new pure `readTeamCsv` in `useTeamSetup.ts` (header, blank rows, row checks, then the cap; split out of `bulkImportWorkers` for the complexity ceiling), which refuses a longer file before sending it with `csvErrors.tooManyRows` in the screen's language. Exactly 200 still imports (checked in the browser: 201 refused in Spanish without a request, 200 saved).
+- Teal-filled buttons with white text use `brand.primaryDark` (5.47:1): POS upload and action buttons, the shift-message toast and send button; "Choose CSV file" lost its 0.75 opacity. The Diagnostics copy button uses primaryDark, `Colors.light.success` and `Colors.light.error` (brand.success / brand.error were 2.5:1 and 3.8:1 under white).
+- Names: the location delete button goes through `labelInName` with the text it shows (in Chinese "删除Sweep Lima" did not contain "删除" as a word either); the Diagnostics button's name is its visible text.
+- Guard: `tealContrast.test.ts` fails on any style `X` filled with the fill teal whose `XText` style is white (found the four above).
+
+**Tests:** `useTeamSetup` (201 refused without a request, 200 sent), `LocationSetupCard` (armed delete's name starts with its text), `tealContrast` (pattern detector checked on a sample, no offenders, diagnostics colours).
+
+**Round numbers:** gates pass (3136 tests), labor drift nothing due; forecaster claims all consistent on fresh seeds, Brier 0.084; exact solver optimal 4 of 4 (214 to 633 ms).
+
 ### CHG-165 — 2026-12-25 UTC
 **Equipara runs on Cloudflare Workers (Pablo's pick on 2026-12-25), replacing the planned Vercel setup.** One Worker, `equipara`, in the `horario` Cloudflare account, which already holds equipara.app and equipara.dev. Nothing is deployed by this change; `deploy.yml` stays off until `HORARIO_DEPLOY_ENABLED`.
 - Worker: `wrangler.jsonc` (`main` `worker/index.ts`, `base_dir` `dist/server` so only the server export is uploaded: 20 modules, 1.56 MB, 388 KiB gzip; HTML and `_expo/*.json` as Text modules; Workers Static Assets from `dist/client`; `nodejs_compat` for AsyncLocalStorage and `process.env`; `NODE_ENV=production` as a var because workerd sets none; `workers_dev` off, version preview URLs on). `worker/index.ts` runs expo-server 58's workerd adapter with its own page lookup: the adapter asks for `./build//page.html`, so every page answered 500 (`worker/routing.ts` `pageHtmlModule`). It answers www with a 301 to the bare domain, sets `x-equipara-ip-*` from `request.cf` and drops any the caller sent (geo-hint reads those instead of Vercel's `x-vercel-ip-*`), and adds the security headers to every response (`worker/securityHeaders.ts`; an API route keeps its own caching, never its own security headers).

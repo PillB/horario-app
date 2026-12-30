@@ -208,7 +208,10 @@ function LocationRow({ location, locked, planLabel, confirmingDelete, onEdit, on
         onPress={onDelete}
         testID={`location-delete-${location.id}`}
         accessibilityRole="button"
-        accessibilityLabel={t('locations.deleteA11y', { name: location.name })}
+        accessibilityLabel={labelInName(
+          confirmingDelete ? t('locations.deleteConfirm') : t('locations.delete'),
+          t('locations.deleteA11y', { name: location.name }),
+        )}
         accessibilityHint={t('locations.deleteHint')}
         style={({ pressed }) => [styles.smallButton, styles.deleteButton, pressed && styles.pressed]}
       >
